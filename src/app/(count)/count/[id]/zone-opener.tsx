@@ -6,6 +6,7 @@ import { normKey } from '@/lib/text';
 import { Alert } from '@/components/ui';
 import ComboInput from '@/components/combo-input';
 import Scanner from '../scanner';
+import PrintShelfLabel from '@/components/print-shelf-label';
 import { matchShelf, openZone, type FormState } from '../actions';
 
 const EMPTY: FormState = {};
@@ -18,9 +19,12 @@ const EMPTY: FormState = {};
 export default function ZoneOpener({
   stocktakeId,
   shelves,
+  label,
 }: {
   stocktakeId: string;
   shelves: string[];
+  /** Beside the QR of a printed shelf label: the stocktake's warehouse and client. */
+  label?: { branch: string | null; company: string | null; owner: string };
 }) {
   const [state, action, pending] = useActionState(openZone.bind(null, stocktakeId), EMPTY);
   const [typed, setTyped] = useState('');
@@ -94,6 +98,15 @@ export default function ZoneOpener({
           </button>
         )}
       </form>
+
+      {label && (
+        <PrintShelfLabel
+          code={typed}
+          branch={label.branch}
+          company={label.company}
+          owner={label.owner}
+        />
+      )}
 
       {ask && (
         <div className="grid gap-3 rounded-control border-2 border-review p-4">

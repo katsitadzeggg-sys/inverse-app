@@ -16,7 +16,7 @@ type ZoneRow = StocktakeZone & { locations: { code: string } | null };
  */
 export default async function StocktakePage({ params }: PageProps<'/count/[id]'>) {
   const { id } = await params;
-  const { userId } = await requireSession();
+  const { userId, company } = await requireSession();
   const supabase = await createClient();
 
   const { data: stocktake } = await supabase
@@ -224,7 +224,15 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
           {stocktake.kind === 'assets' ? (
             <RoomOpener stocktakeId={id} suggestions={rooms} />
           ) : (
-            <ZoneOpener stocktakeId={id} shelves={shelves} />
+            <ZoneOpener
+              stocktakeId={id}
+              shelves={shelves}
+              label={{
+                branch: stocktake.branch,
+                company: stocktake.client_name ?? company.name,
+                owner: company.name,
+              }}
+            />
           )}
         </div>
       )}
