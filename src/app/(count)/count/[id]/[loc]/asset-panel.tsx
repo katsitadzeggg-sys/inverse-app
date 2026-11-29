@@ -46,11 +46,17 @@ function bleWorks() {
   }
 }
 
-type Condition = 'good' | 'damaged' | 'writeoff';
-const CONDITIONS: { value: Condition; label: string; tone: string }[] = [
-  { value: 'good', label: 'კარგი', tone: 'border-match text-match' },
-  { value: 'damaged', label: 'დაზიანებული', tone: 'border-review text-review' },
-  { value: 'writeoff', label: 'ჩამოსაწერი', tone: 'border-mismatch text-mismatch' },
+type Condition = 'new' | 'good' | 'damaged' | 'writeoff';
+/** Full words and a colour each (Giorgi, 29.11: initials are not enough). */
+export const CONDITIONS: { value: Condition; label: string; tone: string }[] = [
+  { value: 'new', label: 'ახალი', tone: 'border-[#2563eb] bg-[#2563eb]/10 text-[#1d4ed8]' },
+  { value: 'good', label: 'ნორმალური', tone: 'border-match bg-match/10 text-match' },
+  { value: 'damaged', label: 'დაზიანებული', tone: 'border-review bg-review/10 text-review' },
+  {
+    value: 'writeoff',
+    label: 'გამოუსადეგარი',
+    tone: 'border-mismatch bg-mismatch/10 text-mismatch',
+  },
 ];
 
 type Card = AssetHit & { surplus: boolean };
@@ -115,6 +121,9 @@ export default function AssetPanel({
   const [people, setPeople] = useState<string[]>([]);
   const [groups, setGroups] = useState<string[]>([]);
   const [group, setGroup] = useState('');
+  const [brand, setBrand] = useState('');
+  const [model, setModel] = useState('');
+  const [qty, setQty] = useState('1');
   // The last asset finished in this room, shown big until the next scan.
   const [labelDone, setLabelDone] = useState(false);
   // The register, also kept on the phone for lookups with no connection.
@@ -161,6 +170,9 @@ export default function AssetPanel({
     setResponsible(h.responsible ?? '');
     setSerial(h.serial ?? '');
     setGroup(h.group ?? '');
+    setBrand(h.brand ?? '');
+    setModel(h.model ?? '');
+    setQty(String(h.qty ?? 1));
     setNote('');
     setNeedsLabel(false);
     setSavedId(h.checkedId);
@@ -235,6 +247,9 @@ export default function AssetPanel({
       needsLabel: label,
       note,
       group,
+      brand,
+      model,
+      qty: Number(qty.replace(',', '.')) || 1,
       lat: pos?.lat ?? null,
       lng: pos?.lng ?? null,
     };
@@ -500,13 +515,13 @@ export default function AssetPanel({
                     />
                   </div>
                 )}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {CONDITIONS.map((c) => (
                     <button
                       key={c.value}
                       type="button"
                       onClick={() => setCondition(c.value)}
-                      className={`rounded-control border-2 px-2 py-3 text-sm font-semibold ${condition === c.value ? c.tone : 'border-rule text-ink-soft'}`}
+                      className={`rounded-control border-2 px-2 py-3 text-base font-semibold ${condition === c.value ? c.tone : 'border-rule text-ink-soft'}`}
                     >
                       {c.label}
                     </button>
@@ -518,6 +533,34 @@ export default function AssetPanel({
                   options={groups}
                   placeholder="ჯგუფი — მაგ. ავეჯი, კომპიუტერული ტექნიკა"
                 />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    placeholder="ბრენდი"
+                    className={`${inputClass} text-base`}
+                  />
+                  <input
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="მოდელი"
+                    className={`${inputClass} text-base`}
+                  />
+                </div>
+                {/* A group counted without labels (e.g. 20 chairs) has a quantity. */}
+                {(card.surplus || (card.qty ?? 1) !== 1) && (
+                  <label className="flex items-center gap-3 text-base">
+                    <span className="text-ink-soft">
+                      რაოდენობა{(card.qty ?? 1) !== 1 ? ` (რეესტრით ${card.qty})` : ''}
+                    </span>
+                    <input
+                      value={qty}
+                      onChange={(e) => setQty(e.target.value)}
+                      inputMode="decimal"
+                      className={`${inputClass} w-28 text-right text-base`}
+                    />
+                  </label>
+                )}
                 <ComboInput
                   value={responsible}
                   onChange={setResponsible}

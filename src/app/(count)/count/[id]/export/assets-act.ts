@@ -171,7 +171,7 @@ export async function assetsAct(
     ),
     line('მეტობა', String(count('surplus'))),
     line(
-      'დაზიანებული / ჩამოსაწერი',
+      'დაზიანებული / გამოუსადეგარი',
       `${rows.filter((r) => r.condition === 'damaged').length} / ${rows.filter((r) => r.condition === 'writeoff').length}`,
     ),
     full(`ფოტო და ვიდეო მასალა: ${origin}/manage/${st.id}`, { fontSize: 9, color: '#475467' }),

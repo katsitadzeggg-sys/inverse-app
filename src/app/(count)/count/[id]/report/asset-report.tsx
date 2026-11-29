@@ -1,5 +1,11 @@
 import Link from 'next/link';
-import { ASSET_STATUS, CONDITION, type AssetRow, type AssetStatus } from '@/lib/assets-result';
+import {
+  ASSET_STATUS,
+  CONDITION,
+  CONDITION_TONE,
+  type AssetRow,
+  type AssetStatus,
+} from '@/lib/assets-result';
 
 const TONE: Record<AssetStatus, string> = {
   found: 'text-match',
@@ -39,7 +45,7 @@ function Rows({ rows }: { rows: AssetRow[] }) {
                 {r.actualRoom ?? '—'}
               </td>
               <td
-                className={`px-2 ${r.condition === 'writeoff' ? 'text-mismatch' : r.condition === 'damaged' ? 'text-review' : ''}`}
+                className={`px-2 font-medium ${r.condition ? (CONDITION_TONE[r.condition] ?? '') : ''}`}
               >
                 {r.condition ? CONDITION[r.condition] : '—'}
                 {r.needsLabel ? ' · 🏷' : ''}
@@ -101,7 +107,7 @@ export default function AssetReport({
         ))}
       </div>
       <p className="text-sm text-ink-soft">
-        დაზიანებული: <b>{damaged}</b> · ჩამოსაწერი: <b>{writeoff}</b> · ეტიკეტი დასაბეჭდი:{' '}
+        დაზიანებული: <b>{damaged}</b> · გამოუსადეგარი: <b>{writeoff}</b> · ეტიკეტი დასაბეჭდი:{' '}
         <b>{labels}</b>
         {missingValue > 0 && (
           <>

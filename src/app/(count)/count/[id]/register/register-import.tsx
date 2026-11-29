@@ -5,28 +5,90 @@ import readXlsxFile from 'read-excel-file';
 import { Alert } from '@/components/ui';
 import { importRegister, type RegisterRow } from '../../assets-actions';
 
-type Field = 'invNo' | 'name' | 'group' | 'room' | 'responsible' | 'value' | 'serial';
+type Field =
+  | 'invNo'
+  | 'name'
+  | 'group'
+  | 'brand'
+  | 'model'
+  | 'serial'
+  | 'room'
+  | 'responsible'
+  | 'qty'
+  | 'value'
+  | 'acquiredOn'
+  | 'internalNo'
+  | 'oldCode'
+  | 'oldResponsible'
+  | 'legalEntity'
+  | 'note';
 
-// Header words seen in fixed-asset registers from Balance, FINA, 1C, Oris and hand-made sheets.
-const GUESS: Record<Field, RegExp> = {
-  invNo: /(საინვ|ინვენტ|ინვ\.?\s*№|ინვ\.|inv|инвент|tag|asset\s*(no|id))/i,
-  name: /(დასახ|სახელ|name|наимен|название|აღწერ)/i,
-  group: /(ჯგუფ|კატეგ|სახეობ|group|categ|class|группа|категор)/i,
-  room: /(ოთახ|ადგილ|მდებარ|ლოკაც|სართ|room|location|place|помещ|кабинет|место)/i,
-  responsible: /(პასუხ|მატ\.?\s*პას|მფლობ|responsible|owner|custod|ответств|мол)/i,
-  value: /(ღირებ|ფასი|ნარჩ|საბალანსო|value|cost|cтоим|стоим)/i,
-  serial: /(სერ|serial|s\/n|зав|серийн)/i,
-};
+// Header words seen in fixed-asset registers from Balance, FINA, 1C, Oris,
+// Inverse's template and hand-made sheets. Each field takes the first header
+// it matches that no field earlier in this list has taken, and that its
+// `not` pattern does not match.
+const GUESS: [Field, RegExp, RegExp?][] = [
+  ['oldCode', /ძველი\s*კოდ|old\s*code/i],
+  ['oldResponsible', /ძველი\s*პასუხ|old\s*(owner|respons)/i],
+  ['internalNo', /შიდა\s*№|შიდა\s*ნომ|იზიბოქს|internal/i],
+  ['invNo', /არტიკ|ეტიკეტის\s*კოდ/i, /ბუღალტ/i],
+  ['invNo', /(საინვ|ინვენტ|ინვ\.?\s*№|ინვ\.|inv|инвент|tag|asset\s*(no|id))/i, /ბუღალტ/i],
+  ['name', /(დასახ|სახელ|name|наимен|название|აღწერ)/i],
+  ['group', /(ჯგუფ|კატეგ|სახეობ|group|categ|class|группа|категор)/i, /ძირითადი\s*კატეგ/i],
+  ['brand', /(ბრენდ|მარკა|brand|make|марка)/i],
+  ['model', /(მოდელ|model|модель)/i],
+  ['serial', /(სერ|serial|s\/n|зав|серийн|vin|win32_bios|wmic)/i],
+  ['room', /(ზონა|ოთახ|ადგილ|მდებარ|ლოკაც|სართ|room|zone|location|place|помещ|кабинет|место)/i],
+  ['responsible', /(პასუხ|მატ\.?\s*პას|მფლობ|responsible|owner|custod|ответств|мол)/i],
+  ['qty', /(რაოდ|ცალ|qty|quant|кол-?во|количест)/i],
+  ['value', /(ღირებ|ფასი|ნარჩ|საბალანსო|value|cost|cтоим|стоим)/i, /დასაწყის/i],
+  ['acquiredOn', /(შეძენ|შესყიდ|acqui|purchase|дата\s*приоб)/i],
+  ['legalEntity', /(იურიდ|კომპანია|legal|company|юр\.?\s*лиц)/i],
+  ['note', /(შენიშვ|note|comment|примеч)/i],
+];
 
 const LABELS: Record<Field, string> = {
-  invNo: 'საინვენტარო № *',
+  invNo: 'ეტიკეტის კოდი *',
   name: 'დასახელება *',
   group: 'ჯგუფი',
-  room: 'ოთახი / ადგილი',
+  brand: 'ბრენდი',
+  model: 'მოდელი',
+  serial: 'სერიული № / VIN',
+  room: 'ზონა / ოთახი',
   responsible: 'პასუხისმგებელი',
+  qty: 'რაოდენობა',
   value: 'ღირებულება',
-  serial: 'სერიული №',
+  acquiredOn: 'შეძენის თარიღი',
+  internalNo: 'კომპანიის შიდა №',
+  oldCode: 'ძველი კოდი',
+  oldResponsible: 'ძველი პასუხისმგებელი',
+  legalEntity: 'იურიდიული პირი',
+  note: 'შენიშვნა',
 };
+const FIELDS = Object.keys(LABELS) as Field[];
+
+/** Header → column of each field (−1: none). */
+function guessColumns(header: string[]): Record<Field, number> {
+  const out = Object.fromEntries(FIELDS.map((f) => [f, -1])) as Record<Field, number>;
+  const taken = new Set<number>();
+  for (const [f, re, not] of GUESS) {
+    if (out[f] >= 0) continue;
+    const i = header.findIndex((c, j) => !taken.has(j) && re.test(c) && !(not && not.test(c)));
+    if (i >= 0) {
+      out[f] = i;
+      taken.add(i);
+    }
+  }
+  return out;
+}
+
+/** 15.03.2025, 2025-03-15 or an Excel date → YYYY-MM-DD. */
+function isoDate(v: string): string {
+  const s = v.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+}
 
 function parseCsv(text: string): string[][] {
   const first = text.split('\n')[0];
@@ -48,15 +110,7 @@ const num = (v: string) =>
 export default function RegisterImport({ stocktakeId }: { stocktakeId: string }) {
   const [table, setTable] = useState<string[][] | null>(null);
   const [headerRow, setHeaderRow] = useState(0);
-  const [map, setMap] = useState<Record<Field, number>>({
-    invNo: -1,
-    name: -1,
-    group: -1,
-    room: -1,
-    responsible: -1,
-    value: -1,
-    serial: -1,
-  });
+  const [map, setMap] = useState<Record<Field, number>>(guessColumns([]));
   const [msg, setMsg] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
   const [pending, start] = useTransition();
 
@@ -83,15 +137,13 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
       0,
       rows
         .slice(0, 10)
-        .findIndex((r) => r.some((c) => GUESS.invNo.test(c)) && r.some((c) => GUESS.name.test(c))),
+        .findIndex(
+          (r) =>
+            r.some((c) => /არტიკ|ინვ|inv|инв|tag|კოდ/i.test(c)) &&
+            r.some((c) => /დასახ|name|наимен/i.test(c)),
+        ),
     );
-    const header = rows[h] ?? [];
-    const guess = Object.fromEntries(
-      (Object.keys(GUESS) as Field[]).map((f) => [
-        f,
-        header.findIndex((c) => GUESS[f].test(c) && !(f !== 'invNo' && GUESS.invNo.test(c))),
-      ]),
-    ) as Record<Field, number>;
+    const guess = guessColumns(rows[h] ?? []);
     setTable(rows);
     setHeaderRow(h);
     setMap(guess);
@@ -108,6 +160,15 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
     value: cell(r, 'value') ? num(cell(r, 'value')) : null,
     serial: cell(r, 'serial'),
     group: cell(r, 'group'),
+    brand: cell(r, 'brand'),
+    model: cell(r, 'model'),
+    qty: cell(r, 'qty') ? num(cell(r, 'qty')) : null,
+    acquiredOn: isoDate(cell(r, 'acquiredOn')),
+    internalNo: cell(r, 'internalNo'),
+    oldCode: cell(r, 'oldCode'),
+    oldResponsible: cell(r, 'oldResponsible'),
+    legalEntity: cell(r, 'legalEntity'),
+    note: cell(r, 'note'),
   }));
   const valid = preview.filter((r) => r.invNo);
 
@@ -116,8 +177,8 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
       <label className="grid cursor-pointer gap-2 rounded-control border-2 border-dashed border-rule-strong p-6 text-center">
         <span className="text-base font-semibold">📄 აირჩიე რეესტრის Excel ან CSV</span>
         <span className="text-sm text-ink-faint">
-          საჭიროა: საინვენტარო ნომერი და დასახელება. სასურველია: ჯგუფი, ოთახი, პასუხისმგებელი,
-          ღირებულება, სერიული ნომერი.
+          საჭიროა: ეტიკეტის კოდი, დასახელება, ზონა, პასუხისმგებელი. სასურველია: ჯგუფი, ბრენდი,
+          მოდელი, სერიული, რაოდენობა.
         </span>
         <input
           type="file"
@@ -135,7 +196,7 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
         <>
           <div className="grid gap-2 rounded-control border border-rule/70 p-4">
             <p className="text-sm font-semibold">სვეტები</p>
-            {(Object.keys(LABELS) as Field[]).map((f) => (
+            {FIELDS.map((f) => (
               <label key={f} className="grid grid-cols-[9rem_1fr] items-center gap-2 text-sm">
                 <span>{LABELS[f]}</span>
                 <select
@@ -158,11 +219,11 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
             <table className="w-full text-sm">
               <thead className="bg-paper-sunk text-left">
                 <tr>
-                  <th className="p-2">ინვ. №</th>
+                  <th className="p-2">კოდი</th>
                   <th className="p-2">დასახელება</th>
-                  <th className="p-2">ოთახი</th>
+                  <th className="p-2">ზონა</th>
                   <th className="p-2">პასუხისმგ.</th>
-                  <th className="p-2 text-right">ღირებ.</th>
+                  <th className="p-2 text-right">რაოდ.</th>
                 </tr>
               </thead>
               <tbody>
@@ -172,7 +233,7 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
                     <td className="p-2">{r.name}</td>
                     <td className="p-2">{r.room}</td>
                     <td className="p-2">{r.responsible}</td>
-                    <td className="p-2 text-right">{r.value ?? ''}</td>
+                    <td className="p-2 text-right">{r.qty ?? 1}</td>
                   </tr>
                 ))}
               </tbody>

@@ -13,7 +13,7 @@ export type AssetRow = {
   value: number | null;
   serial: string | null;
   status: AssetStatus;
-  condition: 'good' | 'damaged' | 'writeoff' | null;
+  condition: 'new' | 'good' | 'damaged' | 'writeoff' | null;
   needsLabel: boolean;
   note: string | null;
   counter: string | null;
@@ -30,9 +30,17 @@ export const ASSET_STATUS: Record<AssetStatus, string> = {
 };
 
 export const CONDITION: Record<string, string> = {
-  good: 'კარგი',
+  new: 'ახალი',
+  good: 'ნორმალური',
   damaged: 'დაზიანებული',
-  writeoff: 'ჩამოსაწერი',
+  writeoff: 'გამოუსადეგარი',
+};
+/** Text colour of each condition: new blue, normal green, damaged orange, unusable red. */
+export const CONDITION_TONE: Record<string, string> = {
+  new: 'text-[#1d4ed8]',
+  good: 'text-match',
+  damaged: 'text-review',
+  writeoff: 'text-mismatch',
 };
 
 // "A-302", "a 302" and "A302" are the same room.
@@ -70,7 +78,7 @@ export async function loadAssetResult(
     register_id: string | null;
     inv_no: string;
     name: string;
-    condition: 'good' | 'damaged' | 'writeoff';
+    condition: 'new' | 'good' | 'damaged' | 'writeoff';
     responsible: string | null;
     serial: string | null;
     needs_label: boolean;

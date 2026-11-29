@@ -14,6 +14,18 @@ export type RegisterRow = {
   value: number | null;
   serial: string;
   group?: string;
+  brand?: string;
+  model?: string;
+  /** 1 for a labelled asset; more only for a group counted without labels. */
+  qty?: number | null;
+  internalNo?: string;
+  oldCode?: string;
+  oldResponsible?: string;
+  /** Left empty: the stocktake's client. */
+  legalEntity?: string;
+  /** YYYY-MM-DD */
+  acquiredOn?: string;
+  note?: string;
 };
 
 export type AssetHit = {
@@ -29,6 +41,9 @@ export type AssetHit = {
   /** Details taken from an earlier stocktake of the company. */
   fromHistory?: boolean;
   group?: string | null;
+  brand?: string | null;
+  model?: string | null;
+  qty?: number | null;
 };
 
 const isManager = (role: string) => role === 'owner' || role === 'admin';
@@ -40,6 +55,14 @@ const normInv = (s: string) => upperLatin(mkhedruli(s.trim().replace(/\s+/g, '')
 export async function importRegister(stocktakeId: string, rows: RegisterRow[]): Promise<FormState> {
   const session = await requireSession();
   if (!isManager(session.profile.role)) return { error: 'რეესტრს მხოლოდ მენეჯერი ტვირთავს.' };
+  const supabase = await createClient();
+  const { data: st } = await supabase
+    .from('stocktakes')
+    .select('client_name, name')
+    .eq('id', stocktakeId)
+    .maybeSingle<{ client_name: string | null; name: string }>();
+  const client = st?.client_name ?? null;
+  const t = (v: string | undefined, max = 300) => v?.trim().slice(0, max) || null;
   const seen = new Set<string>();
   const lines = [];
   for (const r of rows) {
@@ -56,12 +79,20 @@ export async function importRegister(stocktakeId: string, rows: RegisterRow[]): 
       value: r.value != null && Number.isFinite(r.value) ? r.value : null,
       serial: r.serial.trim() || null,
       group_name: r.group?.trim() || null,
+      brand: t(r.brand, 100),
+      model: t(r.model, 150),
+      qty: r.qty != null && Number.isFinite(r.qty) && r.qty > 0 ? r.qty : 1,
+      internal_no: t(r.internalNo, 60),
+      old_code: t(r.oldCode, 60),
+      old_responsible: t(r.oldResponsible, 150),
+      legal_entity: t(r.legalEntity, 150) ?? client,
+      acquired_on: /^\d{4}-\d{2}-\d{2}$/.test(r.acquiredOn ?? '') ? r.acquiredOn : null,
+      note: t(r.note, 1000),
     });
   }
   if (!lines.length) return { error: 'ფაილში ხაზი ვერ ვიპოვე: საჭიროა საინვენტარო ნომერი.' };
   if (lines.length > 20000) return { error: 'ერთ ჯერზე მაქსიმუმ 20 000 ხაზი.' };
 
-  const supabase = await createClient();
   const { error: delError } = await supabase
     .from('asset_register')
     .delete()
@@ -106,7 +137,7 @@ export async function findAsset(stocktakeId: string, text: string): Promise<Asse
   const safe = q.replace(/[,()%"\\]/g, ' ').trim();
   const { data: reg } = await supabase
     .from('asset_register')
-    .select('id, inv_no, name, room, responsible, serial, group_name')
+    .select('id, inv_no, name, room, responsible, serial, group_name, brand, model, qty')
     .eq('stocktake_id', stocktakeId)
     .or(`inv_no.eq."${inv.replace(/[,()"\\]/g, '')}",serial.eq."${safe}",name.ilike."%${safe}%"`)
     .limit(10);
@@ -128,6 +159,9 @@ export async function findAsset(stocktakeId: string, text: string): Promise<Asse
       responsible: r.responsible,
       serial: r.serial,
       group: r.group_name,
+      brand: r.brand,
+      model: r.model,
+      qty: r.qty,
       checkedId: done.get(r.inv_no)?.id ?? null,
       checkedRoom: done.get(r.inv_no)?.locations?.code ?? null,
     }));
@@ -251,12 +285,15 @@ export type AssetInput = {
   registerId: string | null;
   invNo: string;
   name: string;
-  condition: 'good' | 'damaged' | 'writeoff';
+  condition: 'new' | 'good' | 'damaged' | 'writeoff';
   responsible: string;
   serial: string;
   needsLabel: boolean;
   note: string;
   group?: string;
+  brand?: string;
+  model?: string;
+  qty?: number;
   lat: number | null;
   lng: number | null;
 };
@@ -285,6 +322,9 @@ export async function saveAssetCheck(
     serial: input.serial.trim().replace(/[^\p{L}\p{N}]+$/u, '') || null, // drop stray ?/ . at the end
     needs_label: input.needsLabel,
     group_name: input.group?.trim().slice(0, 100) || null,
+    brand: input.brand?.trim().slice(0, 100) || null,
+    model: input.model?.trim().slice(0, 150) || null,
+    qty: input.qty && Number.isFinite(input.qty) && input.qty > 0 ? input.qty : 1,
     note: input.note.trim().slice(0, 1000) || null,
     lat: input.lat,
     lng: input.lng,
@@ -339,7 +379,7 @@ export async function browseRegister(stocktakeId: string, room: string): Promise
   const [{ data: reg }, { data: checks }] = await Promise.all([
     supabase
       .from('asset_register')
-      .select('id, inv_no, name, room, responsible, serial, group_name')
+      .select('id, inv_no, name, room, responsible, serial, group_name, brand, model, qty')
       .eq('stocktake_id', stocktakeId)
       .order('inv_no')
       .limit(2000),
@@ -361,6 +401,9 @@ export async function browseRegister(stocktakeId: string, room: string): Promise
       responsible: r.responsible,
       serial: r.serial,
       group: r.group_name,
+      brand: r.brand,
+      model: r.model,
+      qty: r.qty,
       checkedId: done.get(r.inv_no)?.id ?? null,
       checkedRoom: done.get(r.inv_no)?.locations?.code ?? null,
     }))
