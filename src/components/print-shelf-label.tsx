@@ -80,7 +80,7 @@ export default function PrintShelfLabel({
       setHint(
         /cancel|chosen|NotFound/i.test(String(e))
           ? 'პრინტერი არ აირჩიე.'
-          : 'ვერ დაიბეჭდა — პრინტერი ჩართულია? USB კაბელი ამოიღე და სცადე ხელახლა.',
+          : `ვერ დაიბეჭდა: ${String(e).slice(0, 140)}`,
       );
     }
   }
