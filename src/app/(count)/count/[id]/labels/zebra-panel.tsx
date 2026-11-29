@@ -177,10 +177,11 @@ export default function ZebraPanel({
            #print-labels { display: flex !important; flex-wrap: wrap; gap: 2mm; }
            #print-labels img { width: ${size.w}mm; height: ${size.h}mm; outline: 0.2mm dashed #999; break-inside: avoid; } }`
       : `#print-labels { display: none; }
-         @media print { @page { size: ${pw}mm ${ph}mm; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; }
+         @media print { @page { size: ${pw}mm ${ph}mm; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
            body > *:not(#print-labels) { display: none !important; }
            #print-labels { display: block !important; }
-           #print-labels img { display: block; width: ${pw}mm; height: ${ph}mm; break-after: page; } }`;
+           #print-labels img { display: block; width: ${pw}mm; height: ${ph - 0.5}mm; break-after: page; break-inside: avoid; }
+           #print-labels img:last-child { break-after: auto; } }`;
     document.getElementById('print-labels-style')?.remove();
     document.body.append(box, style);
     const cleanup = () => {
