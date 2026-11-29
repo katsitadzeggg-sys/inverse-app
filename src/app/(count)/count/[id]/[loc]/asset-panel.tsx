@@ -334,10 +334,9 @@ export default function AssetPanel({
     }, 120_000);
     setNeedsLabel(true);
     setLabelDone(true);
-    img
-      .decode()
-      .catch(() => {})
-      .finally(() => window.print());
+    // Print at once, inside the tap: iPhone Safari blocks a print started
+    // later (after a promise) as "automatic printing".
+    window.print();
     if (savedId && !editing) return;
     save(true);
   }

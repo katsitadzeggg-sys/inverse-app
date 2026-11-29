@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from 'react';
 import { currentPosition } from '@/lib/geo';
 import { Alert } from '@/components/ui';
 import LocationStatus from '@/components/location-status';
+import ComboInput from '@/components/combo-input';
 import { openZone, type FormState } from '../actions';
 
 const EMPTY: FormState = {};
@@ -44,30 +45,38 @@ export default function RoomOpener({
           <input type="hidden" name="acc" value={Math.round(pos.accuracy)} />
         </>
       )}
-      <input
-        name="code"
+      <input type="hidden" name="code" value={room.trim()} />
+      {/* Type a room: the register's rooms drop down and narrow as you type. */}
+      <ComboInput
         value={room}
-        onChange={(e) => setRoom(e.target.value)}
-        required
-        autoComplete="off"
-        enterKeyHint="go"
-        autoFocus={!close}
+        onChange={setRoom}
+        options={suggestions}
         placeholder={close ? 'შემდეგი ოთახი' : 'ოთახი: 302, A-302, პირველი მარჯვენა'}
         className="w-full rounded-control border-2 border-white bg-white px-4 py-4 text-xl text-black caret-black placeholder:text-gray-400 focus:outline-none focus:ring-4 focus:ring-match/40"
       />
+      {/* The whole list stays folded: one tap opens it when needed. */}
       {suggestions.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {suggestions.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setRoom(s)}
-              className={`rounded-control border px-3 py-1.5 text-sm ${room === s ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
+        <details className="rounded-control border border-rule/70">
+          <summary className="cursor-pointer list-none px-4 py-3 text-sm text-ink-soft [&::-webkit-details-marker]:hidden">
+            ▾ რეესტრის ოთახები ({suggestions.length})
+          </summary>
+          <ul className="grid max-h-72 overflow-y-auto border-t border-rule/70">
+            {suggestions.map((s) => (
+              <li key={s}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    setRoom(s);
+                    e.currentTarget.closest('details')?.removeAttribute('open');
+                  }}
+                  className={`w-full px-4 py-3 text-left text-base ${room === s ? 'bg-ink text-paper' : ''}`}
+                >
+                  {s}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <button
         type="submit"
