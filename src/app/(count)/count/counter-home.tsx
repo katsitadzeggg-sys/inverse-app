@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import NewStocktakeForm from '@/app/(manage)/manage/new-stocktake-form';
+import { FEATURES } from '@/lib/features';
 
 /** Which counter app this home screen belongs to: each is its own home-screen app with its own colour. */
 export type CounterApp = 'assets' | 'stock';
@@ -113,12 +114,14 @@ export default async function CounterHome({ app }: { app: CounterApp }) {
         </ul>
       )}
 
-      <Link
-        href="/count/print"
-        className="old flex items-center justify-center gap-2 rounded-control border border-rule/70 bg-paper-sunk px-4 py-3 font-semibold"
-      >
-        🏷 თაროების ეტიკეტები
-      </Link>
+      {FEATURES.counterLabels && (
+        <Link
+          href="/count/print"
+          className="old flex items-center justify-center gap-2 rounded-control border border-rule/70 bg-paper-sunk px-4 py-3 font-semibold"
+        >
+          🏷 თაროების ეტიკეტები
+        </Link>
+      )}
     </div>
   );
 }

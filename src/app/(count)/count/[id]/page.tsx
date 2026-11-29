@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake, StocktakeZone } from '@/types/database';
 import ZoneOpener from './zone-opener';
+import { FEATURES } from '@/lib/features';
 import RoomOpener from './room-opener';
 import { finishRoom, setMyCountFinished } from '../actions';
 
@@ -227,11 +228,15 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
             <ZoneOpener
               stocktakeId={id}
               shelves={shelves}
-              label={{
-                branch: stocktake.branch,
-                company: stocktake.client_name ?? company.name,
-                owner: company.name,
-              }}
+              label={
+                FEATURES.counterLabels
+                  ? {
+                      branch: stocktake.branch,
+                      company: stocktake.client_name ?? company.name,
+                      owner: company.name,
+                    }
+                  : undefined
+              }
             />
           )}
         </div>
