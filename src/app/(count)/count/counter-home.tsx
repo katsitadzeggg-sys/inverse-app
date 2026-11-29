@@ -112,6 +112,13 @@ export default async function CounterHome({ app }: { app: CounterApp }) {
           ))}
         </ul>
       )}
+
+      <Link
+        href="/count/print"
+        className="old flex items-center justify-center gap-2 rounded-control border border-rule/70 bg-paper-sunk px-4 py-3 font-semibold"
+      >
+        🏷 თაროების ეტიკეტები
+      </Link>
     </div>
   );
 }
