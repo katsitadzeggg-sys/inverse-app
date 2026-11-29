@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import readXlsxFile from 'read-excel-file';
 import { DEFAULT_LOOK, type LabelData, type LabelLook, type LabelMode } from '@/lib/zebra';
 import {
@@ -89,9 +89,17 @@ export default function LabelStudio({
 
   // Shelves
   const [shelfSrc, setShelfSrc] = useState<'ranges' | 'excel' | 'company'>('ranges');
-  // 16 cells, each a shelf code or a range (AZ-11-AZ-15); read together.
+  // 16 cells = 8 from/to pairs.
   const [cells, setCells] = useState<string[]>(() => Array(16).fill(''));
-  const ranges = cells.join(',');
+  // 8 rows of two cells: "from" and "to" (AA1 → AA4 = AA1…AA4). A row with
+  // only "from" is one shelf; a cell may also hold a whole range itself.
+  const ranges = Array.from({ length: 8 }, (_, i) => {
+    const a = cells[2 * i].trim();
+    const b = cells[2 * i + 1].trim();
+    return a && b ? `${a}-${b}` : a || b;
+  })
+    .filter(Boolean)
+    .join(',');
   // The sticker's text and style, kept per company on this device.
   const [shelfTitle, setShelfTitle] = useState('');
   const [company, setCompany] = useState(owner);
@@ -336,25 +344,32 @@ export default function LabelStudio({
                 <>
                   <div className="grid gap-1">
                     <span className="text-xs text-ink-faint">
-                      თითო უჯრაში თარო ან დიაპაზონი: <code>AZ-11-AZ-15</code>, <code>AA1-AA25</code>
-                      , <code>C7</code>
+                      თითო ხაზზე: <b>დან</b> → <b>მდე</b> (მაგ. AA1 → AA4). მხოლოდ „დან“ — ერთი
+                      თარო.
                     </span>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {cells.map((v, i) => (
-                        <label key={i} className="relative">
-                          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-ink-faint tabular-nums">
-                            {i + 1}
-                          </span>
-                          <input
-                            value={v}
-                            onChange={(e) =>
-                              setCells((c) => c.map((x, j) => (j === i ? e.target.value : x)))
-                            }
-                            placeholder={i === 0 ? 'AA1-AA25' : ''}
-                            aria-label={`უჯრა ${i + 1}`}
-                            className="h-9 w-full rounded-lg border border-rule bg-paper pl-7 pr-2 font-mono text-sm uppercase outline-none focus:border-[#1f7a4d]"
-                          />
-                        </label>
+                    <div className="grid grid-cols-[1.25rem_1fr_1fr] items-center gap-1.5 text-xs text-ink-faint">
+                      <span />
+                      <span>დან</span>
+                      <span>მდე</span>
+                      {Array.from({ length: 8 }, (_, r) => (
+                        <Fragment key={r}>
+                          <span className="tabular-nums">{r + 1}</span>
+                          {[0, 1].map((k) => {
+                            const i = 2 * r + k;
+                            return (
+                              <input
+                                key={k}
+                                value={cells[i]}
+                                onChange={(e) =>
+                                  setCells((c) => c.map((x, j) => (j === i ? e.target.value : x)))
+                                }
+                                placeholder={r === 0 ? (k ? 'AA4' : 'AA1') : ''}
+                                aria-label={`${r + 1} ${k ? 'მდე' : 'დან'}`}
+                                className="h-9 w-full rounded-lg border border-rule bg-paper px-2 font-mono text-sm uppercase text-ink outline-none focus:border-[#1f7a4d]"
+                              />
+                            );
+                          })}
+                        </Fragment>
                       ))}
                     </div>
                     {cells.some(Boolean) && (

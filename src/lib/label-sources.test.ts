@@ -26,6 +26,11 @@ test('ranges keep zero padding, accept short form, singles and lower case', () =
   assert.deepEqual(parseRanges('D8..D10').codes, ['D8', 'D9', 'D10']);
 });
 
+test('from/to cells joined: AA1 + AA4, AZ-11 + AZ-15', () => {
+  assert.deepEqual(parseRanges('aa1-aa4').codes, ['AA1', 'AA2', 'AA3', 'AA4']);
+  assert.deepEqual(parseRanges('AZ-11-AZ-15').codes, ['AZ-11', 'AZ-12', 'AZ-13', 'AZ-14', 'AZ-15']);
+});
+
 test('a backwards range is reported, duplicates printed once', () => {
   const r = parseRanges('A5-A1, B1, B1');
   assert.equal(r.errors.length, 1);
