@@ -11,6 +11,7 @@ import {
   productsFromRows,
   productsFromText,
   shelvesFromRows,
+  sharedValue,
 } from '@/lib/label-sources';
 import ZebraPanel from '@/app/(count)/count/[id]/labels/zebra-panel';
 
@@ -88,7 +89,9 @@ export default function LabelStudio({
 
   // Shelves
   const [shelfSrc, setShelfSrc] = useState<'ranges' | 'excel' | 'company'>('ranges');
-  const [ranges, setRanges] = useState('');
+  // 16 cells, each a shelf code or a range (AZ-11-AZ-15); read together.
+  const [cells, setCells] = useState<string[]>(() => Array(16).fill(''));
+  const ranges = cells.join(',');
   // The sticker's text and style, kept per company on this device.
   const [shelfTitle, setShelfTitle] = useState('');
   const [company, setCompany] = useState(owner);
@@ -163,7 +166,10 @@ export default function LabelStudio({
                 mode: 'qr' as const,
               }));
       // Beside the QR: code / warehouse / company. The QR holds only the code.
-      return base.map((d) => ({ ...d, title: shelfTitle.trim() || d.title }));
+      return base.map((d) => ({
+        ...d,
+        title: shelfSrc === 'excel' && d.title ? d.title : shelfTitle.trim() || d.title,
+      }));
     }
     if (tab === 'products')
       return withCopies(prodSrc === 'excel' ? prodRows : productsFromText(prodText));
@@ -217,10 +223,15 @@ export default function LabelStudio({
       raw.map((d) => ({
         ...d,
         title: warehouseLine && tab === 'stocktake' ? shelfTitle.trim() || d.title : d.title,
-        footer: companyLine ? company.trim() || undefined : d.footer,
+        footer:
+          tab === 'shelves' && shelfSrc === 'excel' && d.footer
+            ? d.footer
+            : companyLine
+              ? company.trim() || undefined
+              : d.footer,
         look,
       })),
-    [raw, warehouseLine, companyLine, tab, shelfTitle, company, look],
+    [raw, warehouseLine, companyLine, tab, shelfSrc, shelfTitle, company, look],
   );
 
   // Assets without an accounting code got an Inverse number (INV-0001…).
@@ -323,18 +334,39 @@ export default function LabelStudio({
               </div>
               {shelfSrc === 'ranges' && (
                 <>
-                  <label className="grid gap-1">
+                  <div className="grid gap-1">
                     <span className="text-xs text-ink-faint">
-                      თაროები, მძიმით: <code>AA1-AA25, AB1-AB23</code> (ცალკეულიც: <code>C7</code>)
+                      თითო უჯრაში თარო ან დიაპაზონი: <code>AZ-11-AZ-15</code>, <code>AA1-AA25</code>
+                      , <code>C7</code>
                     </span>
-                    <textarea
-                      rows={4}
-                      className="rounded-xl border border-rule bg-paper p-3 font-mono text-sm outline-none focus:border-[#1f7a4d]"
-                      value={ranges}
-                      placeholder="AA1-AA25, AB1-AB23"
-                      onChange={(e) => setRanges(e.target.value)}
-                    />
-                  </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {cells.map((v, i) => (
+                        <label key={i} className="relative">
+                          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-ink-faint tabular-nums">
+                            {i + 1}
+                          </span>
+                          <input
+                            value={v}
+                            onChange={(e) =>
+                              setCells((c) => c.map((x, j) => (j === i ? e.target.value : x)))
+                            }
+                            placeholder={i === 0 ? 'AA1-AA25' : ''}
+                            aria-label={`უჯრა ${i + 1}`}
+                            className="h-9 w-full rounded-lg border border-rule bg-paper pl-7 pr-2 font-mono text-sm uppercase outline-none focus:border-[#1f7a4d]"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    {cells.some(Boolean) && (
+                      <button
+                        type="button"
+                        onClick={() => setCells(Array(16).fill(''))}
+                        className="w-fit text-xs text-ink-faint underline"
+                      >
+                        გასუფთავება
+                      </button>
+                    )}
+                  </div>
 
                   {parsed.errors.map((e) => (
                     <p key={e} className="text-xs text-[#b42318]">
@@ -346,9 +378,38 @@ export default function LabelStudio({
               {shelfSrc === 'excel' && (
                 <>
                   <p className="text-xs text-ink-faint">
-                    სვეტები: <b>თაროს კოდი</b>, <b>დასახელება</b> (სათაურის გარეშეც — A და B სვეტი).
+                    შაბლონი: <b>კომპანია</b> | <b>ფილიალი</b> | <b>თარო</b>. ატვირთვისას თაროების
+                    სია, ფილიალი და კომპანია თავისით გადავა.
                   </p>
-                  {fileInput((rows) => setShelfRows(shelvesFromRows(rows)))}
+                  <a
+                    href="/templates/taroebi-shabloni.xlsx"
+                    download
+                    className="w-fit rounded-full border border-rule px-3 py-1.5 text-sm hover:bg-paper"
+                  >
+                    ⬇ შაბლონის ჩამოტვირთვა
+                  </a>
+                  {fileInput((rows) => {
+                    const list = shelvesFromRows(rows);
+                    // One branch / company for the whole file → it goes into the
+                    // fields below (editable there); different ones stay per shelf.
+                    const branch = sharedValue(list, 'title');
+                    const firm = sharedValue(list, 'footer');
+                    if (branch) saveWarehouse(branch);
+                    if (firm) saveCompany(firm);
+                    setShelfRows(
+                      list.map((d) => ({
+                        ...d,
+                        title: branch != null ? '' : d.title,
+                        footer: firm != null ? undefined : d.footer,
+                      })),
+                    );
+                  })}
+                  {shelfRows.length > 0 && (
+                    <p className="text-xs text-ink-faint">
+                      ჩაიტვირთა {shelfRows.length} თარო · ფილიალი და კომპანია გადავიდა ქვემოთ
+                      ველებში.
+                    </p>
+                  )}
                 </>
               )}
               <p className="text-xs text-ink-faint">

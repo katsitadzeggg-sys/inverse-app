@@ -84,25 +84,47 @@ function qty(v: unknown): number | null {
 }
 
 const SHELF_CODE = ['თარო', 'კოდი', 'code', 'shelf', 'ადგილ', 'მისამართ'];
-const SHELF_NAME = ['დასახელ', 'სახელ', 'name', 'აღწერ'];
+const SHELF_NAME = ['ფილიალ', 'საწყობ', 'branch', 'warehouse', 'დასახელ', 'სახელ', 'name', 'აღწერ'];
+const SHELF_COMPANY = ['კომპანი', 'company', 'ორგანიზაცი', 'კლიენტ'];
 
-/** Excel rows of shelves: code (+ warehouse/name). Without a header: column A, B. */
+/**
+ * Excel rows of shelves — the template is კომპანია | ფილიალი | თარო; a plain
+ * list works too (code, name; without a header column A, B). Each label gets
+ * the shelf code, the branch beside it and the company under it.
+ */
 export function shelvesFromRows(rows: string[][]): LabelData[] {
-  const hr = headerRow(rows, [...SHELF_CODE, ...SHELF_NAME]);
+  const hr = headerRow(rows, [...SHELF_CODE, ...SHELF_NAME, ...SHELF_COMPANY]);
   const h = hr >= 0 ? rows[hr].map(norm) : [];
   let ci = hr >= 0 ? col(h, SHELF_CODE) : 0;
-  const ni = hr >= 0 ? col(h, SHELF_NAME) : 1;
   if (ci < 0) ci = 0;
+  const fi =
+    hr >= 0 ? h.findIndex((c, i) => i !== ci && SHELF_COMPANY.some((w) => c.includes(w))) : -1;
+  const ni =
+    hr >= 0
+      ? h.findIndex((c, i) => i !== ci && i !== fi && SHELF_NAME.some((w) => c.includes(w)))
+      : 1;
   const out: LabelData[] = [];
   const seen = new Set<string>();
   for (const r of rows.slice(hr + 1)) {
     const code = clean(r[ci]).toUpperCase();
     if (!code || seen.has(code)) continue;
     seen.add(code);
-    const name = ni >= 0 && ni !== ci ? clean(r[ni]) : '';
-    out.push({ code, title: name && name.toUpperCase() !== code ? name : '', mode: 'qr' });
+    const name = ni >= 0 ? clean(r[ni]) : '';
+    const company = fi >= 0 ? clean(r[fi]) : '';
+    out.push({
+      code,
+      title: name && name.toUpperCase() !== code ? name : '',
+      footer: company || undefined,
+      mode: 'qr',
+    });
   }
   return out;
+}
+
+/** The one value every label shares (branch or company), or null when they differ. */
+export function sharedValue(items: LabelData[], key: 'title' | 'footer'): string | null {
+  const values = new Set(items.map((d) => (d[key] ?? '').trim()));
+  return values.size === 1 ? [...values][0] : null;
 }
 
 const P_BARCODE = ['შტრიხ', 'barcode', 'ean'];

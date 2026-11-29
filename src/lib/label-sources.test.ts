@@ -7,6 +7,7 @@ import {
   productsFromRows,
   productsFromText,
   shelvesFromRows,
+  sharedValue,
 } from './label-sources.ts';
 
 test('several shelf ranges in one field', () => {
@@ -45,6 +46,23 @@ test('shelves from Excel with or without a header', () => {
     ],
   );
   assert.equal(shelvesFromRows([['B1', 'სასმელი']])[0].title, 'სასმელი');
+});
+
+test('shelves from the template: company | branch | shelf', () => {
+  const s = shelvesFromRows([
+    ['კომპანია', 'ფილიალი', 'თარო'],
+    ['inverse', '3', 'ab18'],
+    ['inverse', '3', 'ab19'],
+  ]);
+  assert.deepEqual(
+    s.map((d) => [d.code, d.title, d.footer]),
+    [
+      ['AB18', '3', 'inverse'],
+      ['AB19', '3', 'inverse'],
+    ],
+  );
+  assert.equal(sharedValue(s, 'footer'), 'inverse');
+  assert.equal(sharedValue([...s, { code: 'X', title: '4' }], 'title'), null);
 });
 
 test('products: barcode is the bars, name and quantity read', () => {
