@@ -105,7 +105,12 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
   return (
     <main className="mx-auto grid max-w-3xl gap-5 p-5">
       <header className="grid gap-1 rounded-2xl bg-paper-sunk p-5">
-        <p className="text-xs text-ink-faint">{company.name} · ძირითადი საშუალება</p>
+        <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
+          <span>{company.name} · ძირითადი საშუალება</span>
+          <Link href="/inv" className="rounded-full border border-rule-strong px-3 py-1 text-ink">
+            📋 მთელი რეესტრი
+          </Link>
+        </p>
         <h1 className="text-3xl font-bold tracking-tight">{code}</h1>
         {name && <p className="text-lg">{name}</p>}
       </header>
