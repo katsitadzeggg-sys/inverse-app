@@ -248,9 +248,36 @@ export default function RegistryList({
     );
   }
 
+  const pick = (
+    label: string,
+    value: string | null,
+    set: (v: string | null) => void,
+    options: string[],
+  ) =>
+    options.length > 1 && (
+      <label
+        className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${value ? 'border-[#1f7a4d] bg-[#1f7a4d]/10' : 'border-rule-strong bg-paper-sunk'}`}
+      >
+        <span className="text-ink-faint">{label}:</span>
+        <select
+          value={value ?? ''}
+          onChange={(e) => set(e.target.value || null)}
+          className="max-w-[11rem] cursor-pointer truncate bg-transparent font-semibold outline-none"
+        >
+          <option value="">ყველა</option>
+          {options.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+
   return (
-    <div className="grid gap-4">
-      <div className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+    <div className="grid gap-3">
+      {/* One bar of totals; a tap filters the table by that status. */}
+      <div className="flex flex-wrap overflow-hidden rounded-2xl border border-rule/60 bg-paper-sunk">
         {tiles
           .filter(([s, , n]) => s !== 'surplus' || n > 0)
           .map(([s, label, n]) => (
@@ -258,99 +285,44 @@ export default function RegistryList({
               key={label}
               type="button"
               onClick={() => setStatus(s === status ? null : s)}
-              className={`grid h-full content-between rounded-2xl border bg-paper-sunk px-4 py-3 text-left transition ${
-                s === status ? 'border-[#1f7a4d] ring-2 ring-[#1f7a4d]/30' : 'border-rule/60'
-              }`}
+              className={`min-w-[8rem] flex-1 border-r border-rule/50 px-4 py-2.5 text-left last:border-r-0 ${s === status ? 'bg-[#1f7a4d]/10' : 'hover:bg-paper'}`}
             >
               <span className="block text-xs text-ink-faint">{label}</span>
               <span
-                className="text-2xl font-semibold tabular-nums"
+                className="text-xl font-semibold tabular-nums"
                 style={{ color: s ? STATUS_COLOR[s] : undefined }}
               >
                 {n}
               </span>
             </button>
           ))}
-        {rooms.length > 1 && (
-          <label
-            className={`grid h-full content-between rounded-2xl border bg-paper-sunk px-4 py-3 ${room ? 'border-[#1f7a4d] ring-2 ring-[#1f7a4d]/30' : 'border-rule/60'}`}
-          >
-            <span className="text-xs text-ink-faint">ოთახი / ზონა</span>
-            <select
-              value={room ?? ''}
-              onChange={(e) => setRoom(e.target.value || null)}
-              className="mt-1 w-full cursor-pointer truncate bg-transparent text-base font-semibold outline-none"
-            >
-              <option value="">ყველა ({rooms.length})</option>
-              {rooms.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {people.length > 1 && (
-          <label
-            className={`grid h-full content-between rounded-2xl border bg-paper-sunk px-4 py-3 ${who ? 'border-[#1f7a4d] ring-2 ring-[#1f7a4d]/30' : 'border-rule/60'}`}
-          >
-            <span className="text-xs text-ink-faint">პასუხისმგებელი</span>
-            <select
-              value={who ?? ''}
-              onChange={(e) => setWho(e.target.value || null)}
-              className="mt-1 w-full cursor-pointer truncate bg-transparent text-base font-semibold outline-none"
-            >
-              <option value="">ყველა ({people.length})</option>
-              {people.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {groups.length > 1 && (
-          <label
-            className={`grid h-full content-between rounded-2xl border bg-paper-sunk px-4 py-3 ${grp ? 'border-[#1f7a4d] ring-2 ring-[#1f7a4d]/30' : 'border-rule/60'}`}
-          >
-            <span className="text-xs text-ink-faint">ჯგუფი</span>
-            <select
-              value={grp ?? ''}
-              onChange={(e) => setGrp(e.target.value || null)}
-              className="mt-1 w-full cursor-pointer truncate bg-transparent text-base font-semibold outline-none"
-            >
-              <option value="">ყველა ({groups.length})</option>
-              {groups.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
 
-      {/* Condition and stickers, and what the lost assets were worth. */}
+      {/* Filters and cuts in one line. */}
       <div className="flex flex-wrap items-center gap-2 text-sm">
+        {pick('ოთახი / ზონა', room, setRoom, rooms)}
+        {pick('პასუხისმგებელი', who, setWho, people)}
+        {pick('ჯგუფი', grp, setGrp, groups)}
+        <span className="mx-1 h-5 w-px bg-rule-strong" aria-hidden />
         {(
           [
             ['damaged', 'დაზიანებული', damaged, '#b45309'],
             ['writeoff', 'გამოუსადეგარი', writeoff, '#b42318'],
-            ['label', '🏷 ეტიკეტი აკლია', labels, '#17251e'],
+            ['label', 'ეტიკეტი აკლია', labels, '#17251e'],
           ] as const
         ).map(([k, label, n, color]) => (
           <button
             key={k}
             type="button"
             onClick={() => setExtra(extra === k ? null : k)}
-            className={`rounded-full border px-3 py-1 ${extra === k ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white' : 'border-rule-strong bg-paper-sunk'}`}
+            className={`rounded-full border px-3 py-1.5 ${extra === k ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white' : 'border-rule-strong bg-paper-sunk'}`}
           >
-            {label}: <b style={{ color: extra === k ? undefined : color }}>{n}</b>
+            {label} <b style={{ color: extra === k ? undefined : color }}>{n}</b>
           </button>
         ))}
         {lostValue > 0 && (
-          <span className="rounded-full border border-[#b42318]/40 bg-paper-sunk px-3 py-1">
-            ვერ მოძებნილის ღირებულება:{' '}
+          <span className="rounded-full border border-[#b42318]/40 bg-paper-sunk px-3 py-1.5">
+            ვერ მოძებნილის ღირებულება{' '}
             <b className="text-[#b42318]">
               {lostValue.toLocaleString('ka-GE', { maximumFractionDigits: 2 })} ₾
             </b>
@@ -358,7 +330,7 @@ export default function RegistryList({
         )}
         {byGroup.size > 1 && (
           <details className="relative">
-            <summary className="cursor-pointer list-none rounded-full border border-rule-strong bg-paper-sunk px-3 py-1">
+            <summary className="cursor-pointer list-none rounded-full border border-rule-strong bg-paper-sunk px-3 py-1.5">
               ჯგუფების მიხედვით ▾
             </summary>
             <div className="absolute left-0 z-20 mt-2 w-80 rounded-xl border border-rule bg-paper-sunk p-3 shadow-lg">
@@ -387,13 +359,28 @@ export default function RegistryList({
             </div>
           </details>
         )}
+        {(room || who || grp || status || extra) && (
+          <button
+            type="button"
+            onClick={() => {
+              setRoom(null);
+              setWho(null);
+              setGrp(null);
+              setStatus(null);
+              setExtra(null);
+            }}
+            className="rounded-full px-2 py-1.5 text-[#d64545] hover:underline"
+          >
+            ✕ გასუფთავება
+          </button>
+        )}
       </div>
 
       <DataGrid<Row>
         key={`${room ?? ''}-${status ?? ''}-${who ?? ''}-${grp ?? ''}-${extra ?? ''}`}
         rows={rows}
         columns={columns}
-        height="max(22rem, calc(100dvh - 26rem))"
+        height="max(22rem, calc(100dvh - 22rem))"
         rowHeight={48}
         fileName={fileName}
         rowId={(r) => `${r.status}-${r.invNo}`}
