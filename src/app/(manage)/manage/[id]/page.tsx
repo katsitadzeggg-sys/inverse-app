@@ -1,4 +1,6 @@
 import { cycleCode, cycleName } from '@/lib/cycles';
+import { loadRegistry } from '@/lib/registry';
+import RegistryList from '@/app/inv/registry-list';
 import Link from 'next/link';
 import TopbarSlot from '@/components/topbar-slot';
 import { notFound } from 'next/navigation';
@@ -48,20 +50,9 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
     .order('started_at')
     .returns<ZoneRow[]>();
   const list = zones ?? [];
-  const [{ count: regCount }, { count: foundCount }] =
-    st.kind === 'assets'
-      ? await Promise.all([
-          supabase
-            .from('asset_register')
-            .select('id', { count: 'exact', head: true })
-            .eq('stocktake_id', id),
-          supabase
-            .from('asset_checks')
-            .select('id', { count: 'exact', head: true })
-            .eq('stocktake_id', id),
-        ])
-      : [{ count: 0 }, { count: 0 }];
   const done = list.filter((z) => z.status === 'done').length;
+  // Fixed assets: the register table with photos (same as /inv).
+  const registry = st.kind === 'assets' ? await loadRegistry(supabase, company.id, id) : null;
   // Stock: what was counted, in Balance's table layout (counted lines only;
   // the act page has every line of the book).
   // The photo check's match probability per product (none until a shelf is checked).
@@ -149,7 +140,6 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
     'inline-flex items-center justify-center gap-1.5 rounded-full border border-rule-strong bg-paper px-4 py-2 text-sm font-medium text-ink transition hover:border-[#1f7a4d] hover:text-[#155c39]';
   const main =
     'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1f7a4d] px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#155c39]';
-  const tile = 'rounded-control border border-rule bg-paper-sunk p-2';
 
   return (
     <div className="grid gap-3">
@@ -227,38 +217,24 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
         </div>
       </TopbarSlot>
 
-      {st.kind === 'assets' && (
-        // Fixed assets: the register figures (the list's figures are for stock).
-        <div className="grid grid-cols-2 gap-2 text-center text-sm sm:grid-cols-4">
-          <div className={tile}>
-            <p className="text-xl font-semibold">
-              {done}/{list.length}
-            </p>
-            ოთახი დასრულდა
-          </div>
-          <div className={tile}>
-            <p className="text-xl font-semibold">{foundCount ?? 0}</p>ჩაწერილი
-          </div>
-          <div className={tile}>
-            <p className="text-xl font-semibold">{regCount ?? 0}</p>რეესტრში
-          </div>
-          <div className={tile}>
-            <p className="text-xl font-semibold text-review">
-              {Math.max(0, (regCount ?? 0) - (foundCount ?? 0))}
-            </p>
-            ჯერ ვერ ნაპოვნი
-          </div>
-        </div>
-      )}
-
       {st.kind === 'assets' ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link href={`/count/${id}/report`} className={main}>
             📊 შედეგი
           </Link>
           <Link href={`/count/${id}/register`} className={btn}>
-            📄 რეესტრი
+            📄 რეესტრის ატვირთვა
           </Link>
+          {/* The same table as the client sees it (and the link to send them). */}
+          <Link href={`/inv?st=${id}`} className={btn}>
+            🔗 კლიენტის ხედი
+          </Link>
+          <span className="ml-auto text-sm text-ink-soft">
+            ოთახი დასრულდა:{' '}
+            <b className="tabular-nums">
+              {done}/{list.length}
+            </b>
+          </span>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
@@ -276,6 +252,14 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
             🏗 3D რუკა
           </Link>
         </div>
+      )}
+
+      {registry && (
+        <RegistryList
+          items={registry}
+          closed={st.status === 'closed'}
+          fileName={`რეესტრი-${st.branch ?? st.client_name ?? st.number}`}
+        />
       )}
 
       {list.length > 0 && (

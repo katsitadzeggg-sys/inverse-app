@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { requireSession } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
-import { loadAssetResult } from '@/lib/assets-result';
-import RegistryList, { type RegistryItem } from './registry-list';
+import { loadRegistry } from '@/lib/registry';
+import RegistryList from './registry-list';
 
 export const metadata = { title: 'ძირითადი საშუალებების რეესტრი' };
 
@@ -49,53 +49,7 @@ export default async function RegistryPage({ searchParams }: PageProps<'/inv'>) 
       </main>
     );
 
-  const rows = await loadAssetResult(supabase, st.id);
-
-  // One photo per asset (the latest), as short-lived signed links.
-  const ids = rows.filter((r) => r.checkId && r.photos + r.videos > 0).map((r) => r.checkId!);
-  const first = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await supabase
-      .from('stocktake_media')
-      .select('asset_check_id, path, poster_path, kind, created_at')
-      .eq('company_id', company.id)
-      .in('asset_check_id', ids.slice(i, i + 200))
-      .order('created_at', { ascending: false })
-      .returns<
-        {
-          asset_check_id: string;
-          path: string;
-          poster_path: string | null;
-          kind: string;
-          created_at: string;
-        }[]
-      >();
-    for (const m of data ?? []) {
-      const p = m.kind === 'video' ? m.poster_path : m.path;
-      if (p && !first.has(m.asset_check_id)) first.set(m.asset_check_id, p);
-    }
-  }
-  const paths = [...new Set(first.values())];
-  const signed = new Map<string, string>();
-  for (let i = 0; i < paths.length; i += 100) {
-    const { data } = await supabase.storage
-      .from('stocktake-media')
-      .createSignedUrls(paths.slice(i, i + 100), 60 * 60);
-    for (const s of data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
-  }
-
-  const items: RegistryItem[] = rows.map((r) => ({
-    invNo: r.invNo,
-    name: r.name,
-    room: r.actualRoom ?? r.registerRoom,
-    fromRoom: r.status === 'moved' ? r.registerRoom : null,
-    responsible: r.responsible,
-    qty: r.qty,
-    value: r.value,
-    status: r.status,
-    condition: r.condition,
-    photo: r.checkId && first.has(r.checkId) ? (signed.get(first.get(r.checkId)!) ?? null) : null,
-  }));
+  const items = await loadRegistry(supabase, company.id, st.id);
   const closed = st.status === 'closed';
   const date = new Date(st.count_date).toLocaleDateString('ka-GE');
 
