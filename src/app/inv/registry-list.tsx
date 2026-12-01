@@ -279,7 +279,6 @@ export default function RegistryList({
       </div>
 
       <DataGrid<Row>
-        key={status ?? ''}
         rows={rows}
         columns={columns}
         height="max(22rem, calc(100dvh - 22rem))"
