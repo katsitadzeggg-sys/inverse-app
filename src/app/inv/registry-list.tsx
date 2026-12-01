@@ -52,11 +52,6 @@ export default function RegistryList({
   closed: boolean;
   fileName: string;
 }) {
-  const [room, setRoom] = useState<string | null>(null);
-  const [who, setWho] = useState<string | null>(null);
-  const [grp, setGrp] = useState<string | null>(null);
-  // Extra cut: damaged / unusable / sticker missing.
-  const [extra, setExtra] = useState<'damaged' | 'writeoff' | 'label' | null>(null);
   const [status, setStatus] = useState<AssetStatus | null>(null);
   const missingWord = closed ? 'ვერ მოიძებნა' : 'ჯერ არ დათვლილა';
 
@@ -74,56 +69,8 @@ export default function RegistryList({
       conditionText: i.condition ? (CONDITION[i.condition] ?? i.condition) : '',
     }));
   }, [items, closed]);
-  const rooms = useMemo(
-    () =>
-      [...new Set(items.map((i) => i.room).filter((r): r is string => !!r))].sort((a, b) =>
-        a.localeCompare(b, 'ka', { numeric: true }),
-      ),
-    [items],
-  );
-  const people = useMemo(
-    () =>
-      [...new Set(items.map((i) => i.responsible?.trim()).filter((r): r is string => !!r))].sort(
-        (a, b) => a.localeCompare(b, 'ka'),
-      ),
-    [items],
-  );
-  const groups = useMemo(
-    () =>
-      [...new Set(items.map((i) => i.group?.trim()).filter((r): r is string => !!r))].sort((a, b) =>
-        a.localeCompare(b, 'ka'),
-      ),
-    [items],
-  );
-  const inRoom = all.filter(
-    (i) =>
-      (!room || i.room === room) &&
-      (!who || i.responsible?.trim() === who) &&
-      (!grp || i.group?.trim() === grp),
-  );
-  const rows = inRoom.filter(
-    (i) =>
-      (!status || i.status === status) &&
-      (!extra || (extra === 'label' ? i.needsLabel : i.condition === extra)),
-  );
-  const damaged = inRoom.filter((i) => i.condition === 'damaged').length;
-  const writeoff = inRoom.filter((i) => i.condition === 'writeoff').length;
-  const labels = inRoom.filter((i) => i.needsLabel).length;
-  const lostValue = closed
-    ? inRoom
-        .filter((i) => i.status === 'missing')
-        .reduce((a, i) => a + (i.value ?? 0) * (i.qty ?? 1), 0)
-    : 0;
-  const byGroup = new Map<string, { all: number; found: number; missing: number }>();
-  for (const i of inRoom) {
-    if (i.status === 'surplus') continue;
-    const k = i.group?.trim() || 'ჯგუფის გარეშე';
-    const v = byGroup.get(k) ?? { all: 0, found: 0, missing: 0 };
-    v.all += 1;
-    if (i.status === 'missing') v.missing += 1;
-    else v.found += 1;
-    byGroup.set(k, v);
-  }
+  const inRoom = all;
+  const rows = inRoom.filter((i) => !status || i.status === status);
   const count = (s: AssetStatus) => inRoom.filter((i) => i.status === s).length;
   const tiles: [AssetStatus | null, string, number][] = [
     [null, 'სულ', inRoom.filter((i) => i.status !== 'surplus').length],
@@ -158,6 +105,7 @@ export default function RegistryList({
       },
       { headerName: 'საინვ. №', field: 'invNo', flex: 0.8, minWidth: 110 },
       { headerName: 'დასახელება', field: 'name', flex: 3, minWidth: 240 },
+      { headerName: 'ჯგუფი', field: 'group', flex: 1, minWidth: 130 },
       { headerName: 'ოთახი / ზონა', field: 'room', flex: 1, minWidth: 130 },
       { headerName: 'პასუხისმგებელი', field: 'responsible', flex: 1.3, minWidth: 150 },
       {
@@ -211,6 +159,7 @@ export default function RegistryList({
     const head = [
       'საინვენტარო №',
       'დასახელება',
+      'ჯგუფი',
       'ოთახი / ზონა',
       'პასუხისმგებელი',
       'რაოდენობა',
@@ -224,6 +173,7 @@ export default function RegistryList({
         ...list.map((r) => [
           { value: r.invNo, type: String },
           { value: r.name, type: String },
+          { value: r.group ?? '', type: String },
           { value: r.room ?? '', type: String },
           { value: r.responsible ?? '', type: String },
           r.qty == null ? null : { value: r.qty, type: Number },
@@ -233,10 +183,11 @@ export default function RegistryList({
         ]),
       ],
       {
-        fileName: `${fileName}${room ? `-${room}` : ''}${who ? `-${who}` : ''}${grp ? `-${grp}` : ''}.xlsx`,
+        fileName: `${fileName}.xlsx`,
         columns: [
           { width: 16 },
           { width: 48 },
+          { width: 20 },
           { width: 18 },
           { width: 24 },
           { width: 10 },
@@ -247,32 +198,6 @@ export default function RegistryList({
       },
     );
   }
-
-  const pick = (
-    label: string,
-    value: string | null,
-    set: (v: string | null) => void,
-    options: string[],
-  ) =>
-    options.length > 1 && (
-      <label
-        className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${value ? 'border-[#1f7a4d] bg-[#1f7a4d]/10' : 'border-rule-strong bg-paper-sunk'}`}
-      >
-        <span className="text-ink-faint">{label}:</span>
-        <select
-          value={value ?? ''}
-          onChange={(e) => set(e.target.value || null)}
-          className="max-w-[11rem] cursor-pointer truncate bg-transparent font-semibold outline-none"
-        >
-          <option value="">ყველა</option>
-          {options.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
 
   return (
     <div className="grid gap-3">
@@ -298,86 +223,8 @@ export default function RegistryList({
           ))}
       </div>
 
-      {/* Filters and cuts in one line. */}
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        {pick('ოთახი / ზონა', room, setRoom, rooms)}
-        {pick('პასუხისმგებელი', who, setWho, people)}
-        {pick('ჯგუფი', grp, setGrp, groups)}
-        <span className="mx-1 h-5 w-px bg-rule-strong" aria-hidden />
-        {(
-          [
-            ['damaged', 'დაზიანებული', damaged, '#b45309'],
-            ['writeoff', 'გამოუსადეგარი', writeoff, '#b42318'],
-            ['label', 'ეტიკეტი აკლია', labels, '#17251e'],
-          ] as const
-        ).map(([k, label, n, color]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setExtra(extra === k ? null : k)}
-            className={`rounded-full border px-3 py-1.5 ${extra === k ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white' : 'border-rule-strong bg-paper-sunk'}`}
-          >
-            {label} <b style={{ color: extra === k ? undefined : color }}>{n}</b>
-          </button>
-        ))}
-        {lostValue > 0 && (
-          <span className="rounded-full border border-[#b42318]/40 bg-paper-sunk px-3 py-1.5">
-            ვერ მოძებნილის ღირებულება{' '}
-            <b className="text-[#b42318]">
-              {lostValue.toLocaleString('ka-GE', { maximumFractionDigits: 2 })} ₾
-            </b>
-          </span>
-        )}
-        {byGroup.size > 1 && (
-          <details className="relative">
-            <summary className="cursor-pointer list-none rounded-full border border-rule-strong bg-paper-sunk px-3 py-1.5">
-              ჯგუფების მიხედვით ▾
-            </summary>
-            <div className="absolute left-0 z-20 mt-2 w-80 rounded-xl border border-rule bg-paper-sunk p-3 shadow-lg">
-              <table className="w-full text-xs">
-                <thead className="text-ink-faint">
-                  <tr>
-                    <th className="text-left font-medium">ჯგუფი</th>
-                    <th className="text-right font-medium">სულ</th>
-                    <th className="text-right font-medium">ნაპოვნი</th>
-                    <th className="text-right font-medium">{closed ? 'ვერ მოიძ.' : 'დარჩა'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...byGroup.entries()]
-                    .sort((a, b) => b[1].all - a[1].all)
-                    .map(([k, v]) => (
-                      <tr key={k} className="border-t border-rule/60">
-                        <td className="py-1">{k}</td>
-                        <td className="text-right tabular-nums">{v.all}</td>
-                        <td className="text-right tabular-nums text-[#1f7a4d]">{v.found}</td>
-                        <td className="text-right tabular-nums text-[#b42318]">{v.missing}</td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        )}
-        {(room || who || grp || status || extra) && (
-          <button
-            type="button"
-            onClick={() => {
-              setRoom(null);
-              setWho(null);
-              setGrp(null);
-              setStatus(null);
-              setExtra(null);
-            }}
-            className="rounded-full px-2 py-1.5 text-[#d64545] hover:underline"
-          >
-            ✕ გასუფთავება
-          </button>
-        )}
-      </div>
-
       <DataGrid<Row>
-        key={`${room ?? ''}-${status ?? ''}-${who ?? ''}-${grp ?? ''}-${extra ?? ''}`}
+        key={status ?? ''}
         rows={rows}
         columns={columns}
         height="max(22rem, calc(100dvh - 22rem))"
