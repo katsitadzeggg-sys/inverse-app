@@ -27,7 +27,7 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
     .eq('id', id)
     .maybeSingle<Stocktake>();
   if (!st) notFound();
-  if (st.kind === 'assets') redirect(`/count/${id}/report`);
+  if (st.kind === 'assets') redirect(`/manage/${id}`);
 
   const { lines: all, hasCost, totals: t, left, final } = await stockActData(supabase, id);
   const diffCount = all.filter((l) => l.diff !== 0).length;

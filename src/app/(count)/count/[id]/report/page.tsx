@@ -3,8 +3,6 @@ import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
-import { loadAssetResult } from '@/lib/assets-result';
-import AssetReport from './asset-report';
 import { EXPIRY_LABEL, expiryStatus, fmtDate, type ExpiryStatus } from '@/lib/expiry';
 
 type Book = {
@@ -97,11 +95,8 @@ export default async function ReportPage({ params }: PageProps<'/count/[id]/repo
     .eq('id', id)
     .maybeSingle<Stocktake>();
   if (!stocktake) notFound();
-  if (stocktake.kind === 'assets') {
-    return (
-      <AssetReport id={id} number={stocktake.number} rows={await loadAssetResult(supabase, id)} />
-    );
-  }
+  // Fixed assets: the result is the register table on the stocktake's page.
+  if (stocktake.kind === 'assets') redirect(`/manage/${id}`);
 
   const { data: zones } = await supabase
     .from('stocktake_zones')

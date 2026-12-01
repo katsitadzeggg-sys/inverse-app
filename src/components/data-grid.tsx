@@ -103,8 +103,8 @@ export default function DataGrid<T extends object>({
 }: {
   rows: T[];
   columns: ColDef<T>[];
-  /** Pixels; 'auto' grows with the rows (short lists). */
-  height?: number | 'auto';
+  /** Pixels (or a CSS length such as 'calc(100dvh - 20rem)'); 'auto' grows with the rows. */
+  height?: number | string | 'auto';
   totals?: Partial<T>[];
   /** Rows kept on top whatever the sort (e.g. what is still to count). */
   pinnedTop?: Partial<T>[];

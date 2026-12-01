@@ -55,6 +55,8 @@ export async function loadRegistry(
     responsible: r.responsible,
     qty: r.qty,
     value: r.value,
+    group: r.group,
+    needsLabel: r.needsLabel,
     status: r.status,
     condition: r.condition,
     photo: r.checkId && first.has(r.checkId) ? (signed.get(first.get(r.checkId)!) ?? null) : null,

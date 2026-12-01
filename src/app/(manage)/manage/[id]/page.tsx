@@ -219,9 +219,9 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
 
       {st.kind === 'assets' ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/count/${id}/report`} className={main}>
-            📊 შედეგი
-          </Link>
+          <a href={`/count/${id}/export`} className={main}>
+            🖨 აქტი (Excel)
+          </a>
           <Link href={`/count/${id}/register`} className={btn}>
             📄 რეესტრის ატვირთვა
           </Link>
