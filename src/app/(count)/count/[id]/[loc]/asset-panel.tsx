@@ -119,6 +119,8 @@ export default function AssetPanel({
   );
   const router = useRouter();
   const [people, setPeople] = useState<string[]>([]);
+  // Sticker unreadable: everything on one responsible person.
+  const [person, setPerson] = useState('');
   const [groups, setGroups] = useState<string[]>([]);
   const [group, setGroup] = useState('');
   const [brand, setBrand] = useState('');
@@ -423,6 +425,13 @@ export default function AssetPanel({
                     className={`${inputClass} py-4 text-lg`}
                   />
                 </form>
+                {/* Sticker unreadable: pick the person, see all on them. */}
+                <ComboInput
+                  value={person}
+                  onChange={setPerson}
+                  options={people}
+                  placeholder="👤 პასუხისმგებელი — ყველა მასზე რიცხული"
+                />
                 <button
                   type="button"
                   onClick={() =>
@@ -441,11 +450,13 @@ export default function AssetPanel({
             )}
             {hits && (
               <ul className={`grid gap-1 ${browse ? 'max-h-[60vh] overflow-y-auto' : ''}`}>
-                {(browse && query.trim()
-                  ? hits.filter((h) =>
-                      `${h.name} ${h.invNo} ${h.serial ?? ''}`
-                        .toLowerCase()
-                        .includes(query.trim().toLowerCase()),
+                {(browse && (query.trim() || person.trim())
+                  ? hits.filter(
+                      (h) =>
+                        `${h.name} ${h.invNo} ${h.serial ?? ''} ${h.responsible ?? ''}`
+                          .toLowerCase()
+                          .includes(query.trim().toLowerCase()) &&
+                        (h.responsible ?? '').toLowerCase().includes(person.trim().toLowerCase()),
                     )
                   : hits
                 ).map((h) => (
@@ -459,6 +470,7 @@ export default function AssetPanel({
                       <span className="block text-xs text-ink-faint">
                         {h.invNo}
                         {h.room ? ` · ${h.room}` : ''}
+                        {h.responsible ? ` · ${h.responsible}` : ''}
                         {h.checkedId ? ' · ✓ უკვე ჩაწერილია' : ''}
                       </span>
                     </button>

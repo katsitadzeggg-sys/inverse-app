@@ -149,8 +149,10 @@ export async function findAsset(stocktakeId: string, text: string): Promise<Asse
     .from('asset_register')
     .select('id, inv_no, name, room, responsible, serial, group_name, brand, model, qty')
     .eq('stocktake_id', stocktakeId)
-    .or(`inv_no.eq."${inv.replace(/[,()"\\]/g, '')}",serial.eq."${safe}",name.ilike."%${safe}%"`)
-    .limit(10);
+    .or(
+      `inv_no.eq."${inv.replace(/[,()"\\]/g, '')}",serial.eq."${safe}",name.ilike."%${safe}%",responsible.ilike."%${safe}%"`,
+    )
+    .limit(50);
   const invs = [...new Set([inv, ...(reg ?? []).map((r) => r.inv_no)])];
   const { data: checks } = await supabase
     .from('asset_checks')
