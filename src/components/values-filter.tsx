@@ -33,8 +33,9 @@ export default function ValuesFilter({ model, onModelChange, api, getValue }: Cu
   useGridFilter({ doesFilterPass });
 
   const shown = values.filter(([v]) => v.toLowerCase().includes(q.trim().toLowerCase()));
-  const set = (next: Set<string>) =>
-    onModelChange(next.size === 0 || next.size === values.length ? null : [...next]);
+  // Everything ticked = no filter (null); nothing ticked = an empty list, so
+  // "all" can be cleared first and then one value ticked.
+  const set = (next: Set<string>) => onModelChange(next.size === values.length ? null : [...next]);
   const all = model == null;
 
   return (
@@ -46,7 +47,7 @@ export default function ValuesFilter({ model, onModelChange, api, getValue }: Cu
         className="rounded-md border border-rule-strong bg-transparent px-2 py-1"
       />
       <label className="flex items-center gap-2 border-b border-rule pb-1.5 font-medium">
-        <input type="checkbox" checked={all} onChange={() => onModelChange(null)} />
+        <input type="checkbox" checked={all} onChange={() => onModelChange(all ? [] : null)} />
         ყველა
       </label>
       <div className="grid max-h-56 gap-1 overflow-y-auto">
@@ -64,6 +65,17 @@ export default function ValuesFilter({ model, onModelChange, api, getValue }: Cu
             />
             <span className="min-w-0 flex-1 truncate">{v}</span>
             <span className="text-xs text-ink-faint tabular-nums">{n}</span>
+            {/* Only this value, in one tap. */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                onModelChange([v]);
+              }}
+              className="rounded border border-rule px-1.5 text-[11px] text-ink-soft hover:bg-ink/5"
+            >
+              მხოლოდ
+            </button>
           </label>
         ))}
         {shown.length === 0 && <p className="text-xs text-ink-faint">ვერ მოიძებნა.</p>}
