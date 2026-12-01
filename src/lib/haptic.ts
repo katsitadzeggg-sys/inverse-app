@@ -48,6 +48,11 @@ export function primeAudio() {
  * high OK beep.
  */
 export function foundFeedback() {
+  // Buzz: two short taps (iPhone: one tick).
+  try {
+    if (typeof navigator.vibrate === 'function') navigator.vibrate([30, 50, 30]);
+    else iosTick();
+  } catch {}
   try {
     const a = ctx();
     if (!a) return;
@@ -58,7 +63,7 @@ export function foundFeedback() {
       osc.frequency.value = i ? 880 : 660;
       const t0 = a.currentTime + t;
       gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(0.09, t0 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.35, t0 + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.07);
       osc.connect(gain).connect(a.destination);
       osc.start(t0);
@@ -75,7 +80,7 @@ function beep() {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
     osc.frequency.value = 1700;
-    gain.gain.setValueAtTime(0.12, audio.currentTime);
+    gain.gain.setValueAtTime(0.4, audio.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.12);
     osc.connect(gain).connect(audio.destination);
     osc.start();
@@ -85,8 +90,12 @@ function beep() {
 
 export function scanFeedback() {
   try {
-    if (typeof navigator.vibrate === 'function') navigator.vibrate(60);
-    else iosTick();
+    // Taken: one long buzz (iPhone: two ticks), unlike the found buzz.
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(120);
+    else {
+      iosTick();
+      setTimeout(iosTick, 90);
+    }
   } catch {}
   beep();
 }
