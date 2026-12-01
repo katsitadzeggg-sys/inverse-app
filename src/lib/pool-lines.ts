@@ -31,3 +31,43 @@ export async function allPoolLines(supabase: SupabaseClient, ids: string[]): Pro
   }
   return out;
 }
+
+export type PoolMark = {
+  product_id: string;
+  times: number;
+  differ: boolean;
+  checked_by: string | null;
+};
+
+/**
+ * Per product of a warehouse's stocktakes (0073): how many times it was
+ * counted, whether the counts differ, and who re-checked it. Read in pages
+ * like pool_lines. Empty if the function is not there yet.
+ */
+export async function allPoolMarks(
+  supabase: SupabaseClient,
+  ids: string[],
+): Promise<Map<string, PoolMark>> {
+  const out = new Map<string, PoolMark>();
+  if (!ids.length) return out;
+  const PAGE = 1000;
+  for (let from = 0; from < 200_000; from += PAGE) {
+    const { data, error } = await supabase
+      .rpc('pool_marks', { p_ids: ids })
+      .order('product_id')
+      .range(from, from + PAGE - 1);
+    if (error) return out;
+    const rows = (data ?? []) as PoolMark[];
+    for (const r of rows) out.set(r.product_id, r);
+    if (rows.length < PAGE) break;
+  }
+  return out;
+}
+
+/** "Giorgi Katsitadze" → "GK" (Georgian names too). */
+export const initials = (name: string | null | undefined) =>
+  (name ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');

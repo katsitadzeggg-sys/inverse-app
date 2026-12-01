@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
-import { allPoolLines } from '@/lib/pool-lines';
+import { allPoolLines, allPoolMarks } from '@/lib/pool-lines';
 import { unitWord } from '@/lib/stock-act';
 import PoolGrid, { type PoolRow } from './pool-grid';
 import FormButton from './form-button';
@@ -47,6 +47,7 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
 
   const lines = (await allPoolLines(supabase, ids)).filter((l) => l.status === kind);
   const pids = lines.map((l) => l.product_id);
+  const marks = kind === 'review' ? await allPoolMarks(supabase, ids) : new Map();
 
   // Names and codes.
   const info = new Map<string, { name: string; code: string; unit: string }>();
@@ -100,9 +101,11 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
         sum: diff * Number(l.price),
         why: l.zeroed
           ? 'ნაშთიდან გაქრა, არ დათვლილა'
-          : l.moved
-            ? 'დათვლის დღეს ნაშთი შეიცვალა'
-            : '',
+          : marks.get(l.product_id)?.differ
+            ? `${marks.get(l.product_id)!.times}-ჯერ დათვლილი — დათვლები განსხვავდება`
+            : l.moved
+              ? 'დათვლის დღეს ნაშთი შეიცვალა'
+              : '',
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'ka'));
@@ -138,7 +141,7 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
       <p className="text-xs text-ink-soft">
         {missed
           ? 'ნაშთშია, მაგრამ ამ საწყობის არცერთ აღწერაში არ დაითვალა. სანახავად — აქ არაფერი იქმნება; დასათვლელად „ფორმის შექმნა“.'
-          : 'დათვლილია, მაგრამ ჯამი ნაშთს არ ემთხვევა ან დათვლის დღეს ნაშთი შეიცვალა.'}
+          : 'დათვლილია, მაგრამ ჯამი ნაშთს არ ემთხვევა, ერთი თაროს დათვლები ერთმანეთს არ ემთხვევა, ან დათვლის დღეს ნაშთი შეიცვალა.'}
       </p>
       <PoolGrid rows={rows} missed={missed} fileName={`${warehouse}-${kind}`} />
     </div>

@@ -1,4 +1,5 @@
 import { LinePhoto, ShelfMediaLinks } from './media-links';
+import { initials } from '@/lib/pool-lines';
 import type { ActLine } from '@/lib/stock-act';
 
 // Quantities without Balance's trailing zeros: 3, 2.5, -10.
@@ -83,7 +84,26 @@ export default function BalanceTable({
                   {l.cost != null ? money(l.cost) : ''}
                 </td>
               )}
-              <td className={`${td} text-right font-semibold tabular-nums`}>{q4(l.counted)}</td>
+              <td className={`${td} text-right font-semibold tabular-nums`}>
+                {q4(l.counted)}
+                {/* Counted N times in the cycle; orange when the counts differ. */}
+                {(l.times ?? 1) > 1 && (
+                  <sup
+                    className={`ml-0.5 text-[10px] ${l.differ ? 'text-review' : 'text-ink-faint'}`}
+                    title={l.differ ? 'დათვლები განსხვავდება' : `${l.times}-ჯერ დათვლილი`}
+                  >
+                    {l.times}
+                  </sup>
+                )}
+                {l.checkedBy && (
+                  <sup
+                    className="ml-0.5 text-[10px] text-match"
+                    title={`გადაამოწმა: ${l.checkedBy}`}
+                  >
+                    {initials(l.checkedBy)}
+                  </sup>
+                )}
+              </td>
               <td className={`${td} text-right tabular-nums`}>{q4(l.book)}</td>
               <td
                 className={`${td} text-right tabular-nums ${l.diff < 0 ? 'text-[#c53030]' : l.diff > 0 ? 'text-[#2b6cb0]' : 'text-[#a0aec0]'}`}

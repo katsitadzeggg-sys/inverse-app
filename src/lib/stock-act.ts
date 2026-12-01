@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { allPoolMarks } from './pool-lines';
 
 /**
  * The stock count act in the shape of a Balance (1C) "ინვენტარიზაცია"
@@ -25,6 +26,10 @@ export type ActLine = {
   shelves: { id: string; code: string; media: number; photos: number; videos: number }[];
   /** Link to the photo taken of this product in this stocktake (new products), if any. */
   photo: string | null;
+  /** In the cycle (0073): times counted, counts differ, who re-checked it. */
+  times?: number;
+  differ?: boolean;
+  checkedBy?: string | null;
 };
 
 export type ActData = {
@@ -335,5 +340,35 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
         .filter(Boolean),
     ),
   ] as string[];
+  // Small marks from the whole cycle: counted more than once, re-checked by.
+  {
+    const { data: me } = await supabase
+      .from('stocktakes')
+      .select('cycle_id')
+      .eq('id', id)
+      .maybeSingle<{ cycle_id: string | null }>();
+    let cycleIds = [id];
+    if (me?.cycle_id) {
+      const { data: sibs } = await supabase
+        .from('stocktakes')
+        .select('id')
+        .eq('cycle_id', me.cycle_id)
+        .returns<{ id: string }[]>();
+      cycleIds = (sibs ?? []).map((x) => x.id);
+    }
+    const marks = await allPoolMarks(supabase, cycleIds);
+    for (const l of lines) {
+      const m = l.productId ? marks.get(l.productId) : undefined;
+      if (!m) continue;
+      l.times = m.times;
+      l.differ = m.differ;
+      l.checkedBy = m.checked_by;
+      const note = [
+        m.times > 1 ? `${m.times}-ჯერ დათვლილი${m.differ ? ', განსხვავებით' : ''}` : '',
+        m.checked_by ? `გადაამოწმა: ${m.checked_by}` : '',
+      ].filter(Boolean);
+      if (note.length) l.comment = [l.comment, ...note].filter(Boolean).join('; ');
+    }
+  }
   return { lines, hasCost: lines.some((l) => l.cost != null), totals, team, left, final };
 }

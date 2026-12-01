@@ -184,6 +184,42 @@ export default async function ZonePage({ params }: PageProps<'/count/[id]/[loc]'
     // In counting order; never counted here (only in the book) go last.
     .sort((a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9) || a.name.localeCompare(b.name, 'ka'));
 
+  // Counted already in this cycle (another stocktake of the same warehouse):
+  // only a note — the counts are compared, and if they differ the products go
+  // to re-check (pool_lines, 0073).
+  let before: string[] = [];
+  if (stocktake.cycle_id && !stocktake.form_kind) {
+    const { data: sibs } = await supabase
+      .from('stocktakes')
+      .select('id, number')
+      .eq('cycle_id', stocktake.cycle_id)
+      .is('form_kind', null)
+      .neq('id', id)
+      .returns<{ id: string; number: string }[]>();
+    if (sibs?.length) {
+      const { data: prev } = await supabase
+        .from('stocktake_zones')
+        .select('stocktake_id, user_profiles (full_name, email)')
+        .in(
+          'stocktake_id',
+          sibs.map((x) => x.id),
+        )
+        .eq('location_id', loc)
+        .eq('status', 'done')
+        .returns<
+          {
+            stocktake_id: string;
+            user_profiles: { full_name: string | null; email: string } | null;
+          }[]
+        >();
+      const num = new Map(sibs.map((x) => [x.id, x.number]));
+      before = (prev ?? []).map(
+        (z) =>
+          `${z.user_profiles?.full_name ?? z.user_profiles?.email ?? '?'} (${num.get(z.stocktake_id) ?? ''})`,
+      );
+    }
+  }
+
   return (
     <div className="grid gap-5">
       <div>
@@ -195,6 +231,13 @@ export default async function ZonePage({ params }: PageProps<'/count/[id]/[loc]'
           )}
         </h1>
       </div>
+
+      {before.length > 0 && (
+        <p className="rounded-control border border-review/60 bg-review/10 px-3 py-2 text-sm">
+          ℹ ეს თარო ამ ციკლში უკვე დათვალა: {before.join(', ')}. შენი დათვლა შედარდება — თუ
+          განსხვავდება, პროდუქტი გადასამოწმებელში გადავა.
+        </p>
+      )}
 
       {!canCount ? (
         <p className="text-ink-soft">ამ თაროზე ჩაწერა შენთვის დახურულია.</p>
