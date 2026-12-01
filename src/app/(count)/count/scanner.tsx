@@ -55,6 +55,7 @@ export default function Scanner({
   closeKey = 0,
   shape = 'wide',
   compact = false,
+  confirm = false,
 }: {
   onCode: (code: string) => void;
   label?: string;
@@ -73,7 +74,20 @@ export default function Scanner({
   shape?: 'square' | 'wide';
   /** A low picture (a product is open below it): the buttons stay on screen. */
   compact?: boolean;
+  /**
+   * Counting: a code in view is only shown (green marks + OK on the picture);
+   * it is taken when OK is tapped, and each tap is one more. Stops the camera
+   * from counting whatever else passes through the picture.
+   */
+  confirm?: boolean;
 }) {
+  const [candidate, setCandidate] = useState<string | null>(null);
+  const candRef = useRef<string | null>(null);
+  const lastSeen = useRef(0);
+  const confirmRef = useRef(confirm);
+  useEffect(() => {
+    confirmRef.current = confirm;
+  }, [confirm]);
   const [on, setOn] = useState(false);
   const onOpenRef = useRef(onOpenChange);
   useEffect(() => {
@@ -176,7 +190,21 @@ export default function Scanner({
             // picture take turns; it counts again only after 1.5 s out of view.
             const prev = code ? seen.current.get(code) : undefined;
             if (code) seen.current.set(code, now);
-            if (code && (prev === undefined || now - prev > 1500)) {
+            if (confirmRef.current) {
+              // Only offered: the counter taps OK to take it.
+              if (code) {
+                lastSeen.current = now;
+                if (candRef.current !== code) {
+                  candRef.current = code;
+                  setCandidate(code);
+                  setStatus(null);
+                  navigator.vibrate?.(30);
+                }
+              } else if (candRef.current && now - lastSeen.current > 1500) {
+                candRef.current = null;
+                setCandidate(null);
+              }
+            } else if (code && (prev === undefined || now - prev > 1500)) {
               navigator.vibrate?.(60);
               // The result is shown on the picture (overlay), not as a text line.
               setStatus(null);
@@ -197,9 +225,23 @@ export default function Scanner({
       window.clearTimeout(timer);
       stream?.getTracks().forEach((t) => t.stop());
       trackRef.current = null;
+      candRef.current = null;
+      setCandidate(null);
       setTorch(false);
     };
   }, [on]);
+
+  const okButton = confirm && candidate && (
+    <button
+      type="button"
+      onClick={() => onCodeRef.current(candidate)}
+      className="absolute bottom-2 right-2 flex max-w-[70%] items-center gap-2 rounded-full bg-match px-5 py-3 text-lg font-bold text-white shadow-lg active:scale-95"
+    >
+      OK
+      <span className="truncate text-xs font-medium tabular-nums opacity-85">{candidate}</span>
+    </button>
+  );
+  const marks = confirm && candidate ? '#22c55e' : 'white';
 
   function toggleTorch() {
     const next = !torch;
@@ -260,7 +302,7 @@ export default function Scanner({
                 viewBox="0 0 100 100"
                 className="pointer-events-none absolute left-1/2 top-1/2 h-[72%] -translate-x-1/2 -translate-y-1/2"
                 fill="none"
-                stroke="white"
+                stroke={marks}
                 strokeWidth="3.2"
                 strokeLinecap="round"
                 aria-hidden="true"
@@ -275,7 +317,7 @@ export default function Scanner({
                 viewBox="0 0 200 100"
                 className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${compact ? 'h-[80%]' : 'w-[86%]'}`}
                 fill="none"
-                stroke="white"
+                stroke={marks}
                 strokeWidth="3.2"
                 strokeLinecap="round"
                 aria-hidden="true"
@@ -299,11 +341,12 @@ export default function Scanner({
                 type="button"
                 onClick={toggleTorch}
                 aria-label="ფანარი"
-                className={`absolute bottom-2 left-1/2 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full text-xl ${torch ? 'bg-white text-black' : 'bg-black/60 text-white'}`}
+                className={`absolute bottom-2 flex h-11 w-11 items-center ${confirm ? 'left-2' : 'left-1/2 -translate-x-1/2'} justify-center rounded-full text-xl ${torch ? 'bg-white text-black' : 'bg-black/60 text-white'}`}
               >
                 🔦
               </button>
             )}
+            {okButton}
             {status && (
               <p className="pointer-events-none absolute inset-x-0 top-2 px-14 text-center text-xs text-white/85">
                 {status}
@@ -323,7 +366,9 @@ export default function Scanner({
             className="aspect-[4/3] w-full object-cover"
           />
           {/* Guide: the band the reader looks at. */}
-          <div className="pointer-events-none absolute inset-x-[5%] top-1/2 h-[45%] -translate-y-1/2 scan-frame rounded-md border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+          <div
+            className={`pointer-events-none absolute inset-x-[5%] top-1/2 h-[45%] -translate-y-1/2 scan-frame rounded-md border-2 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] ${confirm && candidate ? 'border-green-500' : 'border-white/80'}`}
+          />
           {status && (
             <p className="pointer-events-none absolute inset-x-0 top-0 bg-black/40 px-3 py-1.5 text-center text-xs text-white">
               {status}
@@ -334,6 +379,7 @@ export default function Scanner({
               {overlay}
             </div>
           )}
+          {okButton}
         </div>
       )}
       {error && <p className="text-sm text-mismatch">{error}</p>}

@@ -887,6 +887,7 @@ export default function CountPanel({
           shape="wide"
           closeKey={closeCamera}
           compact={!!chosen}
+          confirm
         />
         <form
           onSubmit={(e) => {
