@@ -59,6 +59,7 @@ export default function RegistryList({
   const [api, setApi] = useState<GridApi<Row> | null>(null);
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(items.length);
+  const [colFiltered, setColFiltered] = useState(false);
   const [status, setStatus] = useState<AssetStatus | null>(null);
   const missingWord = closed ? 'ვერ მოიძებნა' : 'ჯერ არ დათვლილა';
 
@@ -225,6 +226,19 @@ export default function RegistryList({
         />
         <span className="text-xs text-ink-faint tabular-nums">{shown} ჩანაწერი</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {(colFiltered || q || status) && (
+            <button
+              type="button"
+              onClick={() => {
+                setQ('');
+                setStatus(null);
+                api?.setFilterModel(null);
+              }}
+              className="rounded-full border border-[#d64545]/40 px-4 py-2 text-sm font-medium text-[#d64545] hover:bg-[#d64545]/5"
+            >
+              ✕ ფილტრების გასუფთავება
+            </button>
+          )}
           {actions}
           <button
             type="button"
@@ -279,6 +293,7 @@ export default function RegistryList({
           setApi(a);
           setShown(a.getDisplayedRowCount());
           a.addEventListener('modelUpdated', () => setShown(a.getDisplayedRowCount()));
+          a.addEventListener('filterChanged', () => setColFiltered(a.isAnyFilterPresent()));
         }}
       />
     </div>
