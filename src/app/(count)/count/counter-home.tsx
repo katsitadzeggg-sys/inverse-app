@@ -6,16 +6,33 @@ import type { Stocktake } from '@/types/database';
 import NewStocktakeForm from '@/app/(manage)/manage/new-stocktake-form';
 import { FEATURES } from '@/lib/features';
 
-/** Which counter app this home screen belongs to: each is its own home-screen app with its own colour. */
+/** Which home-screen app opened this screen (/count green, /stock orange). */
 export type CounterApp = 'assets' | 'stock';
-const APP_KINDS: Record<CounterApp, string[]> = { assets: ['assets'], stock: ['stock'] };
+type Mod = 'assets' | 'stock' | 'expiry';
+const MODS: { key: Mod; label: string }[] = [
+  { key: 'assets', label: '🏷 ძირითადი საშუალებები' },
+  { key: 'stock', label: '📦 მარაგები' },
+  { key: 'expiry', label: '⏳ ვადიანი' },
+];
 
-export default async function CounterHome({ app }: { app: CounterApp }) {
+/**
+ * One counter home for all three modules: buttons on top choose what we count
+ * (only the person's own modules). The choice is ?m=…; without it the app's
+ * own module if allowed, otherwise the first allowed one.
+ */
+export default async function CounterHome({ app, m }: { app: CounterApp; m?: string }) {
   const { profile, userId, company } = await requireSession();
   const manager = profile.role === 'owner' || profile.role === 'admin';
   // Managers work in the manager module; the counting screen is for counters.
   if (manager) redirect('/manage');
   const allowedModules = new Set<string>(profile.modules ?? ['stock', 'expiry', 'assets']);
+  const mods = MODS.filter((x) => allowedModules.has(x.key));
+  const current: Mod | undefined =
+    mods.find((x) => x.key === m)?.key ?? mods.find((x) => x.key === app)?.key ?? mods[0]?.key;
+  // Landed on the other app's page (e.g. /count without fixed assets): go to
+  // the right module so the colour and home button follow it.
+  if (!m && current && current !== app)
+    redirect(`${app === 'stock' ? '/stock' : '/count'}?m=${current}`);
   const supabase = await createClient();
   const { data } = await supabase
     .from('stocktakes')
@@ -43,7 +60,7 @@ export default async function CounterHome({ app }: { app: CounterApp }) {
         }[]
       >()
     : { data: [] };
-  const kinds = APP_KINDS[app].filter((k) => allowedModules.has(k));
+  const kinds: string[] = current ? [current] : [];
   const open = (data ?? []).filter(
     (s) =>
       s.status === 'open' &&
@@ -51,12 +68,35 @@ export default async function CounterHome({ app }: { app: CounterApp }) {
       (!assigned.has(s.id) || assigned.get(s.id)!.has(userId)),
   );
 
-  const multi = new Set(open.map((s) => s.kind)).size > 1;
-  const ICON: Record<string, string> = { stock: '📦', expiry: '⏳', assets: '🏷' };
-
   return (
     // While the new-stocktake form is open, the list of earlier ones is hidden.
     <div className="grid gap-5 [&:has(details[open])>.old]:hidden">
+      {mods.length > 1 && (
+        <nav
+          className="old grid gap-2"
+          style={{ gridTemplateColumns: `repeat(${mods.length}, minmax(0, 1fr))` }}
+        >
+          {mods.map((x) => (
+            <Link
+              key={x.key}
+              href={`${x.key === 'assets' ? '/count' : '/stock'}?m=${x.key}`}
+              aria-current={x.key === current ? 'page' : undefined}
+              className={`rounded-control border px-2 py-3 text-center text-sm font-semibold leading-tight ${
+                x.key === current
+                  ? 'border-match bg-match text-white'
+                  : 'border-rule-strong bg-paper-sunk'
+              }`}
+            >
+              {x.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {mods.length === 0 && (
+        <p className="text-center text-sm text-ink-soft">
+          მოდული არ გაქვს მინიჭებული — მიმართე მენეჯერს.
+        </p>
+      )}
       {profile.can_open && kinds.length > 0 && (
         <details className="group rounded-control border-2 border-match open:border-rule/70">
           <summary className="cursor-pointer list-none rounded-control bg-match px-4 py-5 text-center text-xl font-semibold text-white group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
@@ -101,7 +141,6 @@ export default async function CounterHome({ app }: { app: CounterApp }) {
                 className="flex items-center justify-between gap-3 rounded-control border border-rule/70 bg-paper-sunk px-3 py-2.5"
               >
                 <span className="min-w-0 truncate font-semibold">
-                  {multi && <span className="mr-1">{ICON[s.kind]}</span>}
                   {s.branch ?? s.client_name ?? s.name}
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-ink-faint">

@@ -31,7 +31,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
     return (
       <div className="grid gap-3">
         <Link
-          href={stocktake.kind === 'assets' ? '/count' : '/stock'}
+          href={`${stocktake.kind === 'assets' ? '/count' : '/stock'}?m=${stocktake.kind}`}
           className="inline-flex w-fit items-center gap-2 rounded-control border border-rule-strong px-4 py-2 text-base font-medium text-ink"
         >
           ← დაბრუნება
@@ -135,7 +135,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       {/* Back, and beside it what this is: client · warehouse · number. */}
       <div className="flex items-center gap-3">
         <Link
-          href={stocktake.kind === 'assets' ? '/count' : '/stock'}
+          href={`${stocktake.kind === 'assets' ? '/count' : '/stock'}?m=${stocktake.kind}`}
           className="inline-flex shrink-0 items-center rounded-control border border-rule-strong px-3 py-2 text-base font-medium text-ink"
         >
           ← დაბრუნება

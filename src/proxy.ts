@@ -7,7 +7,13 @@ import { updateSession } from '@/lib/supabase/proxy';
 const APP_HOME: Record<string, string> = { '/count': 'assets', '/stock': 'stock' };
 
 export async function proxy(request: NextRequest) {
-  const app = APP_HOME[request.nextUrl.pathname];
+  const m = request.nextUrl.searchParams.get('m');
+  const app =
+    APP_HOME[request.nextUrl.pathname] && m
+      ? m === 'assets'
+        ? 'assets'
+        : 'stock'
+      : APP_HOME[request.nextUrl.pathname];
   if (app && request.cookies.get('inv_app')?.value !== app) request.cookies.set('inv_app', app);
   const response = await updateSession(request);
   if (app) response.cookies.set('inv_app', app, { path: '/', maxAge: 31536000, sameSite: 'lax' });

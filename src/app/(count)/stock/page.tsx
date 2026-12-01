@@ -9,8 +9,13 @@ export const metadata: Metadata = {
 };
 
 /** Stock counter app (home screen: /stock). */
-export default function StockHome() {
-  return <CounterHome app="stock" />;
+export default async function StockHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ m?: string }>;
+}) {
+  const { m } = await searchParams;
+  return <CounterHome app="stock" m={m} />;
 }
 
 export const viewport = {
