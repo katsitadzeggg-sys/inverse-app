@@ -11,15 +11,23 @@ const text = (v: unknown) => (v == null || v === '' ? '(ცარიელი)' 
  * tick box, and a search over them. The model is the ticked values (null =
  * no filter).
  */
-export default function ValuesFilter({ model, onModelChange, api, getValue }: CustomFilterProps) {
+export default function ValuesFilter({
+  model,
+  onModelChange,
+  api,
+  getValue,
+  doesRowPassOtherFilter,
+}: CustomFilterProps) {
   const [q, setQ] = useState('');
   const valueOf = useCallback((node: IRowNode) => text(getValue(node)), [getValue]);
 
   // Every value in the column, counted — read afresh on each render, so rows
   // replaced after a save show up too.
   const counts = new Map<string, number>();
+  // Like Excel: only the values left by the other columns' filters.
   api.forEachNode((node) => {
     if (!node.data) return;
+    if (doesRowPassOtherFilter && !doesRowPassOtherFilter(node)) return;
     const v = valueOf(node);
     counts.set(v, (counts.get(v) ?? 0) + 1);
   });
