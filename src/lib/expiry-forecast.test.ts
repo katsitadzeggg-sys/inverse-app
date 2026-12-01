@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { band, forecast, totals } from './expiry-forecast.ts';
+import { band, forecast, pivot, totals } from './expiry-forecast.ts';
 
 const on = '2026-12-02';
 
@@ -177,4 +177,31 @@ test('expiry in one branch and none in another is flagged', () => {
     out.map((b) => b.conflict),
     [true, true],
   );
+});
+
+test('pivot: one row per product, batches per location newest first', () => {
+  const b = forecast(
+    [
+      { location: 'A', barcode: '1', qty: 2, expiry: '2027-05-01', received: '2026-11-20' },
+      { location: 'A', barcode: '1', qty: 5, expiry: '2027-01-01', received: '2026-10-01' },
+      { location: 'B', barcode: '1', qty: 1, expiry: '2026-12-03', received: '2026-11-01' },
+    ],
+    [
+      { location: 'A', barcode: '1', qty: 9, name: 'რძე' },
+      { location: 'B', barcode: '1', qty: 1, name: 'რძე' },
+    ],
+    on,
+  );
+  const { rows, lots } = pivot(b, ['A', 'B']);
+  assert.equal(lots, 2);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(
+    rows[0].cells.A.lots.map((l) => [l.qty, l.expiry]),
+    [
+      [2, '2027-05-01'],
+      [5, '2027-01-01'],
+    ],
+  );
+  assert.equal(rows[0].cells.A.unknown, 2);
+  assert.equal(rows[0].cells.B.lots[0].band, 'urgent');
 });

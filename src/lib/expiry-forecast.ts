@@ -316,3 +316,62 @@ export function totals(batches: Batch[]): BandTotal[] {
   }
   return order.map((b) => m.get(b)!);
 }
+
+export type WideLot = { qty: number; expiry: string | null; band: Band; source: Source };
+export type WideCell = { stock: number; lots: WideLot[]; unknown: number };
+export type WideRow = {
+  barcode: string;
+  name: string;
+  category: string;
+  supplier: string;
+  unitCost: number | null;
+  cells: Record<string, WideCell>;
+};
+
+/**
+ * The batches as the workbook's "final" sheet: one row per product, and per
+ * location its stock, then quantity and expiry of each batch, newest first.
+ * Stock nothing explains goes to "unknown". `lots` = batch columns per
+ * location (the widest product decides, at most `max`); a product with more
+ * batches has the oldest ones summed into its last column.
+ */
+export function pivot(
+  batches: Batch[],
+  locations: string[],
+  max = 6,
+): { rows: WideRow[]; lots: number } {
+  const rows = new Map<string, WideRow>();
+  for (const b of batches) {
+    if (!locations.includes(b.location)) continue;
+    let r = rows.get(b.barcode);
+    if (!r) {
+      r = {
+        barcode: b.barcode,
+        name: b.name,
+        category: b.category,
+        supplier: b.supplier,
+        unitCost: b.unitCost,
+        cells: {},
+      };
+      rows.set(b.barcode, r);
+    }
+    r.unitCost ??= b.unitCost;
+    const c = (r.cells[b.location] ??= { stock: b.stock, lots: [], unknown: 0 });
+    if (b.band === 'unknown') c.unknown += b.qty;
+    else c.lots.push({ qty: b.qty, expiry: b.expiry, band: b.band, source: b.source });
+  }
+  let lots = 1;
+  for (const r of rows.values())
+    for (const c of Object.values(r.cells)) lots = Math.max(lots, c.lots.length);
+  lots = Math.min(lots, max);
+  for (const r of rows.values())
+    for (const c of Object.values(r.cells))
+      if (c.lots.length > lots) {
+        const extra = c.lots.splice(lots - 1);
+        c.lots.push({ ...extra[0], qty: extra.reduce((s, x) => s + x.qty, 0) });
+      }
+  return {
+    rows: [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'ka')),
+    lots,
+  };
+}

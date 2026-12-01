@@ -13,6 +13,7 @@ import {
   SOURCE_LABEL,
   forecast,
   isExpiredStore,
+  pivot,
   totals,
   type Band,
   type Batch,
@@ -60,7 +61,18 @@ type Loaded = {
   doc?: { from: string; to: string; date: string };
 };
 
-type View = 'all' | 'check' | 'store';
+type View = 'final' | 'all' | 'check' | 'store';
+
+/** Fill of an expiry cell, as the workbook colours it (3 / 90 / 180 days). */
+const BAND_FILL: Partial<Record<Band, string>> = {
+  expired: '#f4b6b6',
+  urgent: '#f8d0d0',
+  soon: '#fde0bd',
+  watch: '#fff1b8',
+};
+
+/** A row of the "final" table: product fields + `<loc>|<column>` values. */
+type Flat = Record<string, string | number | null> & { _row: number };
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -89,7 +101,7 @@ export default function ForecastView() {
   const [result, setResult] = useState<Batch[] | null>(null);
   const [bandFilter, setBandFilter] = useState<Band | null>(null);
   const [locFilter, setLocFilter] = useState<string | null>(null);
-  const [view, setView] = useState<View>('all');
+  const [view, setView] = useState<View>('final');
   const fileStore = useRef(new Map<string, File>());
   const id = (l: { file: string; sheet: string }) => `${l.file}\u0000${l.sheet}`;
 
@@ -235,7 +247,7 @@ export default function ForecastView() {
     );
     setBandFilter(null);
     setLocFilter(null);
-    setView('all');
+    setView('final');
   }
 
   const inView = (b: Batch) =>
@@ -315,6 +327,196 @@ export default function ForecastView() {
     ],
     [],
   );
+
+  // The "final" table: one row per product, per location stock + batches.
+  const finalLocs = useMemo(() => {
+    const inResult = new Set((result ?? []).filter((b) => !b.expiredStore).map((b) => b.location));
+    const order = [...stockLocs, ...inResult];
+    return [...new Set(order)].filter((l) => inResult.has(l) && (!locFilter || l === locFilter));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, locFilter]);
+  const label = (loc: string) => otherLocs.find((o) => o !== loc && mapped(o) === loc) ?? loc;
+  const wide = useMemo(() => pivot(result ?? [], finalLocs), [result, finalLocs]);
+  const wideRows = useMemo(
+    () =>
+      wide.rows.filter(
+        (r) =>
+          !bandFilter ||
+          finalLocs.some(
+            (l) =>
+              r.cells[l]?.lots.some((x) => x.band === bandFilter) ||
+              (bandFilter === 'unknown' && (r.cells[l]?.unknown ?? 0) > 0),
+          ),
+      ),
+    [wide, bandFilter, finalLocs],
+  );
+  const flat = useMemo<Flat[]>(
+    () =>
+      wideRows.map((r, i) => {
+        const o: Flat = {
+          _row: i,
+          name: r.name,
+          barcode: r.barcode,
+          category: r.category,
+          supplier: r.supplier,
+          cost: r.unitCost,
+        };
+        for (const l of finalLocs) {
+          const c = r.cells[l];
+          o[`L${finalLocs.indexOf(l)}_stock`] = c?.stock ?? 0;
+          for (let k = 0; k < wide.lots; k++) {
+            const x = c?.lots[k];
+            o[`L${finalLocs.indexOf(l)}_q${k}`] = x ? x.qty : 0;
+            o[`L${finalLocs.indexOf(l)}_e${k}`] = x
+              ? x.band === 'none'
+                ? 'უვადო'
+                : x.expiry
+              : '-';
+            o[`L${finalLocs.indexOf(l)}_b${k}`] = x ? x.band : null;
+            o[`L${finalLocs.indexOf(l)}_v${k}`] = x?.source === 'verified' ? 1 : 0;
+          }
+          o[`L${finalLocs.indexOf(l)}_u`] = c?.unknown ?? 0;
+        }
+        return o;
+      }),
+    [wideRows, finalLocs, wide.lots],
+  );
+  const finalCols = useMemo<ColDef<Flat>[]>(() => {
+    const cols: ColDef<Flat>[] = [
+      { field: 'name', headerName: 'ნომენკლატურა', minWidth: 240, flex: 2, pinned: 'left' },
+      { field: 'barcode', headerName: 'შტრიხკოდი', width: 140 },
+      { field: 'category', headerName: 'კატეგორია', width: 140 },
+      { field: 'supplier', headerName: 'მომწოდებელი', width: 150 },
+      {
+        field: 'cost',
+        headerName: 'ფასი',
+        width: 90,
+        type: 'numericColumn',
+        valueFormatter: (p) => (p.value == null ? '' : Number(p.value).toFixed(2)),
+      },
+    ];
+    for (const l of finalLocs) {
+      const n = label(l);
+      cols.push({
+        field: `L${finalLocs.indexOf(l)}_stock`,
+        headerName: `ნაშთი ${n}`,
+        width: 110,
+        type: 'numericColumn',
+        cellStyle: { fontWeight: 700, background: '#eef6f0' },
+      });
+      for (let k = 0; k < wide.lots; k++) {
+        cols.push({
+          field: `L${finalLocs.indexOf(l)}_q${k}`,
+          headerName: `რაოდ ${k + 1}`,
+          width: 80,
+          type: 'numericColumn',
+        });
+        cols.push({
+          field: `L${finalLocs.indexOf(l)}_e${k}`,
+          headerName: `ვადა ${k + 1}`,
+          width: 105,
+          valueFormatter: (p) =>
+            p.value && p.value !== '-' && p.value !== 'უვადო'
+              ? fmtDate(String(p.value))
+              : String(p.value ?? ''),
+          cellStyle: (p) => {
+            const b = p.data?.[`L${finalLocs.indexOf(l)}_b${k}`] as Band | null;
+            const v = p.data?.[`L${finalLocs.indexOf(l)}_v${k}`] === 1;
+            return {
+              background: (b && BAND_FILL[b]) || 'transparent',
+              color: v ? '#b42318' : 'inherit',
+              fontWeight: v ? 700 : 400,
+            };
+          },
+        });
+      }
+      cols.push({
+        field: `L${finalLocs.indexOf(l)}_u`,
+        headerName: 'უცნობი',
+        width: 85,
+        type: 'numericColumn',
+        cellStyle: (p) =>
+          Number(p.value) > 0
+            ? { color: '#64748b', fontWeight: 600 }
+            : { color: 'transparent', fontWeight: 400 },
+      });
+    }
+    return cols;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finalLocs, wide.lots, map]);
+
+  /** The "final" table as Excel, laid out like the workbook: date and location names on top. */
+  async function excelFinal() {
+    const L = wide.lots;
+    const per = 2 + 2 * L;
+    const top = [
+      { value: on.split('-').reverse().join('.'), type: String, fontWeight: 'bold' as const },
+      null,
+      null,
+      null,
+      null,
+      ...finalLocs.flatMap((l) => [
+        {
+          value: label(l),
+          type: String,
+          span: per,
+          align: 'center' as const,
+          fontWeight: 'bold' as const,
+          backgroundColor: '#ffef9e',
+        },
+        ...Array(per - 1).fill(null),
+      ]),
+    ];
+    const head = [
+      'ნომენკლატურა',
+      'შტრიხკოდი',
+      'კატეგორია',
+      'მომწოდებელი',
+      'ფასი',
+      ...finalLocs.flatMap((l) => [
+        `ნაშთი ${label(l)}`,
+        ...Array.from({ length: L }, (_, k) => [`რაოდ ${k + 1}`, `ვადა ${k + 1}`]).flat(),
+        'უცნობი',
+      ]),
+    ].map((value) => ({ value, fontWeight: 'bold' as const, wrap: true }));
+    const body = wideRows.map((r) => [
+      { value: r.name, type: String },
+      { value: r.barcode, type: String },
+      { value: r.category, type: String },
+      { value: r.supplier, type: String },
+      r.unitCost == null ? null : { value: r.unitCost, type: Number, format: '0.00' },
+      ...finalLocs.flatMap((l) => {
+        const c = r.cells[l];
+        return [
+          { value: c?.stock ?? 0, type: Number, fontWeight: 'bold' as const },
+          ...Array.from({ length: L }, (_, k) => {
+            const x = c?.lots[k];
+            if (!x)
+              return [
+                { value: 0, type: Number },
+                { value: '-', type: String },
+              ];
+            return [
+              { value: x.qty, type: Number },
+              {
+                value: x.band === 'none' ? 'უვადო' : fmtDate(x.expiry),
+                type: String,
+                backgroundColor: BAND_FILL[x.band],
+                color: x.source === 'verified' ? '#b42318' : undefined,
+                fontWeight: x.source === 'verified' ? ('bold' as const) : undefined,
+              },
+            ];
+          }).flat(),
+          c?.unknown ? { value: c.unknown, type: Number } : null,
+        ];
+      }),
+    ]);
+    await writeXlsxFile([top, head, ...body], {
+      fileName: `vadebi-final-${on}.xlsx`,
+      sheet: 'final',
+      stickyRowsCount: 2,
+    });
+  }
 
   async function excel(rows: Batch[]) {
     const head = [
@@ -592,8 +794,15 @@ export default function ForecastView() {
             ))}
           </div>
           <div className="flex flex-wrap gap-2 text-sm">
+            <button
+              type="button"
+              onClick={() => setView('final')}
+              className={chip(view === 'final')}
+            >
+              📋 final
+            </button>
             <button type="button" onClick={() => setView('all')} className={chip(view === 'all')}>
-              თაროზე
+              პარტიებად
             </button>
             <button
               type="button"
@@ -618,7 +827,7 @@ export default function ForecastView() {
               📤 ფილიალისთვის შესამოწმებელი (Excel)
             </button>
           </div>
-          {view === 'all' && (
+          {(view === 'all' || view === 'final') && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
               {sums.map((s) => (
                 <button
@@ -641,13 +850,24 @@ export default function ForecastView() {
               ))}
             </div>
           )}
-          <DataGrid<Batch>
-            rows={shown}
-            columns={columns}
-            height="max(22rem, calc(100dvh - 26rem))"
-            fileName={`vadebi-prognozi-${on}`}
-            onExcel={excel}
-          />
+          {view === 'final' ? (
+            <DataGrid<Flat>
+              rows={flat}
+              columns={finalCols}
+              height="max(22rem, calc(100dvh - 26rem))"
+              fileName={`vadebi-final-${on}`}
+              rowId={(r) => String(r.barcode)}
+              onExcel={() => excelFinal()}
+            />
+          ) : (
+            <DataGrid<Batch>
+              rows={shown}
+              columns={columns}
+              height="max(22rem, calc(100dvh - 26rem))"
+              fileName={`vadebi-prognozi-${on}`}
+              onExcel={excel}
+            />
+          )}
         </section>
       )}
     </div>
