@@ -82,3 +82,99 @@ test('totals sum quantity and value per band', () => {
     },
   );
 });
+
+test('a transfer carries the soonest expiry of the sender', () => {
+  const out = forecast(
+    [
+      { location: '1P', barcode: '1', qty: 5, expiry: '2027-06-01', received: '2026-11-01' },
+      { location: '1P', barcode: '1', qty: 5, expiry: '2027-01-10', received: '2026-10-01' },
+    ],
+    [
+      { location: '1P', barcode: '1', qty: 7 },
+      { location: 'outlet', barcode: '1', qty: 3 },
+    ],
+    on,
+    undefined,
+    [{ from: '1P', to: 'outlet', barcode: '1', qty: 3, date: '2026-11-15' }],
+  );
+  const outlet = out.filter((b) => b.location === 'outlet');
+  assert.deepEqual(
+    outlet.map((b) => [b.qty, b.expiry, b.source, b.from]),
+    [[3, '2027-01-10', 'transfer', '1P']],
+  );
+  // 1P keeps the rest: 5 new + 2 left of the older batch.
+  assert.deepEqual(
+    out.filter((b) => b.location === '1P').map((b) => [b.qty, b.expiry]),
+    [
+      [5, '2027-06-01'],
+      [2, '2027-01-10'],
+    ],
+  );
+});
+
+test('goods moved to the expired store take the expired batch', () => {
+  const out = forecast(
+    [
+      { location: 'A', barcode: '1', qty: 4, expiry: '2027-03-01', received: '2026-11-20' },
+      { location: 'A', barcode: '1', qty: 2, expiry: '2026-11-25', received: '2026-09-01' },
+    ],
+    [
+      { location: 'A', barcode: '1', qty: 4 },
+      { location: 'A ვადაგასულები', barcode: '1', qty: 2 },
+    ],
+    on,
+    undefined,
+    [{ from: 'A', to: 'A ვადაგასულები', barcode: '1', qty: 2, date: '2026-11-28' }],
+  );
+  const store = out.find((b) => b.location === 'A ვადაგასულები')!;
+  assert.equal(store.expiry, '2026-11-25');
+  assert.equal(store.expiredStore, true);
+  assert.deepEqual(
+    out.filter((b) => b.location === 'A').map((b) => [b.qty, b.expiry]),
+    [[4, '2027-03-01']],
+  );
+});
+
+test('a checked expiry overrides older purchases; newer ones come on top', () => {
+  const out = forecast(
+    [
+      { location: 'A', barcode: '1', qty: 9, expiry: '2026-12-01', received: '2026-10-01' },
+      {
+        location: 'A',
+        barcode: '1',
+        qty: Infinity,
+        expiry: '2027-02-01',
+        received: '2026-11-10',
+        verified: true,
+      },
+      { location: 'A', barcode: '1', qty: 2, expiry: '2027-08-01', received: '2026-11-20' },
+    ],
+    [{ location: 'A', barcode: '1', qty: 6 }],
+    on,
+  );
+  assert.deepEqual(
+    out.map((b) => [b.qty, b.expiry, b.source]),
+    [
+      [2, '2027-08-01', 'purchase'],
+      [4, '2027-02-01', 'verified'],
+    ],
+  );
+});
+
+test('expiry in one branch and none in another is flagged', () => {
+  const out = forecast(
+    [
+      { location: 'A', barcode: '1', qty: 2, expiry: '2027-01-01', received: '2026-11-01' },
+      { location: 'B', barcode: '1', qty: 2, expiry: null, noExpiry: true, received: '2026-11-01' },
+    ],
+    [
+      { location: 'A', barcode: '1', qty: 1 },
+      { location: 'B', barcode: '1', qty: 1 },
+    ],
+    on,
+  );
+  assert.deepEqual(
+    out.map((b) => b.conflict),
+    [true, true],
+  );
+});

@@ -8,7 +8,7 @@
  *  - prices: barcode (or name) + a price column.
  */
 import { parseDate } from './expiry.ts';
-import type { Receipt, StockLine } from './expiry-forecast.ts';
+import type { Receipt, StockLine, Transfer } from './expiry-forecast.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 export type Sheet = { name: string; rows: Cell[][] };
@@ -19,7 +19,9 @@ const low = (v: Cell) =>
     .toLowerCase();
 
 const RX = {
-  barcode: /შტრიხ|barcode|ean|gtin|არტიკ/,
+  barcode: /შტრიხ|barcode|ean|gtin/,
+  article: /არტიკ|article|sku/,
+  transfer: /გადაადგილ|transfer/,
   name: /ნომენკლ|დასახელ|სახელ|name|product/,
   category: /კატეგორ|ჯგუფ|category|group/,
   supplier: /მომწოდ|მერჩანტ|supplier|vendor/,
@@ -30,6 +32,10 @@ const RX = {
   received: /მიღებ|receiv|შემოსვლ/,
   location: /ფილიალ|ლოკაც|location|ობიექტ|მაღაზი|branch|store/,
   price: /ფასი|ღირებ|price|cost/,
+  from: /გამგზავ|საიდან|გამცემ|^from\b|source/,
+  to: /მიმღებ|სად$|^სად |^to\b|destination/,
+  date: /თარიღ|date|შემოწმ/,
+  checked: /შემოწმ|გასწორ|verified|checked/,
   total: /^სულ$|^total$|^ჯამი$/,
 };
 
@@ -37,7 +43,16 @@ function find(head: string[], rx: RegExp, not?: RegExp) {
   return head.findIndex((h) => rx.test(h) && !(not && not.test(h)));
 }
 
-export type Kind = 'receipts' | 'stock' | 'prices' | 'other';
+export type Kind = 'receipts' | 'transfers' | 'verified' | 'stock' | 'prices' | 'other';
+
+export const KIND_LABEL: Record<Kind, string> = {
+  receipts: 'შესყიდვები (ვადებით)',
+  transfers: 'გადაადგილებები',
+  verified: 'შემოწმებული ვადები',
+  stock: 'ნაშთი',
+  prices: 'ფასები',
+  other: 'არ გამოიყენება',
+};
 
 export type Classified = {
   sheet: string;
@@ -57,13 +72,16 @@ type Cols = {
   received: number;
   location: number;
   price: number;
+  from: number;
+  to: number;
+  date: number;
 };
 
 function columns(head: string[]): Cols {
   let expiry = find(head, RX.expiryStrong, RX.made);
   if (expiry < 0) expiry = find(head, RX.expiryWeak, RX.made);
   return {
-    barcode: find(head, RX.barcode),
+    barcode: find(head, RX.barcode) >= 0 ? find(head, RX.barcode) : find(head, RX.article),
     name: find(head, RX.name),
     category: find(head, RX.category),
     supplier: find(head, RX.supplier),
@@ -72,25 +90,82 @@ function columns(head: string[]): Cols {
     received: find(head, RX.received),
     location: find(head, RX.location),
     price: find(head, RX.price),
+    from: find(head, RX.from),
+    to: find(head, RX.to),
+    date: find(head, RX.date),
   };
 }
 
 /** Columns of a wide stock sheet that hold one location each. */
 function locationCols(head: string[], c: Cols): number[] {
   const known = new Set(
-    [c.barcode, c.name, c.category, c.supplier, c.price, c.received].filter((i) => i >= 0),
+    [
+      c.barcode,
+      c.name,
+      c.category,
+      c.supplier,
+      c.price,
+      c.received,
+      c.qty,
+      find(head, RX.article),
+    ].filter((i) => i >= 0),
   );
   return head
     .map((h, i) => i)
-    .filter((i) => !known.has(i) && head[i] !== '' && !RX.total.test(head[i]));
+    .filter(
+      (i) =>
+        !known.has(i) &&
+        head[i] !== '' &&
+        !RX.total.test(head[i]) &&
+        !/^(n|№|#|ერთ\.?|რეზერვი)$/.test(head[i]),
+    );
 }
 
-export function classify(s: Sheet): Classified {
+/**
+ * A program's export may have a few title lines (document number, date,
+ * warehouses) above the table: the header is the first of the first 15 rows
+ * that names a barcode, article or product column.
+ */
+function headerAt(s: Sheet): number {
+  for (let i = 0; i < Math.min(15, s.rows.length); i++) {
+    const h = (s.rows[i] ?? []).map(low);
+    if (
+      h.some((x) => RX.barcode.test(x) || RX.article.test(x)) &&
+      h.some((x) => RX.qty.test(x) || RX.price.test(x) || RX.name.test(x))
+    )
+      return i;
+  }
+  return 0;
+}
+
+/** The sheet from its header row on: header first. */
+function table(s: Sheet): Sheet {
+  const i = headerAt(s);
+  return i ? { name: s.name, rows: s.rows.slice(i) } : s;
+}
+
+export function classify(sheet: Sheet): Classified {
+  const s = table(sheet);
   const head = (s.rows[0] ?? []).map(low);
   const c = columns(head);
   const n = Math.max(0, s.rows.length - 1);
   const base = { sheet: s.name, rows: n, locations: [] as string[] };
   if (c.barcode < 0 && c.name < 0) return { ...base, kind: 'other' };
+  if (
+    c.barcode >= 0 &&
+    c.qty >= 0 &&
+    ((c.from >= 0 && c.to >= 0) ||
+      RX.transfer.test(low(sheet.name)) ||
+      head.some((h) => RX.transfer.test(h) || h === 'რეზერვი') ||
+      sheet.rows.slice(0, headerAt(sheet)).some((r) => r.some((v) => RX.transfer.test(low(v)))))
+  )
+    return { ...base, kind: 'transfers' };
+  if (
+    c.barcode >= 0 &&
+    c.expiry >= 0 &&
+    (RX.checked.test(low(s.name)) || head.some((h) => RX.checked.test(h)))
+  )
+    return { ...base, kind: 'verified' };
   if (c.barcode >= 0 && c.qty >= 0 && c.expiry >= 0) return { ...base, kind: 'receipts' };
   if (c.barcode >= 0 && c.expiry < 0) {
     if (c.location >= 0 && c.qty >= 0) return { ...base, kind: 'stock' };
@@ -117,14 +192,18 @@ const num = (v: Cell) => {
 };
 const str = (v: Cell) => String(v ?? '').trim();
 const code = (v: Cell) => (typeof v === 'number' ? String(Math.round(v)) : str(v));
+/** The product's key: its barcode, or "#name" when the row has none. */
+const product = (r: Cell[], c: Cols) =>
+  code(r[c.barcode]) || (c.name >= 0 && str(r[c.name]) ? `#${str(r[c.name])}` : '');
 const NO_EXPIRY = /უვადო|no expiry|n\/a/i;
 
 /** Receipts of a sheet; the location is the column's value or else the sheet name. */
-export function readReceipts(s: Sheet): Receipt[] {
+export function readReceipts(sheet: Sheet): Receipt[] {
+  const s = table(sheet);
   const c = columns((s.rows[0] ?? []).map(low));
   const out: Receipt[] = [];
   for (const r of s.rows.slice(1)) {
-    const barcode = code(r[c.barcode]);
+    const barcode = product(r, c);
     const qty = num(r[c.qty]);
     if (!barcode || !(qty > 0)) continue;
     const ex = r[c.expiry];
@@ -140,14 +219,69 @@ export function readReceipts(s: Sheet): Receipt[] {
   return out;
 }
 
+/**
+ * Expiry dates a branch checked: barcode, expiry, location (column or sheet
+ * name), the date checked (column, else `fallbackDate`) and, if given, the
+ * quantity; without one the checked date covers all of the location's stock.
+ */
+export function readVerified(sheet: Sheet, fallbackDate: string): Receipt[] {
+  const s = table(sheet);
+  const c = columns((s.rows[0] ?? []).map(low));
+  const out: Receipt[] = [];
+  for (const r of s.rows.slice(1)) {
+    const barcode = product(r, c);
+    const ex = r[c.expiry];
+    const noExpiry = NO_EXPIRY.test(str(ex));
+    const expiry = parseDate(ex);
+    if (!barcode || (!expiry && !noExpiry)) continue;
+    const qty = c.qty >= 0 ? num(r[c.qty]) : 0;
+    const d =
+      c.date >= 0 ? parseDate(r[c.date]) : c.received >= 0 ? parseDate(r[c.received]) : null;
+    out.push({
+      location: c.location >= 0 ? str(r[c.location]) || s.name : s.name,
+      barcode,
+      qty: qty > 0 ? qty : Infinity,
+      expiry,
+      noExpiry,
+      received: d ?? fallbackDate,
+      verified: true,
+    });
+  }
+  return out;
+}
+
+/** Transfers between locations: barcode, quantity, from, to, date. */
+export type TransferDefaults = { from?: string; to?: string; date?: string | null };
+
+/**
+ * Transfers: barcode, quantity, and from/to/date from columns or, for a
+ * program's transfer document (one document per file), from `doc`.
+ */
+export function readTransfers(sheet: Sheet, doc: TransferDefaults = {}): Transfer[] {
+  const s = table(sheet);
+  const c = columns((s.rows[0] ?? []).map(low));
+  const out: Transfer[] = [];
+  for (const r of s.rows.slice(1)) {
+    const barcode = product(r, c);
+    const qty = num(r[c.qty]);
+    const from = (c.from >= 0 && str(r[c.from])) || doc.from || '';
+    const to = (c.to >= 0 && str(r[c.to])) || doc.to || '';
+    if (!barcode || !(qty > 0) || !from || !to) continue;
+    const date = (c.date >= 0 && parseDate(r[c.date])) || doc.date || null;
+    out.push({ barcode, qty, from, to, date });
+  }
+  return out;
+}
+
 /** Stock lines of a sheet, long form (location column) or wide form. */
-export function readStock(s: Sheet): StockLine[] {
+export function readStock(sheet: Sheet): StockLine[] {
+  const s = table(sheet);
   const head = (s.rows[0] ?? []).map(low);
   const raw = (s.rows[0] ?? []).map((v) => str(v));
   const c = columns(head);
   const out: StockLine[] = [];
   const info = (r: Cell[]) => ({
-    barcode: code(r[c.barcode]),
+    barcode: product(r, c),
     name: c.name >= 0 ? str(r[c.name]) : '',
     category: c.category >= 0 ? str(r[c.category]) : '',
     supplier: c.supplier >= 0 ? str(r[c.supplier]) : '',
@@ -174,7 +308,8 @@ export function readStock(s: Sheet): StockLine[] {
 }
 
 /** Unit cost by barcode and by name (first price wins, as in a lookup). */
-export function readPrices(s: Sheet): Map<string, number> {
+export function readPrices(sheet: Sheet): Map<string, number> {
+  const s = table(sheet);
   const c = columns((s.rows[0] ?? []).map(low));
   const m = new Map<string, number>();
   for (const r of s.rows.slice(1)) {
@@ -212,4 +347,10 @@ export function guessLocation(receiptLoc: string, stockLocs: string[]): string |
     if (hit) return hit;
   }
   return null;
+}
+
+/** True when a transfers sheet has no from/to columns: the page asks for them. */
+export function needsDirection(sheet: Sheet): boolean {
+  const c = columns((table(sheet).rows[0] ?? []).map(low));
+  return c.from < 0 || c.to < 0;
 }

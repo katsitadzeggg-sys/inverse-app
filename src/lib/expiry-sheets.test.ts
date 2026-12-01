@@ -6,6 +6,9 @@ import {
   readPrices,
   readReceipts,
   readStock,
+  readTransfers,
+  readVerified,
+  needsDirection,
   type Sheet,
 } from './expiry-sheets.ts';
 
@@ -103,4 +106,84 @@ test('location names are matched by word stem', () => {
   assert.equal(guessLocation('1პ ვადები', locs), locs[2]);
   assert.equal(guessLocation('outlet', locs), locs[3]);
   assert.equal(guessLocation('ბათუმი', locs), null);
+});
+
+test('transfers and checked expiries are read', () => {
+  const tr: Sheet = {
+    name: 'გადაადგილება',
+    rows: [
+      ['თარიღი', 'შტრიხკოდი', 'დასახელება', 'გამგზავნი', 'მიმღები', 'რაოდენობა'],
+      ['15.11.2026', '111', 'რძე', '1P', 'outlet', 3],
+    ],
+  };
+  assert.equal(classify(tr).kind, 'transfers');
+  assert.deepEqual(readTransfers(tr), [
+    { barcode: '111', qty: 3, from: '1P', to: 'outlet', date: '2026-11-15' },
+  ]);
+  const ver: Sheet = {
+    name: 'შემოწმებული',
+    rows: [
+      ['ფილიალი', 'შტრიხკოდი', 'ვადის გასვლა', 'შემოწმების თარიღი'],
+      ['ვერა', '111', '01.02.2027', '20.11.2026'],
+      ['ვერა', '222', 'უვადო', null],
+    ],
+  };
+  assert.equal(classify(ver).kind, 'verified');
+  const v = readVerified(ver, '2026-12-02');
+  assert.deepEqual(
+    v.map((x) => [x.location, x.barcode, x.expiry, x.noExpiry, x.received, x.qty, x.verified]),
+    [
+      ['ვერა', '111', '2027-02-01', false, '2026-11-20', Infinity, true],
+      ['ვერა', '222', null, true, '2026-12-02', Infinity, true],
+    ],
+  );
+});
+
+test('a program transfer document: header lines above, direction asked', () => {
+  const doc: Sheet = {
+    name: 'Sheet1',
+    rows: [
+      ['გადაადგილება №125'],
+      [],
+      [
+        'N',
+        'არტიკული',
+        'ნომენკლატურა',
+        'ძირითადი შტრიხკოდი',
+        'სრული დასახელება',
+        'ერთ.',
+        'რაოდენობა',
+        'რეზერვი',
+        'შეკვეთა გადაადგილებაზე',
+      ],
+      [
+        1,
+        '00-00008363',
+        'იოგურტი ჩუდო 290 გრ',
+        null,
+        'იოგურტი ჩუდო 290 გრ',
+        'ცალი',
+        '2.0000',
+        null,
+        null,
+      ],
+      [
+        2,
+        '00-00049814',
+        'იოგურტი კენკრა 270გრ',
+        '4860008431406',
+        'იოგურტი კენკრა 270გრ',
+        'ცალი',
+        '2.0000',
+        null,
+        null,
+      ],
+    ],
+  };
+  assert.equal(classify(doc).kind, 'transfers');
+  assert.equal(needsDirection(doc), true);
+  assert.deepEqual(readTransfers(doc, { from: '1P', to: 'outlet', date: '2026-11-30' }), [
+    { barcode: '#იოგურტი ჩუდო 290 გრ', qty: 2, from: '1P', to: 'outlet', date: '2026-11-30' },
+    { barcode: '4860008431406', qty: 2, from: '1P', to: 'outlet', date: '2026-11-30' },
+  ]);
 });
