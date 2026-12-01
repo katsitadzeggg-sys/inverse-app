@@ -3,7 +3,7 @@
 import { SHELF_HINT, shelfOdd } from '@/lib/shelf-code';
 import { useState, useTransition, type ReactNode } from 'react';
 import readXlsxFile, { readSheetNames } from 'read-excel-file';
-import { guessLocation } from '@/lib/expiry-sheets';
+import { classify, guessLocation, readPrices, type Sheet } from '@/lib/expiry-sheets';
 import { Alert } from '@/components/ui';
 import { parseDate } from '@/lib/expiry';
 import { bookOverlap, importBook, spreadBook, type BookRow } from '../../actions';
@@ -114,6 +114,8 @@ export default function BookImport({
   const [sheet, setSheet] = useState<string | null>(null);
   // Columns that are each one location's quantity (a report of all branches).
   const [locCols, setLocCols] = useState<number[]>([]);
+  // The sheet has no price: unit prices by barcode/name from another sheet of the file.
+  const [prices, setPrices] = useState<{ sheet: string; map: Map<string, number> } | null>(null);
   // Few products in common with this warehouse: asked once before loading.
   const [foreign, setForeign] = useState<{ common: number; total: number } | null>(null);
 
@@ -217,6 +219,26 @@ export default function BookImport({
       if (i >= 0) guess.cost = i;
     }
     setLocCols(locs);
+    setPrices(null);
+    if (guess.cost < 0 && /\.(xlsx|xlsm)$/i.test(file.name)) {
+      const pick = sheetName ?? (await readSheetNames(file))[0];
+      for (const n of (await readSheetNames(file)).filter((x) => x !== pick)) {
+        try {
+          const sh: Sheet = {
+            name: n,
+            rows: (await readXlsxFile(file, { sheet: n })) as Sheet['rows'],
+          };
+          if (classify(sh).kind !== 'prices') continue;
+          const m = readPrices(sh);
+          if (m.size) {
+            setPrices({ sheet: n, map: m });
+            break;
+          }
+        } catch {
+          // A sheet that cannot be read is skipped.
+        }
+      }
+    }
     setTable(rows);
     setHeaderRow(h);
     setMap(guess);
@@ -237,7 +259,14 @@ export default function BookImport({
       map.qty >= 0 && !(locCols.includes(map.qty) && (r[map.qty] ?? '') === '')
         ? num(r[map.qty])
         : NaN,
-    cost: map.cost >= 0 && r[map.cost] !== '' ? num(r[map.cost]) : null,
+    cost:
+      map.cost >= 0
+        ? r[map.cost] !== ''
+          ? num(r[map.cost])
+          : null
+        : (prices?.map.get(cell(r, 'barcode').trim()) ??
+          prices?.map.get((map.name >= 0 ? (r[map.name] ?? '') : '').trim()) ??
+          null),
     expiry: expiry && map.expiry >= 0 ? parseDate(r[map.expiry]) : null,
     group: cell(r, 'group'),
     barcode2: cell(r, 'barcode2'),
@@ -367,6 +396,11 @@ export default function BookImport({
         <div className="grid gap-4 lg:col-span-3">
           {table && (
             <>
+              {prices && map.cost < 0 && (
+                <p className="text-sm text-ink-soft">
+                  💰 ფასი აღებულია ფურცლიდან „{prices.sheet}“ (შტრიხკოდით ან დასახელებით).
+                </p>
+              )}
               {(sheets.length > 1 || locCols.length > 1) && (
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   {sheets.length > 1 && (
@@ -416,7 +450,9 @@ export default function BookImport({
                       ['SKU', n(sum.skus)],
                       ['ჯამური ნაშთი', n(Math.round(sum.qty))],
                       ['თარო', map.location >= 0 ? n(sum.shelves) : '—'],
-                      ...(map.cost >= 0 ? [['თანხა', `${n(Math.round(sum.money))} ₾`]] : []),
+                      ...(map.cost >= 0 || prices
+                        ? [['თანხა', `${n(Math.round(sum.money))} ₾`]]
+                        : []),
                       ...(map.barcode2 >= 0 ? [['მეორე შტრიხკოდი', n(sum.miss.second)]] : []),
                     ] as [string, string][]
                   ).map(([k, v]) => (
