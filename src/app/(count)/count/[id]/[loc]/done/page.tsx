@@ -5,6 +5,9 @@ import AiCheck from './ai-check';
 import AutoCheck from './auto-check';
 import ReopenButton from './reopen-button';
 import { loadShelf, shortHome } from './load';
+import { createClient } from '@/lib/supabase/server';
+import { CONDITION, CONDITION_TONE } from '@/lib/assets-result';
+import { normKey } from '@/lib/text';
 
 // The photo check waits for the vision model.
 export const maxDuration = 120;
@@ -39,6 +42,36 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
     moved,
     canEdit,
   } = await loadShelf(id, loc);
+
+  // A closed room: what was written in it, each opening its card.
+  type RoomAsset = {
+    id: string;
+    inv_no: string;
+    name: string;
+    condition: string;
+    responsible: string | null;
+    needs_label: boolean;
+    asset_register: { room: string | null } | null;
+  };
+  let roomAssets: (RoomAsset & { media: number })[] = [];
+  if (isAssets) {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from('asset_checks')
+      .select('id, inv_no, name, condition, responsible, needs_label, asset_register (room)')
+      .eq('stocktake_id', id)
+      .eq('location_id', loc)
+      .order('checked_at', { ascending: false })
+      .returns<RoomAsset[]>();
+    const ids = (data ?? []).map((a) => a.id);
+    const { data: media } = ids.length
+      ? await supabase.from('stocktake_media').select('asset_check_id').in('asset_check_id', ids)
+      : { data: [] };
+    const n = new Map<string, number>();
+    for (const m of (media ?? []) as { asset_check_id: string }[])
+      n.set(m.asset_check_id, (n.get(m.asset_check_id) ?? 0) + 1);
+    roomAssets = (data ?? []).map((a) => ({ ...a, media: n.get(a.id) ?? 0 }));
+  }
 
   return (
     <div className="grid gap-5">
@@ -84,7 +117,51 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
             )}
           </p>
         </div>
-      ) : diffs.length === 0 ? (
+      ) : null}
+
+      {isAssets && (
+        <section className="grid gap-2 rounded-control border border-rule/70 p-3">
+          <p className="text-base font-semibold">ჩაწერილი: {roomAssets.length}</p>
+          {roomAssets.length === 0 ? (
+            <p className="text-sm text-ink-soft">ამ ოთახში ჯერ არაფერი ჩაწერილა.</p>
+          ) : (
+            <ul className="grid gap-1.5">
+              {roomAssets.map((a) => {
+                const from = a.asset_register?.room;
+                const moved = from && normKey(from) !== normKey(location.code);
+                return (
+                  <li key={a.id}>
+                    <Link
+                      href={`/inv/${encodeURIComponent(a.inv_no)}`}
+                      className="flex items-center justify-between gap-3 rounded-control border border-rule/60 px-3 py-2"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{a.name}</span>
+                        <span className="block text-xs text-ink-faint">
+                          {a.inv_no}
+                          {a.responsible ? ` · ${a.responsible}` : ''}
+                          {moved ? ` · გადაადგილებული (${from}-დან)` : ''}
+                          {a.needs_label ? ' · 🏷 ეტიკეტი აკლია' : ''}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right text-xs">
+                        <span
+                          className={`block font-semibold ${CONDITION_TONE[a.condition] ?? ''}`}
+                        >
+                          {CONDITION[a.condition] ?? a.condition}
+                        </span>
+                        <span className="text-ink-faint">📷 {a.media}</span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {isAssets ? null : diffs.length === 0 ? (
         <>
           <p className="rounded-control border-2 border-match/60 p-4 text-center text-xl font-semibold text-match">
             ✓ სხვაობა არ არის
