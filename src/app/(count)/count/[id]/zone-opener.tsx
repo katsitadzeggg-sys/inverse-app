@@ -1,5 +1,6 @@
 'use client';
 
+import { SHELF_HINT, shelfOdd, tidyShelf } from '@/lib/shelf-code';
 import { startTransition, useActionState, useEffect, useState, useTransition } from 'react';
 import { currentPosition } from '@/lib/geo';
 import { normKey } from '@/lib/text';
@@ -61,8 +62,8 @@ export default function ZoneOpener({
       const shelf = await matchShelf(code);
       if (shelf) open(shelf.code);
       else {
-        setTyped(code);
-        setAsk(code);
+        setTyped(tidyShelf(code));
+        setAsk(tidyShelf(code));
       }
     });
   }
@@ -115,6 +116,11 @@ export default function ZoneOpener({
             <br />
             დავამატო?
           </p>
+          {shelfOdd(ask) && (
+            <p className="text-center text-sm text-review">
+              ⚠ ფორმა განსხვავდება. {SHELF_HINT}. მაინც შეგიძლია დაამატო.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"

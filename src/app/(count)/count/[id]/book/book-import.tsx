@@ -1,5 +1,6 @@
 'use client';
 
+import { SHELF_HINT, shelfOdd } from '@/lib/shelf-code';
 import { useState, useTransition, type ReactNode } from 'react';
 import readXlsxFile from 'read-excel-file';
 import { Alert } from '@/components/ui';
@@ -208,7 +209,9 @@ export default function BookImport({
       zero: 0,
       dup: 0,
       second: 0,
+      odd: 0,
     };
+    const oddShelves = new Set<string>();
     for (const r of preview) {
       if (!Number.isFinite(r.qty)) {
         miss.badQty += 1;
@@ -218,8 +221,10 @@ export default function BookImport({
       const key = r.barcode.trim() || r.code.trim();
       skus.add(key);
       const loc = r.location.trim();
-      if (loc && !/^(0+|[-–—]+)$/.test(loc)) shelves.add(loc);
-      else miss.shelf += 1;
+      if (loc && !/^(0+|[-–—]+)$/.test(loc)) {
+        shelves.add(loc);
+        if (shelfOdd(loc)) oddShelves.add(loc);
+      } else miss.shelf += 1;
       const k2 = `${key}|${loc}|${r.expiry ?? ''}`;
       if (seen.has(k2)) miss.dup += 1;
       seen.add(k2);
@@ -233,7 +238,15 @@ export default function BookImport({
       if (r.qty === 0) miss.zero += 1;
       if ((r.barcode2 ?? '').trim()) miss.second += 1;
     }
-    return { skus: skus.size, shelves: shelves.size, qty, money, miss };
+    miss.odd = oddShelves.size;
+    return {
+      skus: skus.size,
+      shelves: shelves.size,
+      qty,
+      money,
+      miss,
+      oddSample: [...oddShelves].slice(0, 5),
+    };
   })();
   // One column feeds one field: two fields on the same column is a wrong match.
   const clash = (Object.keys(LABELS) as Field[])
@@ -257,6 +270,11 @@ export default function BookImport({
       [map.cost >= 0 ? sum.miss.cost : 0, 'ფასის გარეშე (თანხაში არ ითვლება)', 'warn'],
       [map.group >= 0 ? sum.miss.group : 0, 'ჯგუფის გარეშე', 'warn'],
       [map.location >= 0 ? sum.miss.shelf : 0, 'თაროს გარეშე (მთელ ობიექტს შეედარება)', 'warn'],
+      [
+        map.location >= 0 ? sum.miss.odd : 0,
+        `თარო სხვა ფორმით (მაგ. ${sum.oddSample.join(', ')}) — ${SHELF_HINT}. ჩაიტვირთება, როგორც წერია`,
+        'warn',
+      ],
       [sum.miss.neg, 'უარყოფითი ნაშთით', 'warn'],
       [sum.miss.zero, 'ნულოვანი ნაშთით', 'warn'],
       [sum.miss.dup, 'განმეორებადი (იგივე კოდი იმავე თაროზე — შეიკრიბება)', 'warn'],
