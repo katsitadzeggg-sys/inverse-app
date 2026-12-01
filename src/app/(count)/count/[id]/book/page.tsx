@@ -168,6 +168,7 @@ export default async function BookPage({ params, searchParams }: PageProps<'/cou
             expiry={stocktake.kind === 'expiry'}
             cardClass={card}
             replace={count > 0}
+            place={stocktake.branch ?? stocktake.name}
           >
             {head('ნაშთი', count > 0 ? 'ძველს ჩაანაცვლებს · დათვლილი არ იცვლება' : undefined)}
           </BookImport>

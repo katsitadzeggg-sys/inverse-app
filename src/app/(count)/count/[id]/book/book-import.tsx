@@ -2,7 +2,8 @@
 
 import { SHELF_HINT, shelfOdd } from '@/lib/shelf-code';
 import { useState, useTransition, type ReactNode } from 'react';
-import readXlsxFile from 'read-excel-file';
+import readXlsxFile, { readSheetNames } from 'read-excel-file';
+import { guessLocation } from '@/lib/expiry-sheets';
 import { Alert } from '@/components/ui';
 import { parseDate } from '@/lib/expiry';
 import { bookOverlap, importBook, spreadBook, type BookRow } from '../../actions';
@@ -71,6 +72,7 @@ export default function BookImport({
   children,
   cardClass = '',
   replace = false,
+  place = '',
 }: {
   stocktakeId: string;
   expiry?: boolean;
@@ -79,6 +81,8 @@ export default function BookImport({
   cardClass?: string;
   /** A balance is loaded already: the button says "new". */
   replace?: boolean;
+  /** The stocktake's branch or warehouse: picks its column in a report with one column per location. */
+  place?: string;
 }) {
   const [table, setTable] = useState<string[][] | null>(null);
   const [headerRow, setHeaderRow] = useState(0);
@@ -104,10 +108,16 @@ export default function BookImport({
   } | null>(null);
   const [pending, start] = useTransition();
   const [fileName, setFileName] = useState<string | null>(null);
+  // A workbook with several sheets: which one is read.
+  const [file, setFile] = useState<File | null>(null);
+  const [sheets, setSheets] = useState<string[]>([]);
+  const [sheet, setSheet] = useState<string | null>(null);
+  // Columns that are each one location's quantity (a report of all branches).
+  const [locCols, setLocCols] = useState<number[]>([]);
   // Few products in common with this warehouse: asked once before loading.
   const [foreign, setForeign] = useState<{ common: number; total: number } | null>(null);
 
-  async function load(file: File) {
+  async function load(file: File, sheetName?: string) {
     setMsg(null);
     setDone(null);
     setForeign(null);
@@ -123,7 +133,12 @@ export default function BookImport({
     try {
       if (/\.(xlsx|xlsm)$/i.test(file.name)) {
         // A date cell comes as a Date at UTC midnight: keep it as YYYY-MM-DD.
-        rows = (await readXlsxFile(file)).map((r) =>
+        const names = await readSheetNames(file);
+        setFile(file);
+        setSheets(names);
+        const pick = sheetName ?? names[0];
+        setSheet(pick);
+        rows = (await readXlsxFile(file, { sheet: pick })).map((r) =>
           r.map((c) =>
             c == null ? '' : c instanceof Date ? c.toISOString().slice(0, 10) : String(c),
           ),
@@ -140,16 +155,13 @@ export default function BookImport({
       return;
     }
     // The header is the first row in the top ten that names a code and a quantity.
-    const h = Math.max(
-      0,
-      rows
-        .slice(0, 10)
-        .findIndex(
-          (r) =>
-            r.some((c) => GUESS.code.test(c) || GUESS.barcode.test(c)) &&
-            r.some((c) => GUESS.qty.test(c)),
-        ),
-    );
+    // A report with one column per location may name no quantity at all: then
+    // the first row that names a code or barcode.
+    const named = (r: string[]) => r.some((c) => GUESS.code.test(c) || GUESS.barcode.test(c));
+    const withQty = rows
+      .slice(0, 10)
+      .findIndex((r) => named(r) && r.some((c) => GUESS.qty.test(c)));
+    const h = Math.max(0, withQty >= 0 ? withQty : rows.slice(0, 15).findIndex(named));
     const header = rows[h] ?? [];
     const guess = Object.fromEntries(
       (Object.keys(GUESS) as Field[]).map((f) => [
@@ -166,6 +178,45 @@ export default function BookImport({
         ),
       ]),
     ) as Record<Field, number>;
+    // 1C/Balance name the product column "ნომენკლატურა"; other columns
+    // carry it in brackets ("თაროები (ნომენკლატურა)").
+    if (guess.name < 0) {
+      const exact = header.findIndex((c) => /^\s*ნომენკლატურა\s*$/.test(c));
+      guess.name = exact >= 0 ? exact : header.findIndex((c) => /^\s*ნომენკლ/.test(c));
+    }
+    // Location columns: unnamed by any field, numbers below, not a total/code/shelf.
+    const body0 = rows.slice(h + 1, h + 400);
+    const isNum = (c: string) => c !== '' && /^-?[\d\s]+([.,]\d+)?$/.test(c);
+    const used = new Set(Object.values(guess).filter((i) => i >= 0));
+    const locs = header
+      .map((_, i) => i)
+      .filter(
+        (i) =>
+          !used.has(i) &&
+          header[i].trim() !== '' &&
+          !/^(სულ|ჯამი|total|n|№|#)$/i.test(header[i].trim()) &&
+          !/კოდი|თარო|sku|id\b|ერთეულ|რეზერვ/i.test(header[i]) &&
+          rows.slice(h + 1).some((r) => isNum(r[i] ?? '')) &&
+          // A sub-header row ("საბოლოო ნაშთი") under the names is allowed.
+          body0.filter((r) => (r[i] ?? '') !== '' && !isNum(r[i] ?? '')).length <= 2,
+      );
+    if (guess.qty < 0 && locs.length) {
+      const hit = place
+        ? guessLocation(
+            place,
+            locs.map((i) => header[i]),
+          )
+        : null;
+      if (hit) guess.qty = locs[locs.map((i) => header[i]).indexOf(hit)];
+    }
+    // A value added by hand next to the report: a column with no header and numbers.
+    if (guess.cost < 0) {
+      const i = header.findIndex(
+        (c, k) => c.trim() === '' && k > 0 && body0.some((r) => isNum(r[k] ?? '')),
+      );
+      if (i >= 0) guess.cost = i;
+    }
+    setLocCols(locs);
     setTable(rows);
     setHeaderRow(h);
     setMap(guess);
@@ -181,7 +232,11 @@ export default function BookImport({
     code: map.code >= 0 ? (r[map.code] ?? '') : '',
     name: map.name >= 0 ? (r[map.name] ?? '') : '',
     location: map.location >= 0 ? (r[map.location] ?? '') : '',
-    qty: map.qty >= 0 ? num(r[map.qty]) : NaN,
+    // In a report of all locations an empty cell means "not here", not zero.
+    qty:
+      map.qty >= 0 && !(locCols.includes(map.qty) && (r[map.qty] ?? '') === '')
+        ? num(r[map.qty])
+        : NaN,
     cost: map.cost >= 0 && r[map.cost] !== '' ? num(r[map.cost]) : null,
     expiry: expiry && map.expiry >= 0 ? parseDate(r[map.expiry]) : null,
     group: cell(r, 'group'),
@@ -312,6 +367,43 @@ export default function BookImport({
         <div className="grid gap-4 lg:col-span-3">
           {table && (
             <>
+              {(sheets.length > 1 || locCols.length > 1) && (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  {sheets.length > 1 && (
+                    <label className="flex items-center gap-2">
+                      ფურცელი
+                      <select
+                        value={sheet ?? ''}
+                        onChange={(e) => file && load(file, e.target.value)}
+                        className="rounded-control border border-rule-strong bg-paper-sunk px-2 py-1.5"
+                      >
+                        {sheets.map((n) => (
+                          <option key={n} value={n}>
+                            {n}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {locCols.length > 1 && (
+                    <label className="flex items-center gap-2">
+                      ლოკაციის ნაშთი
+                      <select
+                        value={map.qty}
+                        onChange={(e) => setMap({ ...map, qty: Number(e.target.value) })}
+                        className="rounded-control border border-rule-strong bg-paper-sunk px-2 py-1.5"
+                      >
+                        <option value={-1}>— აირჩიე —</option>
+                        {locCols.map((i) => (
+                          <option key={i} value={i}>
+                            {header[i]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              )}
               {/* What the file holds: counts, shelves and what is missing. */}
               <div className="grid gap-2 rounded-xl border border-rule/70 p-3">
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
