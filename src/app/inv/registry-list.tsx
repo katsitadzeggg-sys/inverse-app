@@ -111,18 +111,18 @@ export default function RegistryList({
             <span className="text-ink-faint">—</span>
           ),
       },
-      { headerName: 'საინვ. №', field: 'invNo', flex: 0.8, minWidth: 110 },
-      { headerName: 'დასახელება', field: 'name', flex: 3, minWidth: 240 },
-      { headerName: 'ჯგუფი', field: 'group', flex: 1, minWidth: 130 },
-      { headerName: 'ოთახი / ზონა', field: 'room', flex: 1, minWidth: 130 },
-      { headerName: 'პასუხისმგებელი', field: 'responsible', flex: 1.3, minWidth: 150 },
+      { headerName: 'საინვ. №', field: 'invNo', flex: 0.8, minWidth: 95 },
+      { headerName: 'დასახელება', field: 'name', flex: 2.4, minWidth: 170 },
+      { headerName: 'ჯგუფი', field: 'group', flex: 1, minWidth: 100 },
+      { headerName: 'ოთახი / ზონა', field: 'room', flex: 1, minWidth: 105 },
+      { headerName: 'პასუხისმგებელი', field: 'responsible', flex: 1.2, minWidth: 120 },
       {
         headerName: 'რაოდ.',
         field: 'qty',
         type: 'numericColumn',
         filter: 'agNumberColumnFilter',
-        flex: 0.5,
-        minWidth: 80,
+        flex: 0.4,
+        minWidth: 64,
         valueFormatter: (p) => (p.value == null ? '' : String(p.value)),
       },
       {
@@ -130,8 +130,8 @@ export default function RegistryList({
         field: 'value',
         type: 'numericColumn',
         filter: 'agNumberColumnFilter',
-        flex: 0.9,
-        minWidth: 120,
+        flex: 0.7,
+        minWidth: 95,
         valueFormatter: (p) =>
           p.value == null
             ? ''
@@ -143,8 +143,8 @@ export default function RegistryList({
       {
         headerName: 'სტატუსი',
         field: 'statusText',
-        flex: 1.3,
-        minWidth: 150,
+        flex: 1.1,
+        minWidth: 120,
         cellStyle: (p) => ({
           color: p.data ? STATUS_COLOR[p.data.status] : 'inherit',
           fontWeight: 600,
@@ -153,8 +153,8 @@ export default function RegistryList({
       {
         headerName: 'მდგომარეობა',
         field: 'conditionText',
-        flex: 1,
-        minWidth: 130,
+        flex: 0.9,
+        minWidth: 105,
         cellStyle: (p) => ({
           color: (p.data?.condition && CONDITION_COLOR[p.data.condition]) || 'inherit',
         }),

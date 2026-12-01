@@ -267,6 +267,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
           stocktakeId={id}
           number={st.number}
           shelves={list.map((z) => ({ id: z.location_id, code: z.locations?.code ?? '' }))}
+          rooms={st.kind === 'assets'}
         />
       )}
 
@@ -283,12 +284,14 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
 
       {!balance && list.length > 0 && (
         <details className="rounded-control border border-rule/70">
-          <summary className="px-3 py-2 text-sm font-semibold">🗂 თაროები ({list.length})</summary>
+          <summary className="px-3 py-2 text-sm font-semibold">
+            🗂 {st.kind === 'assets' ? 'ოთახები' : 'თაროები'} ({list.length})
+          </summary>
           <div className="max-h-[45vh] overflow-auto border-t border-rule/60">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-paper-sunk text-left text-xs text-ink-faint">
                 <tr>
-                  <th className="px-2 py-1">თარო</th>
+                  <th className="px-2 py-1">{st.kind === 'assets' ? 'ოთახი' : 'თარო'}</th>
                   <th className="px-2 py-1">თანამშრომელი</th>
                   <th className="px-2 py-1">ელფოსტა</th>
                   <th className="px-2 py-1">სტატუსი</th>

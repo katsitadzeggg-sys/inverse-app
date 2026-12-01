@@ -13,10 +13,13 @@ export default function ExportBox({
   stocktakeId,
   number,
   shelves,
+  rooms = false,
 }: {
   stocktakeId: string;
   number: string;
   shelves: { id: string; code: string }[];
+  /** Fixed assets: rooms, not shelves. */
+  rooms?: boolean;
 }) {
   const [shelf, setShelf] = useState('all');
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,7 +74,7 @@ export default function ExportBox({
         className="w-36 rounded-lg border border-rule-strong bg-paper-sunk px-2 py-2 text-sm"
         aria-label="თარო"
       >
-        <option value="all">ყველა თარო</option>
+        <option value="all">{rooms ? 'ყველა ოთახი' : 'ყველა თარო'}</option>
         {unique.map((s) => (
           <option key={s.id} value={s.id}>
             {s.code}
