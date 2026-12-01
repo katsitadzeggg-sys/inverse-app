@@ -40,7 +40,7 @@ export default async function RegistryPage({ searchParams }: PageProps<'/inv'>) 
   const st = list.find((s) => s.id === sp.st) ?? list[0];
   if (!st)
     return (
-      <main className="mx-auto grid max-w-xl gap-3 p-6">
+      <main className="theme-light grid min-h-dvh content-start gap-3 bg-paper p-6 text-ink">
         <h1 className="text-2xl font-semibold">რეესტრი</h1>
         <p className="text-ink-soft">ძირითადი საშუალებების აღწერა ჯერ არ ჩატარებულა.</p>
         <Link href="/count" className="text-sm underline">
@@ -98,7 +98,7 @@ export default async function RegistryPage({ searchParams }: PageProps<'/inv'>) 
   const date = new Date(st.count_date).toLocaleDateString('ka-GE');
 
   return (
-    <main className="grid min-h-dvh content-start gap-4 bg-paper p-4 sm:p-6 lg:p-8">
+    <main className="theme-light grid min-h-dvh content-start gap-4 bg-paper p-4 text-ink sm:p-6 lg:p-8">
       <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper-sunk px-6 py-5">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-ink-faint">{company.name} · ძირითადი საშუალებები</p>

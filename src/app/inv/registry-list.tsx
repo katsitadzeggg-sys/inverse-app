@@ -24,10 +24,10 @@ const STATUS_COLOR: Record<AssetStatus, string> = {
   found: '#1f7a4d',
   moved: '#b45309',
   missing: '#b42318',
-  surplus: '#1d4ed8',
+  surplus: '#0f766e',
 };
 const CONDITION_COLOR: Record<string, string> = {
-  new: '#1d4ed8',
+  new: '#0f766e',
   good: '#1f7a4d',
   damaged: '#b45309',
   writeoff: '#b42318',
