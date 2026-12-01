@@ -89,17 +89,8 @@ export default function LabelStudio({
 
   // Shelves
   const [shelfSrc, setShelfSrc] = useState<'ranges' | 'excel' | 'company'>('ranges');
-  // 16 cells = 8 from/to pairs.
-  const [cells, setCells] = useState<string[]>(() => Array(16).fill(''));
-  // 8 rows of two cells: "from" and "to" (AA1 → AA4 = AA1…AA4). A row with
-  // only "from" is one shelf; a cell may also hold a whole range itself.
-  const ranges = Array.from({ length: 8 }, (_, i) => {
-    const a = cells[2 * i].trim();
-    const b = cells[2 * i + 1].trim();
-    return a && b ? `${a}-${b}` : a || b;
-  })
-    .filter(Boolean)
-    .join(',');
+  // One range per line, optionally named: "AA1-AZ5", "მაცივარი DA1-DG4".
+  const [ranges, setRanges] = useState('');
   // The sticker's text and style, kept per company on this device.
   const [shelfTitle, setShelfTitle] = useState('');
   const [company, setCompany] = useState(owner);
@@ -165,7 +156,13 @@ export default function LabelStudio({
     if (tab === 'shelves') {
       const base =
         shelfSrc === 'ranges'
-          ? parsed.codes.map((code) => ({ code, title: shelfTitle, mode: 'qr' as const }))
+          ? parsed.codes.map((code) => ({
+              code,
+              title: shelfTitle,
+              // The range's name (მაცივარი) as the small line over the code.
+              sub: parsed.names[code],
+              mode: 'qr' as const,
+            }))
           : shelfSrc === 'excel'
             ? shelfRows
             : shelves.map((s) => ({
@@ -226,6 +223,9 @@ export default function LabelStudio({
     tab === 'assets' ||
     (tab === 'stocktake' && (picked?.src === 'shelves' || picked?.src === 'assets'));
   const warehouseLine = tab === 'shelves' || (tab === 'stocktake' && picked?.src === 'shelves');
+  // Fixed assets: the branch goes on the bottom line beside the company.
+  const branchLine = tab === 'assets' || (tab === 'stocktake' && picked?.src === 'assets');
+  const bottom = [company.trim(), branchLine ? shelfTitle.trim() : ''].filter(Boolean).join(' · ');
   const items: LabelData[] = useMemo(
     () =>
       raw.map((d) => ({
@@ -235,11 +235,11 @@ export default function LabelStudio({
           tab === 'shelves' && shelfSrc === 'excel' && d.footer
             ? d.footer
             : companyLine
-              ? company.trim() || undefined
+              ? bottom || undefined
               : d.footer,
         look,
       })),
-    [raw, warehouseLine, companyLine, tab, shelfSrc, shelfTitle, company, look],
+    [raw, warehouseLine, companyLine, tab, shelfSrc, shelfTitle, bottom, look],
   );
 
   // Assets without an accounting code got an Inverse number (INV-0001…).
@@ -342,46 +342,19 @@ export default function LabelStudio({
               </div>
               {shelfSrc === 'ranges' && (
                 <>
-                  <div className="grid gap-1">
+                  <label className="grid gap-1">
                     <span className="text-xs text-ink-faint">
-                      თითო ხაზზე: <b>დან</b> → <b>მდე</b> (მაგ. AA1 → AA4). მხოლოდ „დან“ — ერთი
-                      თარო.
+                      თითო ხაზზე ერთი დიაპაზონი, წინ — სახელი თუ გინდა. <b>AA1-AZ5</b> = AA1…AA5,
+                      AB1…AB5 … AZ5.
                     </span>
-                    <div className="grid grid-cols-[1.25rem_1fr_1fr] items-center gap-1.5 text-xs text-ink-faint">
-                      <span />
-                      <span>დან</span>
-                      <span>მდე</span>
-                      {Array.from({ length: 8 }, (_, r) => (
-                        <Fragment key={r}>
-                          <span className="tabular-nums">{r + 1}</span>
-                          {[0, 1].map((k) => {
-                            const i = 2 * r + k;
-                            return (
-                              <input
-                                key={k}
-                                value={cells[i]}
-                                onChange={(e) =>
-                                  setCells((c) => c.map((x, j) => (j === i ? e.target.value : x)))
-                                }
-                                placeholder={r === 0 ? (k ? 'AA4' : 'AA1') : ''}
-                                aria-label={`${r + 1} ${k ? 'მდე' : 'დან'}`}
-                                className="h-9 w-full rounded-lg border border-rule bg-paper px-2 font-mono text-sm uppercase text-ink outline-none focus:border-[#1f7a4d]"
-                              />
-                            );
-                          })}
-                        </Fragment>
-                      ))}
-                    </div>
-                    {cells.some(Boolean) && (
-                      <button
-                        type="button"
-                        onClick={() => setCells(Array(16).fill(''))}
-                        className="w-fit text-xs text-ink-faint underline"
-                      >
-                        გასუფთავება
-                      </button>
-                    )}
-                  </div>
+                    <textarea
+                      rows={6}
+                      value={ranges}
+                      onChange={(e) => setRanges(e.target.value)}
+                      placeholder={'AA1-AZ5\nBA1-BZ5\nმაცივარი DA1-DG4\nსიგარეტები SA1-SA10'}
+                      className="rounded-xl border border-rule bg-paper p-3 font-mono text-sm outline-none focus:border-[#1f7a4d]"
+                    />
+                  </label>
 
                   {parsed.errors.map((e) => (
                     <p key={e} className="text-xs text-[#b42318]">
@@ -487,6 +460,13 @@ export default function LabelStudio({
                 სტიკერზე ნომერი და შტრიხკოდი ამ კოდიდანაა, ახალი არ იგონება. QR ხსნის საშუალების
                 ბარათს ფოტოებით ({appUrl.replace(/^https?:\/\//, '')}/inv/ნომერი).
               </p>
+              <a
+                href="/templates/dziritadi-shabloni.xlsx"
+                download
+                className="w-fit rounded-full border border-rule px-3 py-1.5 text-sm hover:bg-paper"
+              >
+                ⬇ შაბლონის ჩამოტვირთვა
+              </a>
               {fileInput((rows) => setAssetRows(rows))}
               {assetRows && (
                 <>
@@ -648,10 +628,10 @@ export default function LabelStudio({
           )}
 
           {tab !== 'numbers' && (
-            <div className="grid gap-2 rounded-xl border border-rule p-3">
-              <span className="text-xs font-semibold text-ink-faint">
-                სტიკერის ტექსტი — ინახება ამ კომპანიისთვის
-              </span>
+            <details className="group grid gap-2 rounded-xl border border-rule p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-ink-faint">
+                ✎ სტიკერის ტექსტი: {[shelfTitle, company].filter(Boolean).join(' · ') || '—'}
+              </summary>
               {warehouseLine && (
                 <TextLine
                   label="საწყობი / ფილიალი"
@@ -662,7 +642,17 @@ export default function LabelStudio({
                   onLook={(p) => saveLook('title', p)}
                 />
               )}
-              {!warehouseLine && (
+              {branchLine && (
+                <TextLine
+                  label="ფილიალი"
+                  value={shelfTitle}
+                  placeholder="მაგ. მელიქიშვილი"
+                  onText={saveWarehouse}
+                  look={look.footer}
+                  onLook={(p) => saveLook('footer', p)}
+                />
+              )}
+              {!warehouseLine && !branchLine && (
                 <TextLine
                   label="დასახელება"
                   look={look.title}
@@ -679,7 +669,7 @@ export default function LabelStudio({
                   onLook={(p) => saveLook('footer', p)}
                 />
               )}
-            </div>
+            </details>
           )}
           {bad.length > 0 && (
             <p className="text-xs text-[#b45309]">

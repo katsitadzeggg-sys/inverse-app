@@ -49,7 +49,17 @@ export type AssetHit = {
 const isManager = (role: string) => role === 'owner' || role === 'admin';
 
 /** Same inventory number however it was typed: spaces and case do not matter. */
-const normInv = (s: string) => upperLatin(mkhedruli(s.trim().replace(/\s+/g, '')));
+/** A sticker's QR holds a link (…/inv/000015): the number is its last part. */
+const fromLink = (s: string) => {
+  const m = s.trim().match(/\/inv\/([^/?#\s]+)\/?$/i);
+  if (!m) return s;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return m[1];
+  }
+};
+const normInv = (s: string) => upperLatin(mkhedruli(fromLink(s).trim().replace(/\s+/g, '')));
 
 /** The manager loads the asset register; a new file replaces the old one. */
 export async function importRegister(stocktakeId: string, rows: RegisterRow[]): Promise<FormState> {
@@ -130,7 +140,7 @@ export async function importRegister(stocktakeId: string, rows: RegisterRow[]): 
 /** Finds an asset by its label (inventory number), serial number, or name. */
 export async function findAsset(stocktakeId: string, text: string): Promise<AssetHit[]> {
   await requireSession();
-  const q = text.trim();
+  const q = fromLink(text).trim();
   if (!q) return [];
   const supabase = await createClient();
   const inv = normInv(q);

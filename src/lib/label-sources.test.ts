@@ -117,3 +117,14 @@ test('Georgian letters cannot be barcoded', () => {
     ['ა-1'],
   );
 });
+
+test('two-letter blocks and names', () => {
+  const r = parseRanges('aa1-ac2\nმაცივარი da1-db2\nსიგარეტები sa1-sa3');
+  assert.deepEqual(r.codes.slice(0, 6), ['AA1', 'AA2', 'AB1', 'AB2', 'AC1', 'AC2']);
+  assert.deepEqual(r.codes.slice(6, 10), ['DA1', 'DA2', 'DB1', 'DB2']);
+  assert.equal(r.names.DB2, 'მაცივარი');
+  assert.equal(r.names.SA3, 'სიგარეტები');
+  assert.equal(r.names.AA1, undefined);
+  assert.equal(parseRanges('aa1-az5').codes.length, 130);
+  assert.equal(parseRanges('ca1-ct5').codes.length, 100);
+});

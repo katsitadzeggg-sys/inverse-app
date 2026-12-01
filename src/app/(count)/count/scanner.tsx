@@ -115,6 +115,11 @@ export default function Scanner({
   useEffect(() => {
     closeOnRef.current = closeOnCode;
   }, [closeOnCode]);
+  // The drawn frame's shape, for reading only what is inside it.
+  const geomRef = useRef({ fullscreen, shape, compact });
+  useEffect(() => {
+    geomRef.current = { fullscreen, shape, compact };
+  }, [fullscreen, shape, compact]);
   const onCodeRef = useRef(onCode);
   useEffect(() => {
     onCodeRef.current = onCode;
@@ -178,12 +183,30 @@ export default function Scanner({
           const w = video.videoWidth;
           const h = video.videoHeight;
           if (w && h && ctx) {
-            // Middle band: 90% of the width, 45% of the height.
-            const cw = Math.round(w * 0.9);
-            const ch = Math.round(h * 0.45);
+            // Only what is inside the drawn frame (a little margin around it):
+            // the frame's place on screen, mapped back onto the camera picture
+            // (shown with object-cover, so the picture's edges are cut off).
+            const W = video.clientWidth || w;
+            const H = video.clientHeight || h;
+            const g = geomRef.current;
+            let fw: number, fh: number;
+            if (!g.fullscreen) [fw, fh] = [W * 0.9, H * 0.45];
+            else if (g.shape === 'square') fw = fh = H * 0.72;
+            else if (g.compact) [fh, fw] = [H * 0.8, H * 1.6];
+            else [fw, fh] = [W * 0.86, W * 0.43];
+            const sc = Math.max(W / w, H / h);
+            const ox = (W - w * sc) / 2;
+            const oy = (H - h * sc) / 2;
+            const pad = 0.08;
+            const x0 = Math.max(0, ((W - fw) / 2 - fw * pad - ox) / sc);
+            const y0 = Math.max(0, ((H - fh) / 2 - fh * pad - oy) / sc);
+            const x1 = Math.min(w, ((W + fw) / 2 + fw * pad - ox) / sc);
+            const y1 = Math.min(h, ((H + fh) / 2 + fh * pad - oy) / sc);
+            const cw = Math.max(1, Math.round(x1 - x0));
+            const ch = Math.max(1, Math.round(y1 - y0));
             canvas.width = cw;
             canvas.height = ch;
-            ctx.drawImage(video, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cw, ch);
+            ctx.drawImage(video, x0, y0, cw, ch, 0, 0, cw, ch);
             const codes = await detector.detect(ctx.getImageData(0, 0, cw, ch));
             const code = codes[0]?.rawValue?.trim();
             const now = Date.now();

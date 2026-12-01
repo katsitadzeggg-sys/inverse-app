@@ -229,85 +229,6 @@ export default function ZebraPanel({
   const input = 'rounded-control border border-rule-strong bg-paper-sunk px-3 py-2 text-sm';
   return (
     <section className="no-print grid gap-4 rounded-control border border-rule/70 p-4">
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold">ეტიკეტის ზომა (რულონი), მმ</p>
-        <div className="flex flex-wrap gap-1.5">
-          {[...SIZES, { id: 'custom', w: 0, h: 0 }].map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => pickSize(s.id)}
-              className={`rounded-control border px-2.5 py-1.5 text-sm tabular-nums ${sizeId === s.id ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`}
-            >
-              {s.id === 'custom' ? 'სხვა' : `${s.w}×${s.h}`}
-            </button>
-          ))}
-        </div>
-        {sizeId === 'custom' && (
-          <div className="flex items-center gap-2 text-sm">
-            <input
-              type="number"
-              min={15}
-              max={80}
-              value={custom.w}
-              onChange={(e) => setCustomSize({ ...custom, w: Number(e.target.value) })}
-              className={`${input} w-20`}
-              aria-label="სიგანე, მმ"
-            />
-            ×
-            <input
-              type="number"
-              min={10}
-              max={200}
-              value={custom.h}
-              onChange={(e) => setCustomSize({ ...custom, h: Number(e.target.value) })}
-              className={`${input} w-20`}
-              aria-label="სიმაღლე, მმ"
-            />
-            სიგანე × სიმაღლე
-          </div>
-        )}
-        {!okSize && <p className="text-sm text-miss">ზომა: სიგანე 15–80, სიმაღლე 10–200 მმ.</p>}
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="ძებნა ან დიაპაზონი: A-01 – A-20"
-          className={input}
-          aria-label="ფილტრი"
-        />
-        <label className="flex items-center gap-2 text-sm">
-          ასლი თითოზე
-          <input
-            type="number"
-            min={1}
-            max={50}
-            value={copies}
-            onChange={(e) => setCopies(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
-            className={`${input} w-16`}
-          />
-        </label>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5 text-sm">
-        <span className="mr-1">მობრუნება ბეჭდვისას</span>
-        {[0, 90, 180, 270].map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => pickTurn(t)}
-            className={`rounded-control border px-2.5 py-1.5 tabular-nums ${turn === t ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`}
-          >
-            {t}°
-          </button>
-        ))}
-        <span className="text-xs text-ink-faint">
-          თუ პრინტერი სტიკერს გვერდულად ან თავდაყირა ბეჭდავს — აქ შეცვალე (ინახება ამ
-          მოწყობილობაზე).
-        </span>
-      </div>
-
       <div className="grid justify-items-start gap-1">
         <div ref={preview} />
         <p className="text-xs text-ink-faint">
@@ -333,38 +254,129 @@ export default function ZebraPanel({
         >
           📄 A4 ფურცელზე
         </button>
-        <button
-          type="button"
-          onClick={() => printPages('A3')}
-          disabled={!jobs.length || !okSize}
-          className="rounded-control border border-rule-strong px-4 py-3 text-base font-medium disabled:opacity-50"
-        >
-          📄 A3 ფურცელზე
-        </button>
-        {canBt && (
-          <button
-            type="button"
-            onClick={printBt}
-            disabled={!jobs.length || !okSize}
-            className="rounded-control border border-rule-strong px-4 py-3 text-sm disabled:opacity-50"
-          >
-            ⚡ Bluetooth-ით პირდაპირ
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={download}
-          disabled={!jobs.length || !okSize}
-          className="rounded-control border border-rule-strong px-4 py-3 text-sm disabled:opacity-50"
-        >
-          ⬇ ZPL ფაილი
-        </button>
       </div>
+
+      {/* Everything else, folded: size, filter, copies, turn, other outputs. */}
+      <details className="grid gap-4">
+        <summary className="cursor-pointer text-sm text-ink-soft">
+          ⚙ ზომა {sizeId === 'custom' ? `${custom.w}×${custom.h}` : sizeId.replace('x', '×')} მმ ·
+          ასლი {copies} · {turn}° — შეცვლა
+        </summary>
+        <div className="mt-3 grid gap-4">
+          <div className="grid gap-2">
+            <p className="text-sm font-semibold">ეტიკეტის ზომა (რულონი), მმ</p>
+            <div className="flex flex-wrap gap-1.5">
+              {[...SIZES, { id: 'custom', w: 0, h: 0 }].map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => pickSize(s.id)}
+                  className={`rounded-control border px-2.5 py-1.5 text-sm tabular-nums ${sizeId === s.id ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`}
+                >
+                  {s.id === 'custom' ? 'სხვა' : `${s.w}×${s.h}`}
+                </button>
+              ))}
+            </div>
+            {sizeId === 'custom' && (
+              <div className="flex items-center gap-2 text-sm">
+                <input
+                  type="number"
+                  min={15}
+                  max={80}
+                  value={custom.w}
+                  onChange={(e) => setCustomSize({ ...custom, w: Number(e.target.value) })}
+                  className={`${input} w-20`}
+                  aria-label="სიგანე, მმ"
+                />
+                ×
+                <input
+                  type="number"
+                  min={10}
+                  max={200}
+                  value={custom.h}
+                  onChange={(e) => setCustomSize({ ...custom, h: Number(e.target.value) })}
+                  className={`${input} w-20`}
+                  aria-label="სიმაღლე, მმ"
+                />
+                სიგანე × სიმაღლე
+              </div>
+            )}
+            {!okSize && <p className="text-sm text-miss">ზომა: სიგანე 15–80, სიმაღლე 10–200 მმ.</p>}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="ძებნა ან დიაპაზონი: A-01 – A-20"
+              className={input}
+              aria-label="ფილტრი"
+            />
+            <label className="flex items-center gap-2 text-sm">
+              ასლი თითოზე
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={copies}
+                onChange={(e) => setCopies(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
+                className={`${input} w-16`}
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-sm">
+            <span className="mr-1">მობრუნება ბეჭდვისას</span>
+            {[0, 90, 180, 270].map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => pickTurn(t)}
+                className={`rounded-control border px-2.5 py-1.5 tabular-nums ${turn === t ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`}
+              >
+                {t}°
+              </button>
+            ))}
+            <span className="text-xs text-ink-faint">
+              თუ პრინტერი სტიკერს გვერდულად ან თავდაყირა ბეჭდავს — აქ შეცვალე (ინახება ამ
+              მოწყობილობაზე).
+            </span>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => printPages('A3')}
+              disabled={!jobs.length || !okSize}
+              className="rounded-control border border-rule-strong px-4 py-3 text-base font-medium disabled:opacity-50"
+            >
+              📄 A3 ფურცელზე
+            </button>
+            {canBt && (
+              <button
+                type="button"
+                onClick={printBt}
+                disabled={!jobs.length || !okSize}
+                className="rounded-control border border-rule-strong px-4 py-3 text-sm disabled:opacity-50"
+              >
+                ⚡ Bluetooth-ით პირდაპირ
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={download}
+              disabled={!jobs.length || !okSize}
+              className="rounded-control border border-rule-strong px-4 py-3 text-sm disabled:opacity-50"
+            >
+              ⬇ ZPL ფაილი
+            </button>
+          </div>
+          <p className="text-xs text-ink-faint">
+            „Zebra-ზე ბეჭდვა“ ხსნის ტელეფონის ბეჭდვის ფანჯარას: აირჩიე პრინტერი (Zebra Print) და
+            ქაღალდის ზომად იგივე ზომა. ზომა ზუსტად რულონის ეტიკეტს უნდა ემთხვეოდეს.
+          </p>
+        </div>
+      </details>
       {msg && <p className="text-sm">{msg}</p>}
-      <p className="text-xs text-ink-faint">
-        „Zebra-ზე ბეჭდვა“ ხსნის ტელეფონის ბეჭდვის ფანჯარას: აირჩიე პრინტერი (Zebra Print) და
-        ქაღალდის ზომად იგივე ზომა. ზომა ზუსტად რულონის ეტიკეტს უნდა ემთხვეოდეს.
-      </p>
     </section>
   );
 }
