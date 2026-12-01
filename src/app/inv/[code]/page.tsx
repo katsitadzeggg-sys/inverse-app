@@ -3,6 +3,7 @@ import { requireSession } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
 import { CONDITION } from '@/lib/assets-result';
 import PhotoGallery, { type GalleryItem } from './photo-gallery';
+import Barcode from './barcode';
 
 export const metadata = { title: 'ძირითადი საშუალება' };
 
@@ -175,6 +176,10 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
                   </div>
                 ))}
             </dl>
+            <div className="border-t border-rule/60 pt-4">
+              <p className="mb-1 text-xs text-ink-faint">შტრიხკოდი</p>
+              <Barcode code={code} />
+            </div>
             {last?.note && (
               <p className="rounded-xl bg-paper px-3 py-2 text-sm">
                 <span className="text-xs text-ink-faint">შენიშვნა: </span>

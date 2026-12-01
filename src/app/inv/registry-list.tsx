@@ -203,7 +203,7 @@ export default function RegistryList({
 
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {tiles
           .filter(([s, , n]) => s !== 'surplus' || n > 0)
           .map(([s, label, n]) => (
@@ -224,27 +224,26 @@ export default function RegistryList({
               </span>
             </button>
           ))}
-      </div>
-
-      {rooms.length > 1 && (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-paper-sunk px-4 py-3">
-          <span className="mr-1 text-xs font-semibold text-ink-faint">ოთახი / ზონა:</span>
-          {[null, ...rooms].map((r) => (
-            <button
-              key={r ?? '*'}
-              type="button"
-              onClick={() => setRoom(r)}
-              className={`rounded-full border px-3 py-1 text-sm ${
-                r === room
-                  ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white'
-                  : 'border-rule-strong hover:bg-paper'
-              }`}
+        {rooms.length > 1 && (
+          <label
+            className={`grid rounded-2xl border bg-paper-sunk px-4 py-3 ${room ? 'border-[#1f7a4d] ring-2 ring-[#1f7a4d]/30' : 'border-rule/60'}`}
+          >
+            <span className="text-xs text-ink-faint">ოთახი / ზონა</span>
+            <select
+              value={room ?? ''}
+              onChange={(e) => setRoom(e.target.value || null)}
+              className="mt-1 w-full cursor-pointer bg-transparent text-lg font-semibold outline-none"
             >
-              {r ?? 'ყველა'}
-            </button>
-          ))}
-        </div>
-      )}
+              <option value="">ყველა ({rooms.length})</option>
+              {rooms.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
 
       <DataGrid<Row>
         key={`${room ?? ''}-${status ?? ''}`}
