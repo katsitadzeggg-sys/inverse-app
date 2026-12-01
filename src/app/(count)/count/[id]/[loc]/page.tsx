@@ -7,7 +7,7 @@ import type { Stocktake, StocktakeZone } from '@/types/database';
 import CountPanel from './count-panel';
 import AssetPanel from './asset-panel';
 import RecountList from './recount-list';
-import { closeZone, finishSecondZone, finishZone } from '../../actions';
+import { closeZone, finishRoom, finishSecondZone, finishZone } from '../../actions';
 import type { AiResult } from '../../ai-actions';
 import ShelfHud from './done/shelf-hud';
 
@@ -130,6 +130,15 @@ export default async function ZonePage({ params }: PageProps<'/count/[id]/[loc]'
                 /^\d+$/.test(location.code) ? `ოთახი №${location.code}` : `ოთახი ${location.code}`
               }
             />
+            {/* Close the room right here (it was only on the room list). */}
+            <form action={finishRoom.bind(null, id, loc)}>
+              <button
+                type="submit"
+                className="w-full rounded-control border-2 border-rule-strong px-4 py-4 text-lg font-semibold text-ink"
+              >
+                🔒 ოთახის დახურვა{n ? ` (${n})` : ''}
+              </button>
+            </form>
           </>
         )}
       </div>
