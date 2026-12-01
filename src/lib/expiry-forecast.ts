@@ -107,7 +107,8 @@ export type Batch = {
 };
 
 /** A location that keeps expired goods: its name says so. */
-export const isExpiredStore = (location: string) => /ვადაგას|expired/i.test(location);
+export const isExpiredStore = (location: string) =>
+  /ვადაგას|გასანადგურ|ჩამოსაწერ|expired|write.?off/i.test(location);
 
 const dayNum = (d: string) => Math.round(Date.parse(d.slice(0, 10)) / 86400000);
 

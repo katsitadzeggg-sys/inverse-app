@@ -12,6 +12,7 @@ import {
   DEFAULT_THRESHOLDS,
   SOURCE_LABEL,
   forecast,
+  isExpiredStore,
   totals,
   type Band,
   type Batch,
@@ -160,7 +161,7 @@ export default function ForecastView() {
   const active = sheets.filter((l) => l.on && l.info && l.kind);
   const sheetOf = (l: Loaded) => data.get(id(l))!;
   const of = (k: Kind) => active.filter((l) => l.kind === k);
-  const stockLocs = of('stock').flatMap((l) => l.info!.locations);
+  const stockLocs = [...new Set(of('stock').flatMap((l) => l.info!.locations))];
   const longStock = of('stock').some((l) => !l.info!.locations.length);
 
   // Every location name the other files use, to match to a stock column.
@@ -203,8 +204,16 @@ export default function ForecastView() {
     const prices = new Map<string, number>();
     for (const l of of('prices'))
       for (const [k, v] of readPrices(sheetOf(l))) if (!prices.has(k)) prices.set(k, v);
+    // Two stock reports may share a location (a weekly one and a full one):
+    // each location is taken from the first sheet that has it.
+    const taken = new Set<string>();
     const stock = of('stock')
-      .flatMap((l) => readStock(sheetOf(l)))
+      .flatMap((l) => {
+        const lines = readStock(sheetOf(l));
+        const mine = new Set(lines.map((x) => x.location).filter((x) => !taken.has(x)));
+        mine.forEach((x) => taken.add(x));
+        return lines.filter((x) => mine.has(x.location));
+      })
       .map((s) => ({
         ...s,
         unitCost: s.unitCost ?? prices.get(s.barcode) ?? prices.get(s.name ?? '') ?? null,
@@ -218,7 +227,7 @@ export default function ForecastView() {
     setResult(
       forecast(
         receipts,
-        stock.filter((s) => known.has(s.location)),
+        stock.filter((s) => known.has(s.location) || isExpiredStore(s.location)),
         on,
         t,
         transfers,

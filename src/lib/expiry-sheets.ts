@@ -82,14 +82,22 @@ function columns(head: string[]): Cols {
   if (expiry < 0) expiry = find(head, RX.expiryWeak, RX.made);
   return {
     barcode: find(head, RX.barcode) >= 0 ? find(head, RX.barcode) : find(head, RX.article),
-    name: find(head, RX.name),
-    category: find(head, RX.category),
+    name:
+      [find(head, /^ნომენკლატურა$|^დასახელება$|^name$/), find(head, RX.name)].find((i) => i >= 0) ??
+      -1,
+    category:
+      [find(head, /^კატეგორია|^category/), find(head, RX.category)].find((i) => i >= 0) ?? -1,
     supplier: find(head, RX.supplier),
     qty: find(head, RX.qty),
     expiry,
     received: find(head, RX.received),
     location: find(head, RX.location),
-    price: find(head, RX.price),
+    // A price column; else a column with no header after the quantities
+    // (a value added by hand to the program's report).
+    price:
+      find(head, RX.price) >= 0
+        ? find(head, RX.price)
+        : head.findIndex((h, i) => h === '' && i > 0 && head[i - 1] !== ''),
     from: find(head, RX.from),
     to: find(head, RX.to),
     date: find(head, RX.date),
@@ -97,6 +105,11 @@ function columns(head: string[]): Cols {
 }
 
 /** Columns of a wide stock sheet that hold one location each. */
+/** Per-location quantity columns: named, not a known field, numbers in the first rows. */
+function stockCols(s: Sheet, head: string[], c: Cols): number[] {
+  return locationCols(head, c).filter((i) => s.rows.slice(1).some((r) => typeof r[i] === 'number'));
+}
+
 function locationCols(head: string[], c: Cols): number[] {
   const known = new Set(
     [
@@ -117,7 +130,8 @@ function locationCols(head: string[], c: Cols): number[] {
         !known.has(i) &&
         head[i] !== '' &&
         !RX.total.test(head[i]) &&
-        !/^(n|№|#|ერთ\.?|რეზერვი)$/.test(head[i]),
+        !/^(n|№|#|ერთ\.?|რეზერვი)$/.test(head[i]) &&
+        !/კოდი|თარო|sku|^id\b|ერთეული/.test(head[i]),
     );
 }
 
@@ -169,9 +183,7 @@ export function classify(sheet: Sheet): Classified {
   if (c.barcode >= 0 && c.qty >= 0 && c.expiry >= 0) return { ...base, kind: 'receipts' };
   if (c.barcode >= 0 && c.expiry < 0) {
     if (c.location >= 0 && c.qty >= 0) return { ...base, kind: 'stock' };
-    const locs = locationCols(head, c).filter((i) =>
-      s.rows.slice(1, 50).some((r) => typeof r[i] === 'number'),
-    );
+    const locs = stockCols(s, head, c);
     if (locs.length) {
       const raw = (s.rows[0] ?? []).map((v) => String(v ?? '').trim());
       return { ...base, kind: 'stock', locations: locs.map((i) => raw[i]) };
@@ -295,7 +307,7 @@ export function readStock(sheet: Sheet): StockLine[] {
     }
     return out;
   }
-  const locs = locationCols(head, c);
+  const locs = stockCols(s, head, c);
   for (const r of s.rows.slice(1)) {
     const i = info(r);
     if (!i.barcode) continue;
