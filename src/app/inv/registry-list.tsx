@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import type { GridApi } from 'ag-grid-community';
 import type { ColDef } from 'ag-grid-community';
 import writeXlsxFile from 'write-excel-file';
 import DataGrid from '@/components/data-grid';
@@ -47,11 +48,17 @@ export default function RegistryList({
   items,
   closed,
   fileName,
+  actions,
 }: {
   items: RegistryItem[];
   closed: boolean;
   fileName: string;
+  /** Buttons of the page, put top right beside Excel and CSV. */
+  actions?: ReactNode;
 }) {
+  const [api, setApi] = useState<GridApi<Row> | null>(null);
+  const [q, setQ] = useState('');
+  const [shown, setShown] = useState(items.length);
   const [status, setStatus] = useState<AssetStatus | null>(null);
   const missingWord = closed ? 'ვერ მოიძებნა' : 'ჯერ არ დათვლილა';
 
@@ -199,8 +206,42 @@ export default function RegistryList({
     );
   }
 
+  const visible = () => {
+    const out: Row[] = [];
+    api?.forEachNodeAfterFilterAndSort((n) => {
+      if (n.data) out.push(n.data);
+    });
+    return out;
+  };
+
   return (
     <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="ძებნა ცხრილში…"
+          className="min-w-0 flex-1 rounded-full border border-rule bg-paper px-4 py-2 text-sm focus:outline-none sm:max-w-xs"
+        />
+        <span className="text-xs text-ink-faint tabular-nums">{shown} ჩანაწერი</span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {actions}
+          <button
+            type="button"
+            onClick={() => excel(visible())}
+            className="rounded-full bg-[#1f7a4d] px-4 py-2 text-sm font-semibold text-white hover:bg-[#155c39]"
+          >
+            ⬇ Excel ({shown})
+          </button>
+          <button
+            type="button"
+            onClick={() => api?.exportDataAsCsv({ fileName: `${fileName}.csv` })}
+            className="rounded-full border border-rule-strong px-4 py-2 text-sm font-medium hover:bg-ink/5"
+          >
+            ⬇ CSV
+          </button>
+        </div>
+      </div>
       {/* One bar of totals; a tap filters the table by that status. */}
       <div className="flex flex-wrap overflow-hidden rounded-2xl border border-rule/60 bg-paper-sunk">
         {tiles
@@ -232,7 +273,13 @@ export default function RegistryList({
         fileName={fileName}
         rowId={(r) => `${r.status}-${r.invNo}`}
         rowHref={(r) => `/inv/${encodeURIComponent(r.invNo)}`}
-        onExcel={excel}
+        bare
+        quickFilter={q}
+        onApi={(a) => {
+          setApi(a);
+          setShown(a.getDisplayedRowCount());
+          a.addEventListener('modelUpdated', () => setShown(a.getDisplayedRowCount()));
+        }}
       />
     </div>
   );

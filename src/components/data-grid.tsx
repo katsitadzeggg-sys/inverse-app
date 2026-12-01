@@ -9,6 +9,7 @@ import {
   themeMaterial,
   type ColDef,
   type GetRowIdParams,
+  type GridApi,
   type RowClassParams,
 } from 'ag-grid-community';
 import ValuesFilter from './values-filter';
@@ -100,6 +101,9 @@ export default function DataGrid<T extends object>({
   rowHref,
   rowHeight,
   onExcel,
+  bare = false,
+  quickFilter,
+  onApi,
 }: {
   rows: T[];
   columns: ColDef<T>[];
@@ -121,6 +125,10 @@ export default function DataGrid<T extends object>({
   rowHeight?: number;
   /** "⬇ Excel" of exactly what is shown (search, filters and sort applied). */
   onExcel?: (rows: T[]) => void;
+  /** No toolbar row: the page draws its own (search text and API come in/out below). */
+  bare?: boolean;
+  quickFilter?: string;
+  onApi?: (api: GridApi<T>) => void;
 }) {
   const router = useRouter();
   const grid = useRef<AgGridReact<T>>(null);
@@ -169,7 +177,7 @@ export default function DataGrid<T extends object>({
   const [filtered, setFiltered] = useState(false);
   return (
     <div className="grid gap-2">
-      {(search || toolbar || filtered) && (
+      {!bare && (search || toolbar || filtered) && (
         <div className="flex flex-wrap items-center gap-2">
           {search && (
             <input
@@ -240,7 +248,8 @@ export default function DataGrid<T extends object>({
           columnDefs={cols}
           defaultColDef={defaultColDef}
           localeText={KA}
-          quickFilterText={q}
+          quickFilterText={bare ? quickFilter : q}
+          onGridReady={(e) => onApi?.(e.api)}
           pinnedBottomRowData={totals as T[] | undefined}
           pinnedTopRowData={pinnedTop as T[] | undefined}
           domLayout={height === 'auto' ? 'autoHeight' : 'normal'}

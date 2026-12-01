@@ -222,13 +222,6 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
           <a href={`/count/${id}/export`} className={main}>
             🖨 აქტი (Excel)
           </a>
-          <Link href={`/count/${id}/register`} className={btn}>
-            📄 რეესტრის ატვირთვა
-          </Link>
-          {/* The same table as the client sees it (and the link to send them). */}
-          <Link href={`/inv?st=${id}`} className={btn}>
-            🔗 კლიენტის ხედი
-          </Link>
           <span className="ml-auto text-sm text-ink-soft">
             ოთახი დასრულდა:{' '}
             <b className="tabular-nums">
@@ -259,6 +252,11 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
           items={registry}
           closed={st.status === 'closed'}
           fileName={`რეესტრი-${st.branch ?? st.client_name ?? st.number}`}
+          actions={
+            <Link href={`/count/${id}/register`} className={btn}>
+              📄 რეესტრის ატვირთვა
+            </Link>
+          }
         />
       )}
 
