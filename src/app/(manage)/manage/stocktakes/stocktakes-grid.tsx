@@ -406,15 +406,6 @@ export default function StocktakesGrid({
   );
   return (
     <DataGrid
-      toolbar={
-        <>
-          <span className="hidden text-xs text-ink-faint lg:inline">
-            📦 მარაგები · ⏳ ვადიანი · 🏷 ძირ. საშ. ·{' '}
-            <span className="text-[#5b21b6]">⏳ გამორჩენილი</span> ·{' '}
-            <span className="text-[#b45309]">🔎 გადასამოწმებელი</span>
-          </span>
-        </>
-      }
       rows={rows}
       pinnedTop={left}
       columns={columns}
