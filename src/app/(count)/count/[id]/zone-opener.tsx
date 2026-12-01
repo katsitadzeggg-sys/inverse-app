@@ -37,9 +37,10 @@ export default function ZoneOpener({
     currentPosition().then(setPos);
   }, []);
 
-  function open(code: string, create = false) {
+  function open(code: string, create = false, second = false) {
     const fd = new FormData();
     fd.set('code', code);
+    if (second) fd.set('second', '1');
     if (create) {
       fd.set('create', '1');
       fd.set('name', code);
@@ -142,6 +143,17 @@ export default function ZoneOpener({
       )}
 
       {state.error && <Alert>{state.error}</Alert>}
+      {/* Someone else has this shelf: count it again, blind (0073). */}
+      {state.notice?.startsWith('second:') && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => open(state.notice!.slice(7), false, true)}
+          className="rounded-control bg-ink px-4 py-4 text-lg font-semibold text-paper disabled:opacity-50"
+        >
+          🔁 მეორე დათვლა — {state.notice!.slice(7)}
+        </button>
+      )}
     </section>
   );
 }

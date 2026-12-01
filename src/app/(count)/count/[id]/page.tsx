@@ -49,6 +49,13 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
     .order('started_at', { ascending: false })
     .returns<ZoneRow[]>();
   const mine = zones ?? [];
+  // My second counts of other people's shelves (0073); none before the migration.
+  const { data: seconds } = await supabase
+    .from('stocktake_second_zones')
+    .select('location_id, status, locations (code)')
+    .eq('stocktake_id', id)
+    .eq('counter_id', userId)
+    .returns<{ location_id: string; status: string; locations: { code: string } | null }[]>();
   // Fixed assets: the rooms named in the register, for one-tap start.
   let rooms: string[] = [];
   if (stocktake.kind === 'assets') {
@@ -242,7 +249,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
         </div>
       )}
 
-      {mine.length > 0 && (
+      {(mine.length > 0 || (seconds?.length ?? 0) > 0) && (
         <section className="grid gap-2">
           <h2 className="text-sm font-semibold text-ink-faint">
             ჩემი {stocktake.kind === 'assets' ? 'ოთახები' : 'თაროები'}: {mine.length}
@@ -263,6 +270,24 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
                     {z.status === 'done' ? '✓' : 'ითვლება'}
                   </span>
                 </Link>
+              </li>
+            ))}
+            {(seconds ?? []).map((z) => (
+              <li key={`2-${z.location_id}`}>
+                {z.status === 'done' ? (
+                  <span className="flex items-center justify-between rounded-control border border-rule/70 px-4 py-3">
+                    <span className="font-semibold">{z.locations?.code} · 🔁 მე-2</span>
+                    <span className="text-match">✓</span>
+                  </span>
+                ) : (
+                  <Link
+                    href={`/count/${id}/${z.location_id}`}
+                    className="flex items-center justify-between rounded-control border border-rule/70 px-4 py-3"
+                  >
+                    <span className="font-semibold">{z.locations?.code} · 🔁 მე-2</span>
+                    <span className="text-review">ითვლება · გაგრძელება →</span>
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

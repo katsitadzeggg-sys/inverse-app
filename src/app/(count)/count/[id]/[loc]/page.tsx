@@ -7,7 +7,7 @@ import type { Stocktake, StocktakeZone } from '@/types/database';
 import CountPanel from './count-panel';
 import AssetPanel from './asset-panel';
 import RecountList from './recount-list';
-import { closeZone, finishZone } from '../../actions';
+import { closeZone, finishSecondZone, finishZone } from '../../actions';
 import type { AiResult } from '../../ai-actions';
 import ShelfHud from './done/shelf-hud';
 
@@ -37,6 +37,54 @@ export default async function ZonePage({ params }: PageProps<'/count/[id]/[loc]'
       .maybeSingle<StocktakeZone>(),
   ]);
   if (!stocktake || !location || !zone) notFound();
+
+  // Second count (0073): someone else's shelf, counted again by me, blind.
+  const isManager = profile.role === 'owner' || profile.role === 'admin';
+  if (zone.counter_id !== userId && !isManager && stocktake.kind !== 'assets') {
+    const { data: mine, error: sErr } = await supabase
+      .from('stocktake_second_zones')
+      .select('status')
+      .eq('stocktake_id', id)
+      .eq('location_id', loc)
+      .eq('counter_id', userId)
+      .maybeSingle<{ status: string }>();
+    if (!sErr && mine) {
+      if (mine.status === 'done' || stocktake.status !== 'open')
+        redirect(`/count/${id}`, RedirectType.replace);
+      return (
+        <div className="grid gap-5">
+          <div>
+            <BackButton href={`/count/${id}`} />
+            <h1 className="mt-1 text-2xl font-semibold">
+              {location.code}{' '}
+              <span className="text-base font-normal text-review">· 🔁 მეორე დათვლა</span>
+            </h1>
+          </div>
+          <p className="rounded-control border border-review/60 bg-review/10 px-3 py-2 text-sm">
+            პირველი დათვლა არ ჩანს. დაითვალე თავიდან — დახურვის შემდეგ შედარდება; სადაც
+            განსხვავდება, პროდუქტი გადასამოწმებელში გადავა.
+          </p>
+          <CountPanel
+            stocktakeId={id}
+            locationId={loc}
+            companyId={company.id}
+            expiry={stocktake.kind === 'expiry'}
+            countDate={stocktake.count_date}
+            footer={
+              <form action={finishSecondZone.bind(null, id, loc)}>
+                <button
+                  type="submit"
+                  className="w-full rounded-control bg-ink px-4 py-4 text-base font-semibold text-paper"
+                >
+                  🔒 მეორე დათვლის დასრულება
+                </button>
+              </form>
+            }
+          />
+        </div>
+      );
+    }
+  }
   // A closed shelf reached by the phone's Back (the counting page is still in
   // history): go to the shelf list, not forward again to the closed page —
   // that loop made Back seem dead. Links to a closed shelf go to /done directly.

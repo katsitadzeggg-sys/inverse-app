@@ -156,6 +156,43 @@ export async function matchShelf(text: string): Promise<Loc | null> {
  * they have an open shelf in this stocktake, another is refused. A shelf that
  * is not in the system can be created on the spot (unnumbered warehouses).
  */
+/**
+ * Second count (0073): this person counts a shelf someone else already has
+ * in this stocktake. Their lines go to stocktake_second_entries, blind to the
+ * first count; nothing that sums stocktake_entries sees them. False before
+ * the migration (no table).
+ */
+async function secondOpen(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  stocktakeId: string,
+  locationId: string,
+  userId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('stocktake_second_zones')
+    .select('id')
+    .eq('stocktake_id', stocktakeId)
+    .eq('location_id', locationId)
+    .eq('counter_id', userId)
+    .eq('status', 'counting')
+    .limit(1);
+  return !error && !!data?.length;
+}
+
+/** Close my second count of a shelf; the lists compare it with the first. */
+export async function finishSecondZone(stocktakeId: string, locationId: string): Promise<void> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  await supabase
+    .from('stocktake_second_zones')
+    .update({ status: 'done', done_at: new Date().toISOString() })
+    .eq('stocktake_id', stocktakeId)
+    .eq('location_id', locationId)
+    .eq('counter_id', session.userId);
+  revalidatePath(`/count/${stocktakeId}`);
+  redirect(`/count/${stocktakeId}`);
+}
+
 export async function openZone(
   stocktakeId: string,
   _prev: FormState,
@@ -260,6 +297,29 @@ export async function openZone(
 
   if (zone) {
     if (zone.counter_id !== session.userId && !isManager(session.profile.role)) {
+      // Asked for a second count of this shelf: my own session, blind.
+      if (formData.get('second') === '1') {
+        const { data: mine } = await supabase
+          .from('stocktake_second_zones')
+          .select('id')
+          .eq('stocktake_id', stocktakeId)
+          .eq('location_id', location.id)
+          .eq('counter_id', session.userId)
+          .maybeSingle<{ id: string }>();
+        const { error: sErr } = mine
+          ? await supabase
+              .from('stocktake_second_zones')
+              .update({ status: 'counting', done_at: null })
+              .eq('id', mine.id)
+          : await supabase.from('stocktake_second_zones').insert({
+              company_id: session.company.id,
+              stocktake_id: stocktakeId,
+              location_id: location.id,
+              counter_id: session.userId,
+            });
+        if (sErr) return { error: sErr.message };
+        redirect(`/count/${stocktakeId}/${location.id}`);
+      }
       const { data: who } = await supabase
         .from('user_profiles')
         .select('full_name, email')
@@ -267,6 +327,7 @@ export async function openZone(
         .maybeSingle<{ full_name: string | null; email: string }>();
       return {
         error: `${location.code}-ს ითვლის ${who?.full_name ?? who?.email ?? 'სხვა თანამშრომელი'}.`,
+        notice: `second:${location.code}`,
       };
     }
     if (zone.status === 'done') {
@@ -567,11 +628,15 @@ export async function addEntry(
   if (!input.productId && !input.unknownLabel?.trim())
     return { error: 'აირჩიე პროდუქტი ან აღწერე.' };
 
+  const table = (await secondOpen(supabase, stocktakeId, locationId, session.userId))
+    ? 'stocktake_second_entries'
+    : 'stocktake_entries';
+
   // Safety net: the same line sent twice within a few seconds (a phone glitch,
   // a double tap) is written once.
   if (input.productId) {
     const { data: twin } = await supabase
-      .from('stocktake_entries')
+      .from(table)
       .select('id')
       .eq('stocktake_id', stocktakeId)
       .eq('location_id', locationId)
@@ -583,7 +648,7 @@ export async function addEntry(
     if (twin?.length) return { notice: 'ჩაიწერა' };
   }
 
-  const { error } = await supabase.from('stocktake_entries').insert({
+  const { error } = await supabase.from(table).insert({
     company_id: session.company.id,
     stocktake_id: stocktakeId,
     location_id: locationId,
@@ -1254,15 +1319,17 @@ export async function shelfCounts(
   stocktakeId: string,
   locationId: string,
 ): Promise<Record<string, number>> {
-  await requireSession();
+  const session = await requireSession();
   const supabase = await createClient();
-  const { data } = await supabase
-    .from('stocktake_entries')
+  const second = await secondOpen(supabase, stocktakeId, locationId, session.userId);
+  let q = supabase
+    .from(second ? 'stocktake_second_entries' : 'stocktake_entries')
     .select('product_id, quantity')
     .eq('stocktake_id', stocktakeId)
     .eq('location_id', locationId)
-    .not('product_id', 'is', null)
-    .limit(5000);
+    .not('product_id', 'is', null);
+  if (second) q = q.eq('counter_id', session.userId);
+  const { data } = await q.limit(5000);
   const out: Record<string, number> = {};
   for (const r of data ?? [])
     out[r.product_id as string] = (out[r.product_id as string] ?? 0) + Number(r.quantity);
@@ -1431,8 +1498,10 @@ export async function shelfBook(
   stocktakeId: string,
   locationId: string,
 ): Promise<Record<string, number>> {
-  await requireSession();
+  const session = await requireSession();
   const supabase = await createClient();
+  // A second count is blind: no book.
+  if (await secondOpen(supabase, stocktakeId, locationId, session.userId)) return {};
   const { data } = await supabase.rpc('shelf_book', {
     p_stocktake: stocktakeId,
     p_location: locationId,
@@ -1458,6 +1527,29 @@ export async function setShelfQty(
   if (!session.canWrite) return { error: 'შენს როლს დათვლა არ შეუძლია.' };
   if (!Number.isFinite(qty) || qty < 0) return { error: 'რაოდენობა არასწორია.' };
   const supabase = await createClient();
+  // Second count: only my own lines in my own table.
+  if (await secondOpen(supabase, stocktakeId, locationId, session.userId)) {
+    const { error: dErr } = await supabase
+      .from('stocktake_second_entries')
+      .delete()
+      .eq('stocktake_id', stocktakeId)
+      .eq('location_id', locationId)
+      .eq('product_id', productId)
+      .eq('counter_id', session.userId);
+    if (dErr) return { error: dErr.message };
+    if (qty > 0) {
+      const { error } = await supabase.from('stocktake_second_entries').insert({
+        company_id: session.company.id,
+        stocktake_id: stocktakeId,
+        location_id: locationId,
+        product_id: productId,
+        quantity: qty,
+        counter_id: session.userId,
+      });
+      if (error) return { error: error.message };
+    }
+    return { notice: 'ჩასწორდა' };
+  }
   const { data: zone } = await supabase
     .from('stocktake_zones')
     .select('status')
