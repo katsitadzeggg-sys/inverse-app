@@ -877,7 +877,6 @@ export default function CountPanel({
         <Scanner
           label="პროდუქტის სკანირება"
           onCode={(c) => {
-            scanFeedback(); // buzz + beep: the code was read
             scanned.current = true;
             search(c);
           }}
@@ -887,7 +886,6 @@ export default function CountPanel({
           shape="wide"
           closeKey={closeCamera}
           compact={!!chosen}
-          confirm
         />
         <form
           onSubmit={(e) => {

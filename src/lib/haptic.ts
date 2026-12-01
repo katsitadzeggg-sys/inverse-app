@@ -26,14 +26,52 @@ function iosTick() {
   label.click();
 }
 
+function ctx(): AudioContext | null {
+  const Ctx =
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  audio ??= new Ctx();
+  if (audio.state === 'suspended') audio.resume();
+  return audio;
+}
+
+/** Call from a tap (camera button): iPhone only lets sound play after one. */
+export function primeAudio() {
+  try {
+    ctx();
+  } catch {}
+}
+
+/**
+ * Code found, not yet taken: a soft low double "tu-tu", clearly unlike the
+ * high OK beep.
+ */
+export function foundFeedback() {
+  try {
+    const a = ctx();
+    if (!a) return;
+    [0, 0.09].forEach((t, i) => {
+      const osc = a.createOscillator();
+      const gain = a.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = i ? 880 : 660;
+      const t0 = a.currentTime + t;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.09, t0 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.07);
+      osc.connect(gain).connect(a.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.08);
+    });
+  } catch {}
+}
+
 function beep() {
   try {
-    const Ctx =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    audio ??= new Ctx();
-    if (audio.state === 'suspended') audio.resume();
+    const a = ctx();
+    if (!a) return;
+    audio = a;
     const osc = audio.createOscillator();
     const gain = audio.createGain();
     osc.frequency.value = 1700;

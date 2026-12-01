@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { foundFeedback, primeAudio, scanFeedback } from '@/lib/haptic';
 
 type Detector = { detect: (s: ImageBitmapSource) => Promise<{ rawValue: string }[]> };
 
@@ -55,7 +56,7 @@ export default function Scanner({
   closeKey = 0,
   shape = 'wide',
   compact = false,
-  confirm = false,
+  confirm = true,
 }: {
   onCode: (code: string) => void;
   label?: string;
@@ -198,7 +199,7 @@ export default function Scanner({
                   candRef.current = code;
                   setCandidate(code);
                   setStatus(null);
-                  navigator.vibrate?.(30);
+                  foundFeedback();
                 }
               } else if (candRef.current && now - lastSeen.current > 1500) {
                 candRef.current = null;
@@ -234,7 +235,11 @@ export default function Scanner({
   const okButton = confirm && candidate && (
     <button
       type="button"
-      onClick={() => onCodeRef.current(candidate)}
+      onClick={() => {
+        scanFeedback();
+        onCodeRef.current(candidate);
+        if (closeOnRef.current) setOn(false);
+      }}
       className="absolute bottom-2 right-2 flex max-w-[70%] items-center gap-2 rounded-full bg-match px-5 py-3 text-lg font-bold text-white shadow-lg active:scale-95"
     >
       OK
@@ -259,6 +264,7 @@ export default function Scanner({
           onClick={() => {
             setError(null);
             setStatus(null);
+            primeAudio();
             setOn((v) => !v);
           }}
           className={
