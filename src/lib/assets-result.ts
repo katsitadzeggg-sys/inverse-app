@@ -11,6 +11,8 @@ export type AssetRow = {
   actualRoom: string | null;
   responsible: string | null;
   value: number | null;
+  /** Quantity (register, or what was counted). */
+  qty: number | null;
   serial: string | null;
   status: AssetStatus;
   condition: 'new' | 'good' | 'damaged' | 'writeoff' | null;
@@ -72,6 +74,7 @@ export async function loadAssetResult(
     value: number | null;
     serial: string | null;
     group_name: string | null;
+    qty: number | null;
   };
   type Chk = {
     id: string;
@@ -85,13 +88,14 @@ export async function loadAssetResult(
     note: string | null;
     counter_id: string | null;
     group_name: string | null;
+    qty: number | null;
     locations: { code: string } | null;
   };
   const [reg, checks, media, people] = await Promise.all([
     all<Reg>((a, b) =>
       supabase
         .from('asset_register')
-        .select('id, inv_no, name, room, responsible, value, serial, group_name')
+        .select('id, inv_no, name, room, responsible, value, serial, group_name, qty')
         .eq('stocktake_id', stocktakeId)
         .order('inv_no')
         .range(a, b),
@@ -100,7 +104,7 @@ export async function loadAssetResult(
       supabase
         .from('asset_checks')
         .select(
-          'id, register_id, inv_no, name, condition, responsible, serial, needs_label, note, counter_id, group_name, locations (code)',
+          'id, register_id, inv_no, name, condition, responsible, serial, needs_label, note, counter_id, group_name, qty, locations (code)',
         )
         .eq('stocktake_id', stocktakeId)
         .range(a, b)
@@ -150,6 +154,7 @@ export async function loadAssetResult(
       actualRoom: actual,
       responsible: c?.responsible ?? r?.responsible ?? null,
       value: r?.value != null ? Number(r.value) : null,
+      qty: c?.qty != null ? Number(c.qty) : r?.qty != null ? Number(r.qty) : null,
       serial: c?.serial ?? r?.serial ?? null,
       status,
       condition: c?.condition ?? null,

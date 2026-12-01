@@ -90,6 +90,8 @@ export default async function RegistryPage({ searchParams }: PageProps<'/inv'>) 
     room: r.actualRoom ?? r.registerRoom,
     fromRoom: r.status === 'moved' ? r.registerRoom : null,
     responsible: r.responsible,
+    qty: r.qty,
+    value: r.value,
     status: r.status,
     condition: r.condition,
     photo: r.checkId && first.has(r.checkId) ? (signed.get(first.get(r.checkId)!) ?? null) : null,

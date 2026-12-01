@@ -13,6 +13,9 @@ export type RegistryItem = {
   /** Moved: the room the register had it in. */
   fromRoom: string | null;
   responsible: string | null;
+  qty: number | null;
+  /** Book value of the asset (register), ₾. */
+  value: number | null;
   status: AssetStatus;
   condition: string | null;
   photo: string | null;
@@ -111,6 +114,30 @@ export default function RegistryList({
       { headerName: 'ოთახი / ზონა', field: 'room', flex: 1, minWidth: 130 },
       { headerName: 'პასუხისმგებელი', field: 'responsible', flex: 1.3, minWidth: 150 },
       {
+        headerName: 'რაოდ.',
+        field: 'qty',
+        type: 'numericColumn',
+        filter: 'agNumberColumnFilter',
+        flex: 0.5,
+        minWidth: 80,
+        valueFormatter: (p) => (p.value == null ? '' : String(p.value)),
+      },
+      {
+        headerName: 'ღირებულება, ₾',
+        field: 'value',
+        type: 'numericColumn',
+        filter: 'agNumberColumnFilter',
+        flex: 0.9,
+        minWidth: 120,
+        valueFormatter: (p) =>
+          p.value == null
+            ? ''
+            : Number(p.value).toLocaleString('ka-GE', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              }),
+      },
+      {
         headerName: 'სტატუსი',
         field: 'statusText',
         flex: 1.3,
@@ -139,17 +166,24 @@ export default function RegistryList({
       'დასახელება',
       'ოთახი / ზონა',
       'პასუხისმგებელი',
+      'რაოდენობა',
+      'ღირებულება, ₾',
       'სტატუსი',
       'მდგომარეობა',
     ];
     await writeXlsxFile(
       [
         head.map((value) => ({ value, fontWeight: 'bold' as const })),
-        ...list.map((r) =>
-          [r.invNo, r.name, r.room ?? '', r.responsible ?? '', r.statusText, r.conditionText].map(
-            (value) => ({ value, type: String }),
-          ),
-        ),
+        ...list.map((r) => [
+          { value: r.invNo, type: String },
+          { value: r.name, type: String },
+          { value: r.room ?? '', type: String },
+          { value: r.responsible ?? '', type: String },
+          r.qty == null ? null : { value: r.qty, type: Number },
+          r.value == null ? null : { value: r.value, type: Number, format: '#,##0.00' },
+          { value: r.statusText, type: String },
+          { value: r.conditionText, type: String },
+        ]),
       ],
       {
         fileName: `${fileName}${room ? `-${room}` : ''}.xlsx`,
@@ -158,6 +192,8 @@ export default function RegistryList({
           { width: 48 },
           { width: 18 },
           { width: 24 },
+          { width: 10 },
+          { width: 16 },
           { width: 26 },
           { width: 16 },
         ],

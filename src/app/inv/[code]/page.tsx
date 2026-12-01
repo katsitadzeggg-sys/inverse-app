@@ -2,12 +2,16 @@ import Link from 'next/link';
 import { requireSession } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
 import { CONDITION } from '@/lib/assets-result';
+import PhotoGallery, { type GalleryItem } from './photo-gallery';
 
 export const metadata = { title: 'ძირითადი საშუალება' };
 
 type Check = {
   id: string;
   name: string;
+  qty: number | null;
+  brand: string | null;
+  model: string | null;
   condition: string;
   responsible: string | null;
   serial: string | null;
@@ -37,7 +41,9 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
   const [{ data: reg }, { data: checks }] = await Promise.all([
     supabase
       .from('asset_register')
-      .select('inv_no, name, room, responsible, serial, value')
+      .select(
+        'inv_no, name, room, responsible, serial, value, qty, brand, model, group_name, acquired_on, legal_entity',
+      )
       .eq('company_id', company.id)
       .in('inv_no', codes)
       .order('created_at', { ascending: false })
@@ -45,7 +51,7 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
     supabase
       .from('asset_checks')
       .select(
-        'id, name, condition, responsible, serial, note, checked_at, locations (code, name), stocktakes (number, branch)',
+        'id, name, qty, brand, model, condition, responsible, serial, note, checked_at, locations (code, name), stocktakes (number, branch)',
       )
       .eq('company_id', company.id)
       .in('inv_no', codes)
@@ -89,84 +95,113 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
       </main>
     );
 
+  const money = (v: unknown) =>
+    v == null
+      ? null
+      : `${Number(v).toLocaleString('ka-GE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₾`;
   const facts: [string, string | null | undefined][] = [
-    ['ოთახი / ადგილი', last?.locations?.code ?? r?.room],
+    ['ოთახი / ზონა', last?.locations?.code ?? r?.room],
     ['პასუხისმგებელი', last?.responsible ?? r?.responsible],
-    ['სერიული №', last?.serial ?? r?.serial],
-    ['მდგომარეობა', last ? (CONDITION[last.condition] ?? last.condition) : null],
+    ['რაოდენობა', String(last?.qty ?? r?.qty ?? '') || null],
+    ['ღირებულება', money(r?.value)],
     [
-      'ბოლო დათვლა',
-      last
-        ? `${date(last.checked_at)}${last.stocktakes ? ` · ${last.stocktakes.branch ?? ''} ${last.stocktakes.number}` : ''}`
-        : 'ჯერ არ დათვლილა',
+      'ბრენდი / მოდელი',
+      [last?.brand ?? r?.brand, last?.model ?? r?.model].filter(Boolean).join(' · '),
     ],
+    ['სერიული №', last?.serial ?? r?.serial],
+    ['ჯგუფი', r?.group_name],
+    ['შეძენის თარიღი', r?.acquired_on ? date(r.acquired_on) : null],
+    ['იურიდიული პირი', r?.legal_entity],
   ];
+  const condTone: Record<string, string> = {
+    new: 'bg-[#0f766e]/10 text-[#0f766e]',
+    good: 'bg-[#1f7a4d]/10 text-[#1f7a4d]',
+    damaged: 'bg-[#b45309]/10 text-[#b45309]',
+    writeoff: 'bg-[#b42318]/10 text-[#b42318]',
+  };
+  const roomOf = new Map((checks ?? []).map((c) => [c.id, c.locations?.code ?? '']));
+  const dateOf = new Map((checks ?? []).map((c) => [c.id, c.checked_at]));
+  const gallery: GalleryItem[] = (media ?? [])
+    .map((m) => {
+      const src = url.get(m.path as string);
+      if (!src) return null;
+      const id = m.asset_check_id as string;
+      return {
+        src,
+        poster: m.poster_path ? url.get(m.poster_path as string) : undefined,
+        video: m.kind === 'video',
+        caption: [date((m.created_at as string) ?? dateOf.get(id) ?? ''), roomOf.get(id)]
+          .filter(Boolean)
+          .join(' · '),
+      } as GalleryItem;
+    })
+    .filter((x): x is GalleryItem => !!x);
 
   return (
     <main className="theme-light min-h-dvh bg-paper text-ink">
-      <div className="mx-auto grid max-w-3xl gap-5 p-5">
-        <header className="grid gap-1 rounded-2xl bg-paper-sunk p-5">
-          <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
-            <span>{company.name} · ძირითადი საშუალება</span>
-            <Link href="/inv" className="rounded-full border border-rule-strong px-3 py-1 text-ink">
-              📋 მთელი რეესტრი
-            </Link>
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight">{code}</h1>
-          {name && <p className="text-lg">{name}</p>}
-        </header>
+      <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-6 lg:p-8">
+        <nav className="flex flex-wrap items-center gap-2 text-sm">
+          <Link
+            href="/inv"
+            className="rounded-full border border-rule-strong bg-paper-sunk px-4 py-2 font-medium hover:bg-paper"
+          >
+            ← რეესტრი
+          </Link>
+          <span className="text-ink-faint">{company.name} · ძირითადი საშუალება</span>
+        </nav>
 
-        <dl className="grid gap-x-6 gap-y-2 rounded-2xl bg-paper-sunk p-5 text-sm sm:grid-cols-2">
-          {facts
-            .filter(([, v]) => v)
-            .map(([k, v]) => (
-              <div key={k} className="grid gap-0.5">
-                <dt className="text-xs text-ink-faint">{k}</dt>
-                <dd className="font-medium">{v}</dd>
-              </div>
-            ))}
-          {last?.note && (
-            <div className="grid gap-0.5 sm:col-span-2">
-              <dt className="text-xs text-ink-faint">შენიშვნა</dt>
-              <dd>{last.note}</dd>
-            </div>
-          )}
-        </dl>
+        <div className="grid items-start gap-4 lg:grid-cols-[1.1fr_1fr]">
+          <PhotoGallery items={gallery} />
 
-        <section className="grid gap-3">
-          <h2 className="text-lg font-semibold">ფოტოები</h2>
-          {media && media.length ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {media.map((m) => {
-                const src = url.get(m.path as string);
-                if (!src) return null;
-                return m.kind === 'video' ? (
-                  <video
-                    key={m.path as string}
-                    src={src}
-                    poster={
-                      m.poster_path ? (url.get(m.poster_path as string) ?? undefined) : undefined
-                    }
-                    controls
-                    playsInline
-                    className="aspect-square w-full rounded-xl bg-black object-cover"
-                  />
-                ) : (
-                  <a key={m.path as string} href={src} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
-                    <img
-                      src={src}
-                      alt={`${code} — ${date(m.created_at as string)}`}
-                      className="aspect-square w-full rounded-xl object-cover"
-                    />
-                  </a>
-                );
-              })}
+          <section className="grid gap-4 rounded-2xl border border-rule/60 bg-paper-sunk p-5">
+            <div className="grid gap-1">
+              <p className="text-sm font-semibold tracking-wide text-[#1f7a4d]">{code}</p>
+              <h1 className="text-2xl font-semibold leading-snug">{name}</h1>
+              {last && (
+                <span
+                  className={`mt-1 w-fit rounded-full px-3 py-1 text-sm font-semibold ${condTone[last.condition] ?? 'bg-paper text-ink'}`}
+                >
+                  {CONDITION[last.condition] ?? last.condition}
+                </span>
+              )}
             </div>
-          ) : (
-            <p className="text-sm text-ink-soft">ფოტო ჯერ არ არის — დათვლისას გადაიღება.</p>
-          )}
-        </section>
+            <dl className="grid gap-x-6 gap-y-3 border-t border-rule/60 pt-4 text-sm sm:grid-cols-2">
+              {facts
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <div key={k} className="grid gap-0.5">
+                    <dt className="text-xs text-ink-faint">{k}</dt>
+                    <dd className="font-medium">{v}</dd>
+                  </div>
+                ))}
+            </dl>
+            {last?.note && (
+              <p className="rounded-xl bg-paper px-3 py-2 text-sm">
+                <span className="text-xs text-ink-faint">შენიშვნა: </span>
+                {last.note}
+              </p>
+            )}
+            <div className="grid gap-1 border-t border-rule/60 pt-4">
+              <p className="text-xs font-semibold text-ink-faint">დათვლები</p>
+              {(checks ?? []).length ? (
+                <ul className="grid gap-1 text-sm">
+                  {(checks ?? []).map((c) => (
+                    <li key={c.id} className="flex flex-wrap justify-between gap-2">
+                      <span>
+                        {date(c.checked_at)} · {c.locations?.code ?? '—'}
+                      </span>
+                      <span className="text-ink-soft">
+                        {c.stocktakes ? `${c.stocktakes.branch ?? ''} ${c.stocktakes.number}` : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-soft">ჯერ არ დათვლილა.</p>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
     </main>
   );
