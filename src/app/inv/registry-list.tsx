@@ -51,6 +51,7 @@ export default function RegistryList({
   fileName: string;
 }) {
   const [room, setRoom] = useState<string | null>(null);
+  const [who, setWho] = useState<string | null>(null);
   const [status, setStatus] = useState<AssetStatus | null>(null);
   const missingWord = closed ? 'ვერ მოიძებნა' : 'ჯერ არ დათვლილა';
 
@@ -75,7 +76,16 @@ export default function RegistryList({
       ),
     [items],
   );
-  const inRoom = all.filter((i) => !room || i.room === room);
+  const people = useMemo(
+    () =>
+      [...new Set(items.map((i) => i.responsible?.trim()).filter((r): r is string => !!r))].sort(
+        (a, b) => a.localeCompare(b, 'ka'),
+      ),
+    [items],
+  );
+  const inRoom = all.filter(
+    (i) => (!room || i.room === room) && (!who || i.responsible?.trim() === who),
+  );
   const rows = inRoom.filter((i) => !status || i.status === status);
   const count = (s: AssetStatus) => inRoom.filter((i) => i.status === s).length;
   const tiles: [AssetStatus | null, string, number][] = [
@@ -186,7 +196,7 @@ export default function RegistryList({
         ]),
       ],
       {
-        fileName: `${fileName}${room ? `-${room}` : ''}.xlsx`,
+        fileName: `${fileName}${room ? `-${room}` : ''}${who ? `-${who}` : ''}.xlsx`,
         columns: [
           { width: 16 },
           { width: 48 },
@@ -203,7 +213,7 @@ export default function RegistryList({
 
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         {tiles
           .filter(([s, , n]) => s !== 'surplus' || n > 0)
           .map(([s, label, n]) => (
@@ -243,10 +253,29 @@ export default function RegistryList({
             </select>
           </label>
         )}
+        {people.length > 1 && (
+          <label
+            className={`grid rounded-2xl border bg-paper-sunk px-4 py-3 ${who ? 'border-[#1f7a4d] ring-2 ring-[#1f7a4d]/30' : 'border-rule/60'}`}
+          >
+            <span className="text-xs text-ink-faint">პასუხისმგებელი</span>
+            <select
+              value={who ?? ''}
+              onChange={(e) => setWho(e.target.value || null)}
+              className="mt-1 w-full cursor-pointer truncate bg-transparent text-lg font-semibold outline-none"
+            >
+              <option value="">ყველა ({people.length})</option>
+              {people.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       <DataGrid<Row>
-        key={`${room ?? ''}-${status ?? ''}`}
+        key={`${room ?? ''}-${status ?? ''}-${who ?? ''}`}
         rows={rows}
         columns={columns}
         height={640}
