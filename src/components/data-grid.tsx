@@ -249,6 +249,9 @@ export default function DataGrid<T extends object>({
           defaultColDef={defaultColDef}
           localeText={KA}
           quickFilterText={bare ? quickFilter : q}
+          // Columns stay where they are: no dragging them around by mistake.
+          suppressMovableColumns
+          suppressDragLeaveHidesColumns
           onGridReady={(e) => onApi?.(e.api)}
           pinnedBottomRowData={totals as T[] | undefined}
           pinnedTopRowData={pinnedTop as T[] | undefined}

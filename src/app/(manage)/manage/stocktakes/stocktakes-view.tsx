@@ -118,6 +118,31 @@ export default async function StocktakesView({
       { checked: a.checked, matched: a.matched, pct: Math.round(Number(a.confidence) * 100) },
     ]),
   );
+  // Fixed assets: register lines and what was written (few stocktakes, counted one by one).
+  const assetFigures = new Map<string, { reg: number; written: number; surplus: number }>();
+  await Promise.all(
+    list
+      .filter((s) => s.kind === 'assets')
+      .map(async (s) => {
+        const [{ count: reg }, { count: written }, { count: surplus }] = await Promise.all([
+          supabase
+            .from('asset_register')
+            .select('id', { count: 'exact', head: true })
+            .eq('stocktake_id', s.id),
+          supabase
+            .from('asset_checks')
+            .select('id', { count: 'exact', head: true })
+            .eq('stocktake_id', s.id)
+            .not('register_id', 'is', null),
+          supabase
+            .from('asset_checks')
+            .select('id', { count: 'exact', head: true })
+            .eq('stocktake_id', s.id)
+            .is('register_id', null),
+        ]);
+        assetFigures.set(s.id, { reg: reg ?? 0, written: written ?? 0, surplus: surplus ?? 0 });
+      }),
+  );
   const rows: StRow[] = list.map((s) => {
     const t = stats.get(s.id);
     const cy = s.cycle_id ? cycleOf.get(s.cycle_id) : undefined;
@@ -141,6 +166,7 @@ export default async function StocktakesView({
       status: s.status === 'open' ? 'open' : 'closed',
       formKind: s.form_kind,
       ai: aiOf.get(s.id),
+      assets: assetFigures.get(s.id),
       cycle: cy ? cycleName(cy, company.cycle_period) : undefined,
       cycleCode: cy ? cycleCode(cy.code) : undefined,
     };
@@ -273,7 +299,9 @@ export default async function StocktakesView({
           )}
         </div>
         {list.length === 0 && <p className="text-ink-soft">ჯერ არცერთი არ არის.</p>}
-        {list.length > 0 && <StocktakesGrid rows={rows} left={pinned} />}
+        {list.length > 0 && (
+          <StocktakesGrid rows={rows} left={pinned} assetsOnly={kind === 'assets'} />
+        )}
       </section>
     </div>
   );

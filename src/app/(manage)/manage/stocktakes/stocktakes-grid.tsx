@@ -28,6 +28,8 @@ export type StRow = {
   minusSum: number;
   diffSum: number;
   status: 'open' | 'closed';
+  /** Fixed assets: register lines, assets written (of the register), surplus found. */
+  assets?: { reg: number; written: number; surplus: number };
   /** The pinned "still to count" row (დარჩენილი). */
   left?: boolean;
   /** The pinned "to re-check" row (გადასამოწმებელი): differences of all stocktakes. */
@@ -97,7 +99,16 @@ function Two({
 }
 
 /** All stocktakes of the filter in one sortable, filterable table. */
-export default function StocktakesGrid({ rows, left }: { rows: StRow[]; left: StRow[] }) {
+export default function StocktakesGrid({
+  rows,
+  left,
+  assetsOnly = false,
+}: {
+  rows: StRow[];
+  left: StRow[];
+  /** The fixed-assets tab: rooms and register words, no stock money or AI columns. */
+  assetsOnly?: boolean;
+}) {
   const columns = useMemo<ColDef<StRow>[]>(
     () => [
       {
@@ -119,7 +130,7 @@ export default function StocktakesGrid({ rows, left }: { rows: StRow[]; left: St
       {
         // The warehouse first and large, so each row is recognised at a glance;
         // the number, cycle and form badge below it.
-        headerName: 'საწყობი / ინვენტარიზაცია',
+        headerName: assetsOnly ? 'ობიექტი / ინვენტარიზაცია' : 'საწყობი / ინვენტარიზაცია',
         field: 'number',
         flex: 1.8,
         minWidth: 190,
@@ -191,118 +202,196 @@ export default function StocktakesGrid({ rows, left }: { rows: StRow[]; left: St
           );
         },
       },
-      {
-        // Shelves · SKU over units counted.
-        headerName: 'თარო · SKU / ერთ.',
-        field: 'skus',
-        flex: 0.9,
-        minWidth: 105,
-        type: 'numericColumn',
-        filter: 'agNumberColumnFilter',
-        cellRenderer: (p: ICellRendererParams<StRow>) => {
-          const d = p.data;
-          if (!d) return null;
-          return (
-            <Two
-              className="items-end tabular-nums"
-              top={d.left || d.review ? `${n(d.skus)} SKU` : `${d.shelves} თარო · ${d.skus} SKU`}
-              sub={d.review ? '' : `${n(d.counted)} ერთ.`}
-            />
-          );
-        },
-        tooltipValueGetter: (p) =>
-          p.data?.left || p.data?.review
-            ? undefined
-            : `დასრულებული თარო ${p.data?.shelvesDone ?? 0} / ${p.data?.shelves ?? 0}`,
-      },
-      {
-        // Surplus over shortage, quantity / money.
-        headerName: 'მეტობა / დანაკლისი',
-        field: 'plusSum',
-        flex: 1.1,
-        minWidth: 120,
-        type: 'numericColumn',
-        filter: 'agNumberColumnFilter',
-        comparator: (a, b, x, y) => a - b || (x.data?.plusQty ?? 0) - (y.data?.plusQty ?? 0),
-        cellRenderer: (p: ICellRendererParams<StRow>) => {
-          const d = p.data;
-          if (!d || d.left) return <span className="text-ink-faint">—</span>;
-          return (
-            <span className="flex flex-col items-end justify-center leading-tight tabular-nums">
-              <span
-                className="text-[#2563eb]"
-                title={
-                  d.plusNocost
-                    ? `${d.plusNocost} პროდუქტს ფასი არ აქვს — თანხაში არ ითვლება`
-                    : undefined
-                }
-              >
-                {d.plusQty
-                  ? `+${n(d.plusQty)} / ${gel(d.plusSum)}${d.plusNocost ? ' *' : ''}`
-                  : '+0'}
-              </span>
-              <span className="text-[#d64545]">
-                {d.minusQty ? `−${n(d.minusQty)} / ${gel(d.minusSum)}` : '−0'}
-              </span>
-            </span>
-          );
-        },
-      },
-      {
-        headerName: 'სხვაობა ₾',
-        field: 'diffSum',
-        flex: 0.8,
-        minWidth: 95,
-        type: 'numericColumn',
-        filter: 'agNumberColumnFilter',
-        cellRenderer: (p: ICellRendererParams<StRow>) => {
-          const d = p.data;
-          if (!d) return null;
-          const tone = d.left
-            ? 'text-[#5b21b6]'
-            : d.review
-              ? 'text-[#b45309]'
-              : d.diffSum < 0
-                ? 'text-[#d64545]'
-                : d.diffSum > 0
-                  ? 'text-[#2563eb]'
-                  : 'text-ink-faint';
-          const v = d.left || d.plusQty || d.minusQty ? gel(d.diffSum) : '—';
-          return (
-            <span className="flex flex-col items-end justify-center leading-tight">
-              <b className={`tabular-nums ${tone}`}>{v}</b>
-              {!d.left && !d.review && (
-                <span
-                  className={`text-[11px] ${d.status === 'open' ? 'text-[#8a5a00]' : 'text-[#155c39]'}`}
-                >
-                  {d.status === 'open' ? 'მიმდინარე' : 'დახურული'}
-                </span>
-              )}
-            </span>
-          );
-        },
-      },
-      {
-        headerName: 'AI %',
-        colId: 'ai',
-        headerTooltip: 'ფოტოებით შემოწმება: დამთხვევის საშუალო ალბათობა · ემთხვევა / შემოწმდა',
-        flex: 0.6,
-        minWidth: 75,
-        type: 'numericColumn',
-        filter: 'agNumberColumnFilter',
-        valueGetter: (p) => p.data?.ai?.pct ?? null,
-        cellRenderer: (p: ICellRendererParams<StRow>) => {
-          const a = p.data?.ai;
-          if (!a) return <span className="text-ink-faint">—</span>;
-          return (
-            <Two
-              className={`items-end font-semibold ${a.matched === a.checked ? 'text-match' : 'text-review'}`}
-              top={`${a.pct}%`}
-              sub={`${a.matched}/${a.checked}`}
-            />
-          );
-        },
-      },
+      ...(assetsOnly
+        ? ([
+            {
+              headerName: 'ოთახი',
+              field: 'shelvesDone',
+              flex: 0.7,
+              minWidth: 100,
+              type: 'numericColumn',
+              filter: 'agNumberColumnFilter',
+              cellRenderer: (p: ICellRendererParams<StRow>) =>
+                p.data ? (
+                  <Two
+                    className="items-end tabular-nums"
+                    top={`${p.data.shelvesDone} / ${p.data.shelves}`}
+                    sub="დასრულდა"
+                  />
+                ) : null,
+            },
+            {
+              headerName: 'ჩაწერილი / რეესტრში',
+              colId: 'written',
+              flex: 1,
+              minWidth: 140,
+              type: 'numericColumn',
+              filter: 'agNumberColumnFilter',
+              valueGetter: (p) => p.data?.assets?.written ?? 0,
+              cellRenderer: (p: ICellRendererParams<StRow>) => {
+                const a = p.data?.assets;
+                if (!a) return <span className="text-ink-faint">—</span>;
+                return (
+                  <Two
+                    className="items-end tabular-nums"
+                    top={`${a.written} / ${a.reg}`}
+                    sub={a.reg ? `${Math.round((a.written / a.reg) * 100)}%` : 'რეესტრი არ არის'}
+                  />
+                );
+              },
+            },
+            {
+              headerName: 'დარჩა / მეტობა',
+              colId: 'leftover',
+              flex: 1,
+              minWidth: 130,
+              type: 'numericColumn',
+              filter: 'agNumberColumnFilter',
+              valueGetter: (p) =>
+                p.data?.assets ? Math.max(0, p.data.assets.reg - p.data.assets.written) : 0,
+              cellRenderer: (p: ICellRendererParams<StRow>) => {
+                const d = p.data;
+                const a = d?.assets;
+                if (!d || !a) return <span className="text-ink-faint">—</span>;
+                return (
+                  <span className="flex flex-col items-end justify-center leading-tight tabular-nums">
+                    <span className="text-[#d64545]">
+                      {Math.max(0, a.reg - a.written)} {d.status === 'open' ? 'დარჩა' : 'ვერ მოიძ.'}
+                    </span>
+                    <span className="text-[#0f766e]">+{a.surplus} მეტობა</span>
+                  </span>
+                );
+              },
+            },
+            {
+              headerName: 'სტატუსი',
+              field: 'status',
+              flex: 0.7,
+              minWidth: 100,
+              valueFormatter: (p) => (p.value === 'open' ? 'მიმდინარე' : 'დახურული'),
+              cellStyle: (p) => ({
+                color: p.value === 'open' ? '#8a5a00' : '#155c39',
+                fontWeight: 600,
+              }),
+            },
+          ] as ColDef<StRow>[])
+        : ([
+            {
+              // Shelves · SKU over units counted.
+              headerName: 'თარო · SKU / ერთ.',
+              field: 'skus',
+              flex: 0.9,
+              minWidth: 105,
+              type: 'numericColumn',
+              filter: 'agNumberColumnFilter',
+              cellRenderer: (p: ICellRendererParams<StRow>) => {
+                const d = p.data;
+                if (!d) return null;
+                return (
+                  <Two
+                    className="items-end tabular-nums"
+                    top={
+                      d.left || d.review ? `${n(d.skus)} SKU` : `${d.shelves} თარო · ${d.skus} SKU`
+                    }
+                    sub={d.review ? '' : `${n(d.counted)} ერთ.`}
+                  />
+                );
+              },
+              tooltipValueGetter: (p) =>
+                p.data?.left || p.data?.review
+                  ? undefined
+                  : `დასრულებული თარო ${p.data?.shelvesDone ?? 0} / ${p.data?.shelves ?? 0}`,
+            },
+            {
+              // Surplus over shortage, quantity / money.
+              headerName: 'მეტობა / დანაკლისი',
+              field: 'plusSum',
+              flex: 1.1,
+              minWidth: 120,
+              type: 'numericColumn',
+              filter: 'agNumberColumnFilter',
+              comparator: (a, b, x, y) => a - b || (x.data?.plusQty ?? 0) - (y.data?.plusQty ?? 0),
+              cellRenderer: (p: ICellRendererParams<StRow>) => {
+                const d = p.data;
+                if (!d || d.left) return <span className="text-ink-faint">—</span>;
+                return (
+                  <span className="flex flex-col items-end justify-center leading-tight tabular-nums">
+                    <span
+                      className="text-[#2563eb]"
+                      title={
+                        d.plusNocost
+                          ? `${d.plusNocost} პროდუქტს ფასი არ აქვს — თანხაში არ ითვლება`
+                          : undefined
+                      }
+                    >
+                      {d.plusQty
+                        ? `+${n(d.plusQty)} / ${gel(d.plusSum)}${d.plusNocost ? ' *' : ''}`
+                        : '+0'}
+                    </span>
+                    <span className="text-[#d64545]">
+                      {d.minusQty ? `−${n(d.minusQty)} / ${gel(d.minusSum)}` : '−0'}
+                    </span>
+                  </span>
+                );
+              },
+            },
+            {
+              headerName: 'სხვაობა ₾',
+              field: 'diffSum',
+              flex: 0.8,
+              minWidth: 95,
+              type: 'numericColumn',
+              filter: 'agNumberColumnFilter',
+              cellRenderer: (p: ICellRendererParams<StRow>) => {
+                const d = p.data;
+                if (!d) return null;
+                const tone = d.left
+                  ? 'text-[#5b21b6]'
+                  : d.review
+                    ? 'text-[#b45309]'
+                    : d.diffSum < 0
+                      ? 'text-[#d64545]'
+                      : d.diffSum > 0
+                        ? 'text-[#2563eb]'
+                        : 'text-ink-faint';
+                const v = d.left || d.plusQty || d.minusQty ? gel(d.diffSum) : '—';
+                return (
+                  <span className="flex flex-col items-end justify-center leading-tight">
+                    <b className={`tabular-nums ${tone}`}>{v}</b>
+                    {!d.left && !d.review && (
+                      <span
+                        className={`text-[11px] ${d.status === 'open' ? 'text-[#8a5a00]' : 'text-[#155c39]'}`}
+                      >
+                        {d.status === 'open' ? 'მიმდინარე' : 'დახურული'}
+                      </span>
+                    )}
+                  </span>
+                );
+              },
+            },
+            {
+              headerName: 'AI %',
+              colId: 'ai',
+              headerTooltip:
+                'ფოტოებით შემოწმება: დამთხვევის საშუალო ალბათობა · ემთხვევა / შემოწმდა',
+              flex: 0.6,
+              minWidth: 75,
+              type: 'numericColumn',
+              filter: 'agNumberColumnFilter',
+              valueGetter: (p) => p.data?.ai?.pct ?? null,
+              cellRenderer: (p: ICellRendererParams<StRow>) => {
+                const a = p.data?.ai;
+                if (!a) return <span className="text-ink-faint">—</span>;
+                return (
+                  <Two
+                    className={`items-end font-semibold ${a.matched === a.checked ? 'text-match' : 'text-review'}`}
+                    top={`${a.pct}%`}
+                    sub={`${a.matched}/${a.checked}`}
+                  />
+                );
+              },
+            },
+          ] as ColDef<StRow>[])),
       {
         headerName: '',
         colId: 'actions',
@@ -313,7 +402,7 @@ export default function StocktakesGrid({ rows, left }: { rows: StRow[]; left: St
         cellRenderer: Actions,
       },
     ],
-    [],
+    [assetsOnly],
   );
   return (
     <DataGrid
