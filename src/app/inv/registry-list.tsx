@@ -1,9 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { CONDITION, CONDITION_TONE, type AssetStatus } from '@/lib/assets-result';
-import { normKey } from '@/lib/text';
+import type { ColDef } from 'ag-grid-community';
+import writeXlsxFile from 'write-excel-file';
+import DataGrid from '@/components/data-grid';
+import { CONDITION, type AssetStatus } from '@/lib/assets-result';
 
 export type RegistryItem = {
   invNo: string;
@@ -17,25 +18,53 @@ export type RegistryItem = {
   photo: string | null;
 };
 
-const STATUS_TONE: Record<AssetStatus, string> = {
-  found: 'text-match',
-  moved: 'text-review',
-  missing: 'text-mismatch',
-  surplus: 'text-[#1d4ed8]',
+type Row = RegistryItem & { statusText: string; conditionText: string };
+
+const STATUS_COLOR: Record<AssetStatus, string> = {
+  found: '#1f7a4d',
+  moved: '#b45309',
+  missing: '#b42318',
+  surplus: '#1d4ed8',
+};
+const CONDITION_COLOR: Record<string, string> = {
+  new: '#1d4ed8',
+  good: '#1f7a4d',
+  damaged: '#b45309',
+  writeoff: '#b42318',
 };
 
-/** Totals, search, a room filter and the list; each asset opens its card. */
+/**
+ * The register as a table: status tiles and room chips on top, then every
+ * asset (photo, number, name, room, responsible, status, condition) with sort
+ * and column filters; a row opens the asset's card. Excel = what is shown.
+ */
 export default function RegistryList({
   items,
   closed,
+  fileName,
 }: {
   items: RegistryItem[];
   closed: boolean;
+  fileName: string;
 }) {
-  const [q, setQ] = useState('');
   const [room, setRoom] = useState<string | null>(null);
   const [status, setStatus] = useState<AssetStatus | null>(null);
+  const missingWord = closed ? 'ვერ მოიძებნა' : 'ჯერ არ დათვლილა';
 
+  const all: Row[] = useMemo(() => {
+    const word: Record<AssetStatus, string> = {
+      found: 'ნაპოვნი',
+      moved: 'გადაადგილებული',
+      missing: closed ? 'ვერ მოიძებნა' : 'ჯერ არ დათვლილა',
+      surplus: 'რეესტრის გარეშე',
+    };
+    return items.map((i) => ({
+      ...i,
+      statusText:
+        i.status === 'moved' && i.fromRoom ? `გადაადგილებული (${i.fromRoom}-დან)` : word[i.status],
+      conditionText: i.condition ? (CONDITION[i.condition] ?? i.condition) : '',
+    }));
+  }, [items, closed]);
   const rooms = useMemo(
     () =>
       [...new Set(items.map((i) => i.room).filter((r): r is string => !!r))].sort((a, b) =>
@@ -43,122 +72,155 @@ export default function RegistryList({
       ),
     [items],
   );
-  const count = (s: AssetStatus) => items.filter((i) => i.status === s).length;
-  const missingWord = closed ? 'ვერ მოიძებნა' : 'ჯერ არ დათვლილა';
-  const tiles: [AssetStatus | null, string, number, string][] = [
-    [null, 'სულ', items.filter((i) => i.status !== 'surplus').length, ''],
-    ['found', 'ნაპოვნი', count('found'), STATUS_TONE.found],
-    ['moved', 'გადაადგილებული', count('moved'), STATUS_TONE.moved],
-    ['missing', missingWord, count('missing'), STATUS_TONE.missing],
-    ['surplus', 'რეესტრის გარეშე', count('surplus'), STATUS_TONE.surplus],
+  const inRoom = all.filter((i) => !room || i.room === room);
+  const rows = inRoom.filter((i) => !status || i.status === status);
+  const count = (s: AssetStatus) => inRoom.filter((i) => i.status === s).length;
+  const tiles: [AssetStatus | null, string, number][] = [
+    [null, 'სულ', inRoom.filter((i) => i.status !== 'surplus').length],
+    ['found', 'ნაპოვნი', count('found')],
+    ['moved', 'გადაადგილებული', count('moved')],
+    ['missing', missingWord, count('missing')],
+    ['surplus', 'რეესტრის გარეშე', count('surplus')],
   ];
 
-  const shown = useMemo(() => {
-    const k = normKey(q);
-    return items.filter(
-      (i) =>
-        (!room || i.room === room) &&
-        (!status || i.status === status) &&
-        (!k || normKey(`${i.invNo} ${i.name} ${i.room ?? ''} ${i.responsible ?? ''}`).includes(k)),
-    );
-  }, [items, q, room, status]);
+  const columns = useMemo<ColDef<Row>[]>(
+    () => [
+      {
+        headerName: '',
+        field: 'photo',
+        width: 64,
+        minWidth: 64,
+        maxWidth: 64,
+        sortable: false,
+        filter: false,
+        cellRenderer: (p: { value: string | null }) =>
+          p.value ? (
+            // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+            <img
+              src={p.value}
+              alt=""
+              loading="lazy"
+              className="my-1 h-11 w-11 rounded-md object-cover"
+            />
+          ) : (
+            <span className="text-ink-faint">—</span>
+          ),
+      },
+      { headerName: 'საინვ. №', field: 'invNo', flex: 0.8, minWidth: 110 },
+      { headerName: 'დასახელება', field: 'name', flex: 3, minWidth: 240 },
+      { headerName: 'ოთახი / ზონა', field: 'room', flex: 1, minWidth: 130 },
+      { headerName: 'პასუხისმგებელი', field: 'responsible', flex: 1.3, minWidth: 150 },
+      {
+        headerName: 'სტატუსი',
+        field: 'statusText',
+        flex: 1.3,
+        minWidth: 150,
+        cellStyle: (p) => ({
+          color: p.data ? STATUS_COLOR[p.data.status] : 'inherit',
+          fontWeight: 600,
+        }),
+      },
+      {
+        headerName: 'მდგომარეობა',
+        field: 'conditionText',
+        flex: 1,
+        minWidth: 130,
+        cellStyle: (p) => ({
+          color: (p.data?.condition && CONDITION_COLOR[p.data.condition]) || 'inherit',
+        }),
+      },
+    ],
+    [],
+  );
 
-  const chip = (on: boolean) =>
-    `rounded-full border px-3 py-1 text-sm ${on ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`;
+  async function excel(list: Row[]) {
+    const head = [
+      'საინვენტარო №',
+      'დასახელება',
+      'ოთახი / ზონა',
+      'პასუხისმგებელი',
+      'სტატუსი',
+      'მდგომარეობა',
+    ];
+    await writeXlsxFile(
+      [
+        head.map((value) => ({ value, fontWeight: 'bold' as const })),
+        ...list.map((r) =>
+          [r.invNo, r.name, r.room ?? '', r.responsible ?? '', r.statusText, r.conditionText].map(
+            (value) => ({ value, type: String }),
+          ),
+        ),
+      ],
+      {
+        fileName: `${fileName}${room ? `-${room}` : ''}.xlsx`,
+        columns: [
+          { width: 16 },
+          { width: 48 },
+          { width: 18 },
+          { width: 24 },
+          { width: 26 },
+          { width: 16 },
+        ],
+      },
+    );
+  }
 
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {tiles
           .filter(([s, , n]) => s !== 'surplus' || n > 0)
-          .map(([s, label, n, tone]) => (
+          .map(([s, label, n]) => (
             <button
               key={label}
               type="button"
               onClick={() => setStatus(s === status ? null : s)}
-              className={`rounded-xl bg-paper-sunk p-3 text-left ${s && s === status ? 'ring-2 ring-ink' : ''}`}
+              className={`rounded-2xl border bg-paper-sunk px-4 py-3 text-left transition ${
+                s === status ? 'border-[#1f7a4d] ring-2 ring-[#1f7a4d]/30' : 'border-rule/60'
+              }`}
             >
               <span className="block text-xs text-ink-faint">{label}</span>
-              <span className={`text-2xl font-semibold tabular-nums ${tone}`}>{n}</span>
+              <span
+                className="text-2xl font-semibold tabular-nums"
+                style={{ color: s ? STATUS_COLOR[s] : undefined }}
+              >
+                {n}
+              </span>
             </button>
           ))}
       </div>
 
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="ძებნა: ნომერი, დასახელება, ოთახი, პასუხისმგებელი"
-        className="rounded-control border border-rule-strong bg-paper px-3 py-2.5 text-base"
-      />
       {rooms.length > 1 && (
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => setRoom(null)} className={chip(!room)}>
-            ყველა ოთახი
-          </button>
-          {rooms.map((r) => (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-paper-sunk px-4 py-3">
+          <span className="mr-1 text-xs font-semibold text-ink-faint">ოთახი / ზონა:</span>
+          {[null, ...rooms].map((r) => (
             <button
-              key={r}
+              key={r ?? '*'}
               type="button"
-              onClick={() => setRoom(r === room ? null : r)}
-              className={chip(r === room)}
+              onClick={() => setRoom(r)}
+              className={`rounded-full border px-3 py-1 text-sm ${
+                r === room
+                  ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white'
+                  : 'border-rule-strong hover:bg-paper'
+              }`}
             >
-              {r}
+              {r ?? 'ყველა'}
             </button>
           ))}
         </div>
       )}
 
-      <p className="text-sm text-ink-soft">{shown.length} საშუალება</p>
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {shown.map((i) => (
-          <li key={`${i.status}-${i.invNo}`}>
-            <Link
-              href={`/inv/${encodeURIComponent(i.invNo)}`}
-              className="flex gap-3 rounded-xl border border-rule/70 bg-paper p-2.5"
-            >
-              {i.photo ? (
-                // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                <img
-                  src={i.photo}
-                  alt=""
-                  loading="lazy"
-                  className="h-16 w-16 shrink-0 rounded-lg object-cover"
-                />
-              ) : (
-                <span className="grid h-16 w-16 shrink-0 place-items-center rounded-lg bg-paper-sunk text-xl text-ink-faint">
-                  📷
-                </span>
-              )}
-              <span className="grid min-w-0 content-start gap-0.5">
-                <span className="truncate font-semibold">{i.name}</span>
-                <span className="truncate text-xs text-ink-soft">
-                  {i.invNo}
-                  {i.room ? ` · ${i.room}` : ''}
-                  {i.responsible ? ` · ${i.responsible}` : ''}
-                </span>
-                <span className="text-xs">
-                  {i.status === 'moved' ? (
-                    <span className={STATUS_TONE.moved}>
-                      გადაადგილებული{i.fromRoom ? ` (${i.fromRoom}-დან)` : ''}
-                    </span>
-                  ) : i.status === 'missing' ? (
-                    <span className={STATUS_TONE.missing}>{missingWord}</span>
-                  ) : i.status === 'surplus' ? (
-                    <span className={STATUS_TONE.surplus}>რეესტრის გარეშე</span>
-                  ) : null}
-                  {i.condition && (
-                    <span
-                      className={`${i.status !== 'found' ? 'ml-2 ' : ''}${CONDITION_TONE[i.condition] ?? ''}`}
-                    >
-                      {CONDITION[i.condition] ?? i.condition}
-                    </span>
-                  )}
-                </span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <DataGrid<Row>
+        key={`${room ?? ''}-${status ?? ''}`}
+        rows={rows}
+        columns={columns}
+        height={640}
+        rowHeight={52}
+        fileName={fileName}
+        rowId={(r) => `${r.status}-${r.invNo}`}
+        rowHref={(r) => `/inv/${encodeURIComponent(r.invNo)}`}
+        onExcel={excel}
+      />
     </div>
   );
 }

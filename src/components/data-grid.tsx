@@ -99,6 +99,7 @@ export default function DataGrid<T extends object>({
   context,
   rowHref,
   rowHeight,
+  onExcel,
 }: {
   rows: T[];
   columns: ColDef<T>[];
@@ -118,6 +119,8 @@ export default function DataGrid<T extends object>({
   rowHref?: (row: T) => string | (() => void) | null;
   /** Taller rows for cells written on two lines; headers wrap onto two lines. */
   rowHeight?: number;
+  /** "⬇ Excel" of exactly what is shown (search, filters and sort applied). */
+  onExcel?: (rows: T[]) => void;
 }) {
   const router = useRouter();
   const grid = useRef<AgGridReact<T>>(null);
@@ -193,6 +196,21 @@ export default function DataGrid<T extends object>({
               </button>
             )}
             {toolbar}
+            {onExcel && (
+              <button
+                type="button"
+                onClick={() => {
+                  const out: T[] = [];
+                  grid.current?.api.forEachNodeAfterFilterAndSort((n) => {
+                    if (n.data) out.push(n.data);
+                  });
+                  onExcel(out);
+                }}
+                className="rounded-full bg-[#1f7a4d] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#155c39]"
+              >
+                ⬇ Excel ({shown})
+              </button>
+            )}
             <button
               type="button"
               onClick={() =>

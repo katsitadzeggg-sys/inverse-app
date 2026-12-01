@@ -98,8 +98,8 @@ export default async function RegistryPage({ searchParams }: PageProps<'/inv'>) 
   const date = new Date(st.count_date).toLocaleDateString('ka-GE');
 
   return (
-    <main className="mx-auto grid max-w-4xl gap-4 p-4 sm:p-6">
-      <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper-sunk p-5">
+    <main className="grid min-h-dvh content-start gap-4 bg-paper p-4 sm:p-6 lg:p-8">
+      <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper-sunk px-6 py-5">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-ink-faint">{company.name} · ძირითადი საშუალებები</p>
           <h1 className="text-2xl font-semibold">რეესტრი{st.branch ? ` · ${st.branch}` : ''}</h1>
@@ -107,12 +107,12 @@ export default async function RegistryPage({ searchParams }: PageProps<'/inv'>) 
             {closed ? 'ბოლო დათვლა' : 'მიმდინარე დათვლა'} {date} · {st.number}
           </p>
         </div>
-        <a
-          href={`/count/${st.id}/export`}
-          className="rounded-control border border-rule-strong px-4 py-2 text-sm font-medium"
+        <Link
+          href="/count"
+          className="rounded-full border border-rule-strong px-4 py-2 text-sm font-medium hover:bg-paper"
         >
-          ⬇ Excel
-        </a>
+          ← აპში
+        </Link>
       </header>
 
       {list.length > 1 && (
@@ -129,7 +129,11 @@ export default async function RegistryPage({ searchParams }: PageProps<'/inv'>) 
         </nav>
       )}
 
-      <RegistryList items={items} closed={closed} />
+      <RegistryList
+        items={items}
+        closed={closed}
+        fileName={`რეესტრი-${st.branch ?? st.client_name ?? st.number}`}
+      />
     </main>
   );
 }
