@@ -20,8 +20,11 @@ const BUTTON = { signin: 'შესვლა', signup: 'რეგისტრა
  * password is offered for saving and filled in next time.
  */
 export default function LoginForm() {
-  const [mode, setMode] = useState<Mode>('signin');
   const searchParams = useSearchParams();
+  // inverse.ge's "Sign up" button opens the sign-up tab (?mode=signup).
+  const [mode, setMode] = useState<Mode>(
+    searchParams.get('mode') === 'signup' ? 'signup' : 'signin',
+  );
   const next = searchParams.get('next') ?? '/count';
   const linkError = searchParams.get('error');
 
