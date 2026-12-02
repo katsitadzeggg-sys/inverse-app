@@ -39,8 +39,14 @@ export function parseDate(input: unknown): string | null {
     const y = +m[2] < 100 ? +m[2] + 2000 : +m[2];
     return valid(y, +m[1], lastDay(y, +m[1]));
   }
+  // A written-out date ("1 Dec 2027"); not any text with a number in it
+  // ("open 12" is a shelf life after opening, not December 2001).
   const d = new Date(s);
-  if (!Number.isNaN(d.getTime()) && /[a-z]/i.test(s))
+  if (
+    !Number.isNaN(d.getTime()) &&
+    /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.test(s) &&
+    /\d{4}/.test(s)
+  )
     return valid(d.getFullYear(), d.getMonth() + 1, d.getDate());
   return null;
 }

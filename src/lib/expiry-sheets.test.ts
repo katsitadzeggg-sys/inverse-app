@@ -187,3 +187,52 @@ test('a program transfer document: header lines above, direction asked', () => {
     { barcode: '4860008431406', qty: 2, from: '1P', to: 'outlet', date: '2026-11-30' },
   ]);
 });
+
+test('a report with a two-row header and the date above is read as receipts', () => {
+  const s: Sheet = {
+    name: 'TDSheet',
+    rows: [
+      [
+        'შტრიხკოდი',
+        'ნომენკლატურა',
+        'მომწოდებელი (ნომენკლატურა)',
+        new Date(2026, 11, 1),
+        'სულ',
+        null,
+        null,
+      ],
+      [null, null, null, 'რაოდენობა', 'რაოდენობა', 'გამოსვლა', 'გასვლა'],
+      ['5900942242610', 'ხელთათმანი M', 'შპს შაბა', 10, 10, null, 'უვადო'],
+      ['4860008431406', 'იოგურტი', 'შპს ვიმ-ბილ-დანი', 4, 4, null, new Date(2027, 0, 9)],
+      ['სულ', null, null, 14, 14, null, null],
+    ],
+  };
+  assert.equal(classify(s).kind, 'receipts');
+  assert.deepEqual(
+    readReceipts(s).map((r) => [r.barcode, r.qty, r.expiry, r.noExpiry, r.received]),
+    [
+      ['5900942242610', 10, null, true, '2026-12-01'],
+      ['4860008431406', 4, '2027-01-09', false, '2026-12-01'],
+    ],
+  );
+});
+
+test('a shelf life after opening is no fixed expiry, not a date', () => {
+  const s: Sheet = {
+    name: '1P',
+    rows: [
+      ['შტრიხკოდი', 'რაოდენობა', 'ვადის გასვლა', 'მიღების თარიღი'],
+      ['1', 3, 'open 12', '2026-11-01'],
+      ['2', 5, 'გახსნიდან 12 თვე', '2026-11-01'],
+      ['3', 6, 'უადო', '2026-11-01'],
+    ],
+  };
+  assert.deepEqual(
+    readReceipts(s).map((r) => [r.expiry, r.noExpiry]),
+    [
+      [null, true],
+      [null, true],
+      [null, true],
+    ],
+  );
+});

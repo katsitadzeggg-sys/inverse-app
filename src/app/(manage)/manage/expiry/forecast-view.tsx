@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useMemo, useRef, useState, useTransition } from 'react';
 import type { ColDef } from 'ag-grid-community';
 import readXlsxFile, { readSheetNames } from 'read-excel-file';
 import writeXlsxFile from 'write-excel-file';
@@ -35,6 +36,13 @@ import {
   type Kind,
   type Sheet,
 } from '@/lib/expiry-sheets';
+import {
+  CHECK_REASON_LABEL,
+  checkLines,
+  verifiedFromCheck,
+  type CheckedCount,
+} from '@/lib/expiry-check';
+import { expiryCheckCounts, listExpiryChecks, openExpiryCheck, type ExpiryCheck } from './actions';
 
 const BAND_COLOR: Record<Band, string> = {
   expired: '#b42318',
@@ -103,6 +111,13 @@ export default function ForecastView() {
   const [locFilter, setLocFilter] = useState<string | null>(null);
   const [view, setView] = useState<View>('final');
   const fileStore = useRef(new Map<string, File>());
+  // On-site expiry checks counted in the app (⏳): which ones feed the forecast, and where.
+  const [checks, setChecks] = useState<ExpiryCheck[] | null>(null);
+  const [branches, setBranches] = useState<string[]>([]);
+  const [picked, setPicked] = useState<Record<string, { loc: string; counts: CheckedCount[] }>>({});
+  const [checkBranch, setCheckBranch] = useState('');
+  const [opened, setOpened] = useState<{ id: string; lines: number } | null>(null);
+  const [pending, start] = useTransition();
   const id = (l: { file: string; sheet: string }) => `${l.file}\u0000${l.sheet}`;
 
   const setMapping = (loc: string, col: string) =>
@@ -203,6 +218,11 @@ export default function ForecastView() {
       ...of('receipts').flatMap((l) => readReceipts(sheetOf(l))),
       ...of('verified').flatMap((l) => readVerified(sheetOf(l), on)),
     ].map((r) => ({ ...r, location: mapped(r.location) }));
+    // Expiry dates the counters found on site, from the app's ⏳ checks.
+    for (const [cid, p] of Object.entries(picked)) {
+      const c = checks?.find((x) => x.id === cid);
+      if (c && p.loc) receipts.push(...verifiedFromCheck(p.counts, p.loc, c.date || on));
+    }
     const transfers: Transfer[] = of('transfers')
       .flatMap((l) => readTransfers(sheetOf(l), l.doc))
       .map((m) => ({ ...m, from: mapped(m.from), to: mapped(m.to) }));
@@ -600,6 +620,47 @@ export default function ForecastView() {
     );
   }
 
+  function loadChecks() {
+    start(async () => {
+      const r = await listExpiryChecks();
+      setChecks(r.checks);
+      setBranches(r.branches);
+    });
+  }
+
+  function pickCheck(c: ExpiryCheck, on_: boolean) {
+    if (!on_) {
+      setPicked(({ [c.id]: _, ...rest }) => rest);
+      return;
+    }
+    start(async () => {
+      const r = await expiryCheckCounts(c.id);
+      if (r.error) return setError(r.error);
+      setPicked((p) => ({
+        ...p,
+        [c.id]: {
+          loc: guessLocation(c.branch.replace(' · ვადების შემოწმება', ''), stockLocs) ?? '',
+          counts: r.counts ?? [],
+        },
+      }));
+    });
+  }
+
+  /** The list of the chosen location goes to the app as an on-site ⏳ check. */
+  const onSite = useMemo(
+    () => (result && locFilter ? checkLines(result, locFilter) : []),
+    [result, locFilter],
+  );
+  function openCheck() {
+    setError(null);
+    setOpened(null);
+    start(async () => {
+      const r = await openExpiryCheck(checkBranch || label(locFilter ?? ''), onSite);
+      if (r.error) setError(r.error);
+      if (r.id) setOpened({ id: r.id, lines: r.lines ?? 0 });
+    });
+  }
+
   const input = 'rounded-lg border border-rule-strong bg-paper px-2 py-1 text-sm';
   const chip = (activeChip: boolean) =>
     `rounded-full border px-3 py-1 ${activeChip ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white' : 'border-rule-strong'}`;
@@ -743,6 +804,54 @@ export default function ForecastView() {
               ))}
             </div>
           )}
+          <div className="grid gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <b>📲 ადგილზე შემოწმებული ვადები (აპიდან)</b>
+              {!checks && (
+                <button
+                  type="button"
+                  onClick={loadChecks}
+                  disabled={pending}
+                  className="rounded-full border border-rule-strong px-3 py-1 hover:bg-ink/5 disabled:opacity-50"
+                >
+                  {pending ? 'იტვირთება…' : 'ჩვენება'}
+                </button>
+              )}
+            </div>
+            {checks && !checks.length && (
+              <span className="text-ink-soft">ვადების შემოწმება (⏳) აპში ჯერ არ ჩატარებულა.</span>
+            )}
+            {checks?.map((c) => (
+              <label key={c.id} className="flex flex-wrap items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={c.id in picked}
+                  disabled={pending}
+                  onChange={(e) => pickCheck(c, e.target.checked)}
+                />
+                <span className="w-72 truncate">
+                  {c.number} · {c.branch} · {fmtDate(c.date)} · {c.lines} ხაზი
+                  {c.status === 'open' ? ' · ღიაა' : ''}
+                </span>
+                {c.id in picked && (
+                  <select
+                    className={input}
+                    value={picked[c.id].loc}
+                    onChange={(e) =>
+                      setPicked((p) => ({ ...p, [c.id]: { ...p[c.id], loc: e.target.value } }))
+                    }
+                  >
+                    <option value="">— რომელი ნაშთის სვეტი? —</option>
+                    {stockLocs.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </label>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-1">
               თარიღი
@@ -826,6 +935,58 @@ export default function ForecastView() {
             >
               📤 ფილიალისთვის შესამოწმებელი (Excel)
             </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-paper-sunk p-3 text-sm">
+            <b>📲 ადგილზე შემოწმება აპით</b>
+            {!locFilter ? (
+              <span className="text-ink-soft">ჯერ აირჩიე ლოკაცია ზემოთ.</span>
+            ) : (
+              <>
+                <span className="text-ink-soft">
+                  {new Set(onSite.map((l) => l.barcode)).size} პროდუქტი (
+                  {(['expired', 'urgent', 'soon', 'unknown', 'conflict'] as const)
+                    .map(
+                      (r) =>
+                        [
+                          r,
+                          new Set(onSite.filter((l) => l.reason === r).map((l) => l.barcode)).size,
+                        ] as const,
+                    )
+                    .filter(([, n]) => n)
+                    .map(([r, n]) => `${CHECK_REASON_LABEL[r]} ${n}`)
+                    .join(' · ')}
+                  )
+                </span>
+                <input
+                  list="expiry-branches"
+                  placeholder="ფილიალი აპში"
+                  className={`${input} w-48`}
+                  value={checkBranch || label(locFilter)}
+                  onChange={(e) => setCheckBranch(e.target.value)}
+                  onFocus={() => !checks && loadChecks()}
+                />
+                <datalist id="expiry-branches">
+                  {branches.map((b) => (
+                    <option key={b} value={b} />
+                  ))}
+                </datalist>
+                <button
+                  type="button"
+                  onClick={openCheck}
+                  disabled={pending || !onSite.length}
+                  className="rounded-full bg-[#1f7a4d] px-3 py-1 font-semibold text-white hover:bg-[#155c39] disabled:opacity-50"
+                >
+                  {pending ? 'იხსნება…' : '⏳ შემოწმების გახსნა'}
+                </button>
+                {opened && (
+                  <Link href={`/manage/${opened.id}`} className="underline">
+                    {opened.lines
+                      ? `გახსნილია: ${opened.lines} ხაზი → ნახვა`
+                      : 'ღია შემოწმება → ნახვა'}
+                  </Link>
+                )}
+              </>
+            )}
           </div>
           {(view === 'all' || view === 'final') && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">

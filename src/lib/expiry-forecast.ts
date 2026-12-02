@@ -211,7 +211,17 @@ export function forecast(
       had -= l.left;
     }
     let need = m.qty;
-    for (const l of present.sort(soonestFirst)) {
+    // Goods already out of date go to the expired-goods store, not to another
+    // shop: a move between shops takes the soonest batch still in date, and
+    // only falls back to expired ones when nothing else is there.
+    const expiredOn = (l: Lot) => !l.noExpiry && !!l.expiry && !!date && l.expiry < date;
+    const order = isExpiredStore(m.to)
+      ? present.sort(soonestFirst)
+      : [
+          ...present.filter((l) => !expiredOn(l)).sort(soonestFirst),
+          ...present.filter(expiredOn).sort(soonestFirst),
+        ];
+    for (const l of order) {
       if (need <= 0) break;
       const q = Math.min(l.left, need);
       l.left -= q;

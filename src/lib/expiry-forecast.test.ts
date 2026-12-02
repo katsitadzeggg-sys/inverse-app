@@ -205,3 +205,31 @@ test('pivot: one row per product, batches per location newest first', () => {
   assert.equal(rows[0].cells.A.unknown, 2);
   assert.equal(rows[0].cells.B.lots[0].band, 'urgent');
 });
+
+test('a move between shops does not send goods already out of date', () => {
+  const out = forecast(
+    [
+      { location: 'ვერა', barcode: '1', qty: 4, expiry: '2027-01-09', received: '2026-12-01' },
+      { location: 'ვერა', barcode: '1', qty: 2, expiry: '2026-07-06', received: '2026-06-01' },
+    ],
+    [
+      { location: 'ვერა', barcode: '1', qty: 4 },
+      { location: 'საბურთალო', barcode: '1', qty: 2 },
+    ],
+    '2026-12-02',
+    undefined,
+    [{ from: 'ვერა', to: 'საბურთალო', barcode: '1', qty: 2, date: '2026-12-01' }],
+  );
+  assert.deepEqual(
+    out.filter((b) => b.location === 'საბურთალო').map((b) => [b.qty, b.expiry]),
+    [[2, '2027-01-09']],
+  );
+  // Vera keeps 2 fresh and the 2 expired ones (to go to its expired-goods store).
+  assert.deepEqual(
+    out.filter((b) => b.location === 'ვერა').map((b) => [b.qty, b.expiry]),
+    [
+      [2, '2027-01-09'],
+      [2, '2026-07-06'],
+    ],
+  );
+});

@@ -28,7 +28,7 @@ const RX = {
   qty: /რაოდ|qty|quantity|ნაშთ/,
   expiryStrong: /გასვლ|ვარგის|expir|best before|exp\b/,
   expiryWeak: /(^|[\s(])ვადა($|[\s)])/,
-  made: /გამოშვ|წარმო|production|manufact/,
+  made: /გამოშვ|გამოსვლ|წარმო|production|manufact/,
   received: /მიღებ|receiv|შემოსვლ/,
   location: /ფილიალ|ლოკაც|location|ობიექტ|მაღაზი|branch|store/,
   price: /ფასი|ღირებ|price|cost/,
@@ -152,10 +152,41 @@ function headerAt(s: Sheet): number {
   return 0;
 }
 
-/** The sheet from its header row on: header first. */
+/**
+ * The sheet from its header row on: header first. A program's report may
+ * split its header over two rows (a date or "სულ" above, "რაოდენობა" /
+ * "გასვლა" below): a second row with words and no numbers is joined into it.
+ */
 function table(s: Sheet): Sheet {
   const i = headerAt(s);
+  const head = s.rows[i] ?? [];
+  const sub = s.rows[i + 1] ?? [];
+  const filled = sub.filter((v) => v != null && String(v).trim() !== '');
+  const headerWord = (v: Cell) =>
+    typeof v === 'string' &&
+    [RX.qty, RX.expiryStrong, RX.expiryWeak, RX.made, RX.received, RX.price, RX.date].some((rx) =>
+      rx.test(low(v)),
+    );
+  if (filled.length >= 2 && filled.length < sub.length && filled.every(headerWord)) {
+    const n = Math.max(head.length, sub.length);
+    const joined = Array.from({ length: n }, (_, k) =>
+      [head[k], sub[k]]
+        .map((v) => (v instanceof Date ? (parseDate(v) ?? '') : String(v ?? '').trim()))
+        .filter(Boolean)
+        .join(' '),
+    );
+    return { name: s.name, rows: [joined, ...s.rows.slice(i + 2)] };
+  }
   return i ? { name: s.name, rows: s.rows.slice(i) } : s;
+}
+
+/** A date written in the header row (a report's date): the receipts' date when no column has one. */
+function headerDate(s: Sheet): string | null {
+  for (const v of s.rows[0] ?? []) {
+    const d = v instanceof Date ? parseDate(v) : parseDate(String(v ?? '').split(' ')[0]);
+    if (d) return d;
+  }
+  return null;
 }
 
 export function classify(sheet: Sheet): Classified {
@@ -207,17 +238,22 @@ const code = (v: Cell) => (typeof v === 'number' ? String(Math.round(v)) : str(v
 /** The product's key: its barcode, or "#name" when the row has none. */
 const product = (r: Cell[], c: Cols) =>
   code(r[c.barcode]) || (c.name >= 0 && str(r[c.name]) ? `#${str(r[c.name])}` : '');
-const NO_EXPIRY = /უვადო|no expiry|n\/a/i;
+/**
+ * No fixed expiry date: "უვადო" (also misspelt "უადო"), or a shelf life after
+ * opening ("open 12", "გახსნიდან 12 თვე") — a sealed item has no date to count down.
+ */
+const NO_EXPIRY = /უვადო|უადო|no expiry|n\/a|\bopen\s*\d|გახსნიდან/i;
 
 /** Receipts of a sheet; the location is the column's value or else the sheet name. */
 export function readReceipts(sheet: Sheet): Receipt[] {
   const s = table(sheet);
   const c = columns((s.rows[0] ?? []).map(low));
   const out: Receipt[] = [];
+  const reportDate = c.received >= 0 ? null : headerDate(s);
   for (const r of s.rows.slice(1)) {
     const barcode = product(r, c);
     const qty = num(r[c.qty]);
-    if (!barcode || !(qty > 0)) continue;
+    if (!barcode || !(qty > 0) || RX.total.test(low(r[0]))) continue;
     const ex = r[c.expiry];
     out.push({
       location: c.location >= 0 ? str(r[c.location]) || s.name : s.name,
@@ -225,7 +261,7 @@ export function readReceipts(sheet: Sheet): Receipt[] {
       qty,
       expiry: parseDate(ex),
       noExpiry: NO_EXPIRY.test(str(ex)),
-      received: c.received >= 0 ? parseDate(r[c.received]) : null,
+      received: c.received >= 0 ? parseDate(r[c.received]) : reportDate,
     });
   }
   return out;

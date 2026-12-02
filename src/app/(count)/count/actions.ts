@@ -863,6 +863,26 @@ export type BookRow = {
   barcode2?: string;
 };
 
+/**
+ * A quantity over the shelves a product had, in the same shares: whole units
+ * stay whole and the biggest shelf takes the rest.
+ */
+function spreadOver(qty: number, shelves: { location_id: string; qty: number }[]) {
+  const list = shelves.filter((s) => s.qty > 0).sort((a, b) => a.qty - b.qty);
+  if (!list.length) return [[shelves[0]?.location_id ?? null, qty]] as [string | null, number][];
+  const total = list.reduce((s, x) => s + x.qty, 0);
+  const whole = Number.isInteger(qty);
+  let given = 0;
+  return list.map((x, i): [string | null, number] => {
+    if (i === list.length - 1) return [x.location_id, Math.round((qty - given) * 1000) / 1000];
+    const q = whole
+      ? Math.floor((qty * x.qty) / total)
+      : Math.round((qty * x.qty * 1000) / total) / 1000;
+    given += q;
+    return [x.location_id, q];
+  });
+}
+
 /** Units as people write them → one spelling. Pieces are the default. */
 const NUMERIC = /^[\d.,\s]+$/;
 
@@ -904,6 +924,8 @@ export async function importBook(
         name: r.name.trim(),
         // "0" or a bare dash in the file means the item has no shelf.
         location: /^(0+|[-–—]+)$/.test(r.location.trim()) ? '' : r.location.trim(),
+        // A dash clears the shelf; an empty cell keeps the previous balance's one.
+        clearShelf: /^(0+|[-–—]+)$/.test(r.location.trim()),
         // A number in the unit column is a price picked by mistake, not a unit.
         unit: NUMERIC.test(r.unit) ? 'ცალი' : normUnit(r.unit),
         unitGiven: r.unit.trim() !== '' && !NUMERIC.test(r.unit),
@@ -919,9 +941,9 @@ export async function importBook(
   // A closed stocktake keeps the balance of its day.
   const { data: st } = await supabase
     .from('stocktakes')
-    .select('status')
+    .select('status, kind')
     .eq('id', stocktakeId)
-    .maybeSingle<{ status: string }>();
+    .maybeSingle<{ status: string; kind: string }>();
   if (!st) return { error: 'ინვენტარიზაცია ვერ მოიძებნა.' };
   if (st.status !== 'open') return { error: 'დახურულ ინვენტარიზაციაში ნაშთი არ იცვლება.' };
 
@@ -1096,6 +1118,43 @@ export async function importBook(
     }
   }
 
+  // Stock count, a line with an empty shelf cell: the shelves the previous
+  // balance gave this product stay, its new quantity spread over them in the
+  // same shares (whole units stay whole). A dash clears the shelf (Giorgi, 02.12).
+  const keepShelves = new Map<string, { location_id: string; qty: number }[]>();
+  if (!append && st.kind === 'stock') await supabase.rpc('log_book', { p_stocktake: stocktakeId });
+  const keepIds = [
+    ...new Set(clean.filter((r) => !r.location && !r.clearShelf).map((r) => known(r)!)),
+  ];
+  if (st.kind === 'stock' && keepIds.length) {
+    const { data: last } = await supabase
+      .from('stocktake_book_log')
+      .select('version_id')
+      .eq('company_id', company)
+      .eq('stocktake_id', stocktakeId)
+      .not('version_id', 'is', null)
+      .order('logged_at', { ascending: false })
+      .limit(1)
+      .maybeSingle<{ version_id: string }>();
+    if (last)
+      for (let i = 0; i < keepIds.length; i += 300) {
+        const { data } = await supabase
+          .from('stocktake_book_log')
+          .select('product_id, location_id, qty')
+          .eq('company_id', company)
+          .eq('version_id', last.version_id)
+          .not('location_id', 'is', null)
+          .in('product_id', keepIds.slice(i, i + 300));
+        for (const l of data ?? []) {
+          const list = keepShelves.get(l.product_id) ?? [];
+          const had = list.find((x) => x.location_id === l.location_id);
+          if (had) had.qty += Number(l.qty);
+          else list.push({ location_id: l.location_id, qty: Number(l.qty) });
+          keepShelves.set(l.product_id, list);
+        }
+      }
+  }
+
   // Same item on the same shelf twice in the file: add the quantities up.
   const merged = new Map<
     string,
@@ -1109,18 +1168,25 @@ export async function importBook(
   >();
   for (const r of clean) {
     const product_id = known(r)!;
-    const location_id = r.location ? locations.get(r.location)! : null;
     const expiry_date = r.expiry && /^\d{4}-\d{2}-\d{2}$/.test(r.expiry) ? r.expiry : null;
-    const key = `${product_id}|${location_id ?? ''}|${expiry_date ?? ''}`;
-    const prev = merged.get(key);
-    if (prev) prev.book_qty += r.qty;
-    else
-      merged.set(key, { product_id, location_id, book_qty: r.qty, unit_cost: r.cost, expiry_date });
+    const kept = !r.location && !r.clearShelf ? keepShelves.get(product_id) : undefined;
+    const spread = kept?.length ? spreadOver(r.qty, kept).filter(([, q]) => q !== 0) : [];
+    const parts: [string | null, number][] = spread.length
+      ? spread
+      : [[r.location ? locations.get(r.location)! : (kept?.[0]?.location_id ?? null), r.qty]];
+    for (const [location_id, qty] of parts) {
+      const key = `${product_id}|${location_id ?? ''}|${expiry_date ?? ''}`;
+      const prev = merged.get(key);
+      if (prev) prev.book_qty += qty;
+      else
+        merged.set(key, { product_id, location_id, book_qty: qty, unit_cost: r.cost, expiry_date });
+    }
   }
 
   if (!append) {
     // The previous balance is kept in the log ("it was in the first balance").
-    await supabase.rpc('log_book', { p_stocktake: stocktakeId });
+    // (A stock count logged it above, to read its shelves.)
+    if (st.kind !== 'stock') await supabase.rpc('log_book', { p_stocktake: stocktakeId });
     const { error: delError } = await supabase
       .from('stocktake_book')
       .delete()
@@ -1157,6 +1223,10 @@ export async function spreadBook(
   const session = await requireSession();
   if (!isManager(session.profile.role)) return {};
   const supabase = await createClient();
+  // Products of shelves already counted in this count keep their shelves from
+  // the previous balance; only quantity and price come from the new file (0074).
+  // Until the migration is applied the call fails and nothing changes.
+  const { data: kept } = await supabase.rpc('keep_counted_shelves', { p_stocktake: stocktakeId });
   // The balance just loaded becomes the stocktake's active version.
   const { error: vError } = await supabase.rpc('new_book_version', {
     p_stocktake: stocktakeId,
@@ -1171,7 +1241,14 @@ export async function spreadBook(
   const stale = rows.filter((r) => r.stale).map((r) => r.number);
   return {
     notice:
-      others > 0 ? `იგივე ნაშთი მიეცა ამ საწყობის კიდევ ${others} ღია ინვენტარიზაციას.` : undefined,
+      [
+        Number(kept) > 0
+          ? `${kept} პროდუქტს დათვლილ თაროებზე წინა ნაშთის თარო შეუნარჩუნდა (განახლდა რაოდენობა და ფასი).`
+          : '',
+        others > 0 ? `იგივე ნაშთი მიეცა ამ საწყობის კიდევ ${others} ღია ინვენტარიზაციას.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined,
     warn: stale.length
       ? `${stale.join(', ')}-ში წინა დღეებში დათვლილი თაროებია — ახლა ახალ ნაშთს შეედარება.`
       : undefined,
@@ -1810,9 +1887,9 @@ export async function reopenShelf(
     return { error: 'ეს თარო სხვამ დათვალა — გახსნა მხოლოდ მენეჯერს შეუძლია.' };
   const { data: st } = await supabase
     .from('stocktakes')
-    .select('status')
+    .select('status, kind')
     .eq('id', stocktakeId)
-    .maybeSingle<{ status: string }>();
+    .maybeSingle<{ status: string; kind: string }>();
   if (st?.status !== 'open') return { error: 'ინვენტარიზაცია დახურულია.' };
   if (zone.status === 'done') {
     const { error } = await supabase
