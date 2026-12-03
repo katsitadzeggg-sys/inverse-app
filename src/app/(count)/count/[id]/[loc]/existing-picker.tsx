@@ -120,7 +120,7 @@ export default function ExistingPicker({
         <input
           value={q}
           onChange={(e) => search(e.target.value)}
-          placeholder="ან მოძებნე სახელით"
+          placeholder="ან მოძებნე სახელით / ბარკოდით (ნაწილითაც)"
           className={`${inputClass} text-base`}
         />
         {hits.map((p) => row(p))}

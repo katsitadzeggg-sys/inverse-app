@@ -11,6 +11,7 @@ import {
   countedElsewhere,
   shelfCodeList,
   findProducts,
+  linkBarcode,
   productCatalog,
   productGroups,
   nameProduct,
@@ -260,6 +261,48 @@ export default function CountPanel({
       qtyRef.current?.select();
     }, 50);
   }
+
+  // New-product form: the product's registered barcode typed in the name
+  // field finds it, and the scanned code is added to it as a second barcode
+  // (Giorgi, 03.12) — no new product is made.
+  useEffect(() => {
+    const typed = newName.replace(/\s+/g, '');
+    const scannedCode = newCode.trim();
+    if (!newOpen || !scannedCode || !/^\d{8,14}$/.test(typed) || sameBarcode(typed, scannedCode))
+      return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const found = isOffline()
+        ? catalog.filter(
+            (p) => sameBarcode(p.barcode, typed) || !!p.codes?.some((c) => sameBarcode(c, typed)),
+          )
+        : await findProducts(typed, { partial: false }).catch(() => []);
+      const hit = found.find(
+        (p) => sameBarcode(p.barcode, typed) || !!p.codes?.some((c) => sameBarcode(c, typed)),
+      );
+      if (!live || !hit) return;
+      const r = isOffline()
+        ? { error: 'ბარკოდის მიბმას ინტერნეტი სჭირდება.' }
+        : await linkBarcode(hit.id, scannedCode).catch(() => ({ error: 'ქსელის შეცდომა.' }));
+      if (!live) return;
+      if (r.error) return setMessage({ tone: 'error', text: r.error });
+      setCatalog((all) =>
+        all.map((x) => (x.id === hit.id ? { ...x, codes: [...(x.codes ?? []), scannedCode] } : x)),
+      );
+      openedBy.current = scannedCode;
+      choose(hit);
+      setNewName('');
+      setMessage({
+        tone: 'info',
+        text: `${scannedCode} მიება პროდუქტს „${hit.name}“ მეორე ბარკოდად.`,
+      });
+    }, 500);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newName, newCode, newOpen]);
 
   // The product last asked "counted elsewhere?" (a late answer for another one is dropped).
   const askedElsewhere = useRef<string | null>(null);
@@ -1053,7 +1096,7 @@ export default function CountPanel({
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     autoFocus={!newName}
-                    placeholder="მაგ. ლიმონათი ზედაზენი"
+                    placeholder="მაგ. ლიმონათი ზედაზენი — ან ბაზაში არსებული ბარკოდი"
                     className={`${inputClass} py-4 text-lg`}
                   />
                 </label>
