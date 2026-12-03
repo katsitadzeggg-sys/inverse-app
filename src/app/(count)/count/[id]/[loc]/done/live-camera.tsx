@@ -45,8 +45,8 @@ export default function LiveCamera({
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1440 },
+            width: { ideal: 3840 },
+            height: { ideal: 2880 },
           },
           audio: false,
         });
@@ -136,21 +136,32 @@ export default function LiveCamera({
     };
   }, []);
 
-  function shoot() {
+  // A frame grabbed from moving video can be blurred (Vera BB1, 03.12: 2 of 5):
+  // several frames are taken a moment apart and the sharpest one is kept.
+  async function shoot() {
     const v = video.current;
     if (!v || !v.videoWidth) return;
-    const c = document.createElement('canvas');
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    c.getContext('2d')!.drawImage(v, 0, 0);
-    c.toBlob(
+    setFlash((n) => n + 1);
+    let best: HTMLCanvasElement | null = null;
+    let bestScore = -1;
+    for (let i = 0; i < 4; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 90));
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext('2d')!.drawImage(v, 0, 0);
+      const score = sharpness(c);
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    best?.toBlob(
       (blob) => {
-        if (!blob) return;
-        onShot(new File([blob], `shelf-${Date.now()}.jpg`, { type: 'image/jpeg' }));
-        setFlash((n) => n + 1);
+        if (blob) onShot(new File([blob], `shelf-${Date.now()}.jpg`, { type: 'image/jpeg' }));
       },
       'image/jpeg',
-      0.9,
+      0.92,
     );
   }
 
@@ -202,4 +213,32 @@ export default function LiveCamera({
       </p>
     </div>
   );
+}
+
+/** How sharp a frame is: the spread of edges (Laplacian) on a small grey copy. */
+function sharpness(src: HTMLCanvasElement): number {
+  const w = 320;
+  const h = Math.round((src.height / src.width) * w);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(src, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const grey = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++)
+    grey[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+  let sum = 0;
+  let sq = 0;
+  let n = 0;
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const l = 4 * grey[i] - grey[i - 1] - grey[i + 1] - grey[i - w] - grey[i + w];
+      sum += l;
+      sq += l * l;
+      n++;
+    }
+  const mean = sum / n;
+  return sq / n - mean * mean;
 }
