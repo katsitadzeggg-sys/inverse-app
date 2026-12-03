@@ -1310,8 +1310,11 @@ export async function spreadBook(
 export async function mediaForExport(
   stocktakeId: string,
   shelf: string,
+  { training = false }: { training?: boolean } = {},
 ): Promise<{ name: string; url: string }[]> {
-  await requireSession();
+  const session = await requireSession();
+  // Photos for training the shelf model: owners/admins only.
+  if (training && session.profile.role !== 'owner' && session.profile.role !== 'admin') return [];
   const supabase = await createClient();
   let q = supabase
     .from('stocktake_media')
@@ -1319,6 +1322,7 @@ export async function mediaForExport(
     .eq('stocktake_id', stocktakeId)
     .order('created_at');
   if (shelf !== 'all') q = q.eq('location_id', shelf);
+  if (training) q = q.eq('kind', 'photo');
   const { data } = await q.returns<
     {
       path: string;
@@ -1333,8 +1337,12 @@ export async function mediaForExport(
   const sign = async (path: string) =>
     (await supabase.storage.from('stocktake-media').createSignedUrl(path, 60 * 30)).data
       ?.signedUrl ?? '';
+  // Training: whole-shelf photos only (no single-product shots), flat names.
+  const rows = training
+    ? (data ?? []).filter((m) => !/\/product-[^/]+$/.test(m.path))
+    : (data ?? []);
   const files = await Promise.all(
-    (data ?? []).map(async (m) => {
+    rows.map(async (m) => {
       // Fixed assets: one folder per inventory number; otherwise per shelf.
       const folder = (m.asset_checks?.inv_no ?? m.locations?.code ?? 'თარო').replace(
         /[\\/:*?"<>|]/g,
@@ -1343,8 +1351,11 @@ export async function mediaForExport(
       const n = (counters.get(folder) ?? 0) + 1;
       counters.set(folder, n);
       const ext = m.path.split('.').pop() ?? (m.kind === 'video' ? 'mp4' : 'jpg');
-      const name = `${folder}/${folder}_${String(n).padStart(2, '0')}`;
+      const name = training
+        ? `${folder}_${String(n).padStart(2, '0')}`
+        : `${folder}/${folder}_${String(n).padStart(2, '0')}`;
       const out = [{ name: `${name}.${ext}`, url: await sign(m.path) }];
+      if (training) return out;
       // A video's captioned poster frame goes next to it.
       if (m.poster_path) out.push({ name: `${name}_გარეკანი.jpg`, url: await sign(m.poster_path) });
       return out;

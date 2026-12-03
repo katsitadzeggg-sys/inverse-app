@@ -9,6 +9,59 @@ export const LIVE_KEY = 'inverse-live-camera';
 const GOODS = new Set(['bottle', 'cup', 'wine glass', 'vase', 'bowl', 'book', 'suitcase']);
 
 type Box = { x: number; y: number; w: number; h: number; score: number };
+type Detect = (v: HTMLVideoElement) => Promise<Box[]>;
+
+/**
+ * Our own shelf model (trained on shelf photos, one frame per item) when it is
+ * set up; the general model otherwise, or if ours fails to load. Both run on
+ * the phone. The model id and the workspace's publishable key come from the
+ * environment, so switching models needs no code change.
+ */
+async function loadDetector(): Promise<Detect> {
+  const modelId = process.env.NEXT_PUBLIC_SHELF_MODEL_ID;
+  const key = process.env.NEXT_PUBLIC_ROBOFLOW_PUBLISHABLE_KEY;
+  if (modelId && key) {
+    try {
+      const { InferenceEngine } = await import('inferencejs');
+      const engine = new InferenceEngine();
+      const worker = await engine.startWorkerByModelId(modelId, key, [
+        { scoreThreshold: 0.4, maxNumBoxes: 300 },
+      ]);
+      return async (v) => {
+        const frame = await createImageBitmap(v);
+        let found: {
+          confidence?: number;
+          bbox?: { x: number; y: number; width: number; height: number };
+        }[];
+        try {
+          found = (await engine.infer(worker, frame)) as typeof found;
+        } finally {
+          frame.close();
+        }
+        return found
+          .filter((d) => d.bbox)
+          .map((d) => ({
+            // Roboflow gives the centre of the box.
+            x: d.bbox!.x - d.bbox!.width / 2,
+            y: d.bbox!.y - d.bbox!.height / 2,
+            w: d.bbox!.width,
+            h: d.bbox!.height,
+            score: d.confidence ?? 0,
+          }));
+      };
+    } catch (e) {
+      console.warn('Shelf model did not load; using the general one.', e);
+    }
+  }
+  const tf = await import('@tensorflow/tfjs');
+  await tf.ready();
+  const cocoSsd = await import('@tensorflow-models/coco-ssd');
+  const model = await cocoSsd.load({ base: 'mobilenet_v2' });
+  return async (v) =>
+    (await model.detect(v, 100, 0.3))
+      .filter((d) => GOODS.has(d.class))
+      .map((d) => ({ x: d.bbox[0], y: d.bbox[1], w: d.bbox[2], h: d.bbox[3], score: d.score }));
+}
 
 /**
  * The shelf camera with live frames (Giorgi, 03.12). Opens the phone's back
@@ -55,10 +108,7 @@ export default function LiveCamera({
         v.srcObject = stream;
         await v.play();
         setStatus('მოდელს ვტვირთავ…');
-        const tf = await import('@tensorflow/tfjs');
-        await tf.ready();
-        const cocoSsd = await import('@tensorflow-models/coco-ssd');
-        const model = await cocoSsd.load({ base: 'mobilenet_v2' });
+        const detect = await loadDetector();
         if (stopped) return;
         setStatus('');
 
@@ -102,16 +152,7 @@ export default function LiveCamera({
           busy = true;
           last = t;
           try {
-            const found = await model.detect(v, 100, 0.3);
-            boxes = found
-              .filter((d) => GOODS.has(d.class))
-              .map((d) => ({
-                x: d.bbox[0],
-                y: d.bbox[1],
-                w: d.bbox[2],
-                h: d.bbox[3],
-                score: d.score,
-              }));
+            boxes = await detect(v);
             setCount(boxes.length);
           } catch {
             // A dropped frame: the next one is tried.

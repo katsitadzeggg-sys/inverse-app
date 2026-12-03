@@ -27,10 +27,10 @@ export default function ExportBox({
     .filter((s, i, a) => a.findIndex((x) => x.id === s.id) === i)
     .sort((a, b) => a.code.localeCompare(b.code));
 
-  async function downloadMedia() {
+  async function downloadMedia(training = false) {
     setBusy('ვამზადებ…');
     try {
-      const files = await mediaForExport(stocktakeId, shelf);
+      const files = await mediaForExport(stocktakeId, shelf, { training });
       if (!files.length) {
         setBusy('ფოტო/ვიდეო არ არის');
         setTimeout(() => setBusy(null), 2000);
@@ -52,7 +52,9 @@ export default function ExportBox({
       const url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${number}_${shelfCode}_ფოტო.zip`;
+      a.download = training
+        ? `${number}_${shelfCode}_გაწვრთნისთვის.zip`
+        : `${number}_${shelfCode}_ფოტო.zip`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setBusy(null);
@@ -84,9 +86,20 @@ export default function ExportBox({
       <a href={`/count/${stocktakeId}/export?shelf=${shelf}`} className={key}>
         📊 Excel
       </a>
-      <button type="button" onClick={downloadMedia} disabled={!!busy} className={key}>
+      <button type="button" onClick={() => downloadMedia()} disabled={!!busy} className={key}>
         {busy ?? '🖼 ფოტო/ვიდეო (ZIP)'}
       </button>
+      {!rooms && (
+        <button
+          type="button"
+          onClick={() => downloadMedia(true)}
+          disabled={!!busy}
+          className={key}
+          title="მხოლოდ თაროების ფოტოები, ერთ საქაღალდეში — თაროს მოდელის გასაწვრთნელად"
+        >
+          🧠 ფოტოები გაწვრთნისთვის (ZIP)
+        </button>
+      )}
     </div>
   );
 }
