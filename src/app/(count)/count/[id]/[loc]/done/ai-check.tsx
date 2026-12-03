@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { aiCheckShelf, AiResult } from '../../../ai-actions';
 import ShelfHud from './shelf-hud';
@@ -158,7 +158,9 @@ export default function AiCheck({
   /** Signed URL per storage path, to draw the AI's frames on the photos. */
   urls: Record<string, string>;
 }) {
-  const [pending, start] = useTransition();
+  // Not a transition: a pending async transition holds back the page's other
+  // navigations, so "✓ დახურვა" waited for the check (Giorgi, 03.12).
+  const [pending, setPending] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const router = useRouter();
   // A counter cannot read stored checks: their own run is shown from its answer.
@@ -170,7 +172,8 @@ export default function AiCheck({
 
   function run() {
     setMsg(videos.length ? 'ვიდეოებიდან კადრებს ვჭრი…' : 'ფოტოებს ვამოწმებ…');
-    start(async () => {
+    setPending(true);
+    void (async () => {
       const frames: string[] = [];
       const per = Math.max(2, Math.min(6, Math.floor(16 / Math.max(1, videos.length))));
       let lost = 0;
@@ -186,7 +189,10 @@ export default function AiCheck({
         error: String(e).slice(0, 200),
         result: undefined,
       }));
-      if (r.error) return setMsg(r.error);
+      if (r.error) {
+        setPending(false);
+        return setMsg(r.error);
+      }
       if ('frameUrls' in r && r.frameUrls) setFrameUrls(r.frameUrls);
       if (r.result)
         setFresh({
@@ -195,8 +201,9 @@ export default function AiCheck({
           images: photos + frames.length,
         });
       setMsg(lost ? `მზადაა. ${lost} ვიდეოდან კადრი ვერ ამოვიღე.` : null);
+      setPending(false);
       router.refresh();
-    });
+    })();
   }
 
   const flagged = last?.result.items.filter((i) => i.status !== 'match').length ?? 0;

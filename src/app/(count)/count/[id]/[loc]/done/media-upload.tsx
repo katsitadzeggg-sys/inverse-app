@@ -2,7 +2,7 @@
 
 import { photoQuality } from '@/lib/photo-quality';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { currentPosition } from '@/lib/geo';
 import { captionLines, captionPhoto, videoPoster } from '@/lib/caption';
@@ -63,6 +63,11 @@ export default function MediaUpload({
   // Shown right away from the phone, before the page reloads.
   const [added, setAdded] = useState<Item[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  // Shots in flight: the buttons stay open, each shot uploads on its own and
+  // the page reloads once, after the last (Giorgi, 03.12: "the next photo
+  // waits until the first is uploaded").
+  const inFlight = useRef(0);
+  const [uploading, setUploading] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // A photo that looks too blurred / dark: retake, or keep it anyway.
   const [weak, setWeak] = useState<{ file: File; reason: string } | null>(null);
@@ -78,6 +83,8 @@ export default function MediaUpload({
 
   async function upload(file: File, kind: 'photo' | 'video') {
     setError(null);
+    inFlight.current += 1;
+    setUploading(inFlight.current);
     try {
       setBusy('ვიღებ მდებარეობას…');
       const pos = await currentPosition(6000);
@@ -196,8 +203,12 @@ export default function MediaUpload({
           : `ვერ აიტვირთა: ${msg}`,
       );
     }
-    setBusy(null);
-    if (!isOffline()) router.refresh();
+    inFlight.current -= 1;
+    setUploading(inFlight.current);
+    if (inFlight.current === 0) {
+      setBusy(null);
+      if (!isOffline()) router.refresh();
+    }
   }
 
   const button =
@@ -213,7 +224,6 @@ export default function MediaUpload({
             accept="image/*"
             capture="environment"
             className="hidden"
-            disabled={!!busy}
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
@@ -228,7 +238,6 @@ export default function MediaUpload({
             accept="video/*"
             capture="environment"
             className="hidden"
-            disabled={!!busy}
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
@@ -271,7 +280,11 @@ export default function MediaUpload({
           </div>
         </div>
       )}
-      {busy && <p className="text-center text-sm text-ink-soft">{busy}</p>}
+      {(busy || uploading > 0) && (
+        <p className="text-center text-sm text-ink-soft">
+          {uploading > 1 ? `იტვირთება ${uploading} ფაილი… შეგიძლია გადაიღო შემდეგი.` : busy}
+        </p>
+      )}
       {error && <p className="text-sm text-mismatch">{error}</p>}
       {!showItems && compact && items.length + added.length > 0 && (
         <p className="text-center text-sm text-match">
