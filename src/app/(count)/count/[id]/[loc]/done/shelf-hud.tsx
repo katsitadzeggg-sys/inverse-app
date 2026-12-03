@@ -21,7 +21,10 @@ export default function ShelfHud({
   urls,
   focus = null,
   wide = false,
+  onPick,
 }: {
+  /** A frame tapped: the list below goes to its product (Giorgi, 03.12). */
+  onPick?: (idx: number) => void;
   result: AiResult;
   /** The product picked in the list below: its frames stand out, the rest fade. */
   focus?: number | null;
@@ -90,7 +93,17 @@ export default function ShelfHud({
               return (
                 <div
                   key={n}
-                  className="absolute"
+                  role={onPick ? 'button' : undefined}
+                  tabIndex={onPick ? 0 : undefined}
+                  onClick={
+                    onPick
+                      ? (e) => {
+                          e.stopPropagation();
+                          onPick(b.idx);
+                        }
+                      : undefined
+                  }
+                  className={onPick ? 'absolute cursor-pointer' : 'absolute'}
                   style={{
                     left: `${b.x0 * 100}%`,
                     top: `${b.y0 * 100}%`,
@@ -133,7 +146,8 @@ export default function ShelfHud({
         ))}
       </div>
       <p className="text-xs text-ink-faint">
-        ჩარჩოები მიახლოებითია: AI აჩვენებს, სად დაინახა პროდუქტი. რაოდენობა და % ქვემოთ ცხრილშია.
+        ჩარჩოები მიახლოებითია: AI აჩვენებს, სად დაინახა პროდუქტი. ჩარჩოზე დაჭერით ქვემოთ ცხრილში მის
+        სტრიქონზე გადახვალ.
       </p>
     </div>
   );

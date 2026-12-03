@@ -234,6 +234,12 @@ export default function AiCheck({
             urls={{ ...urls, ...frameUrls }}
             focus={focus}
             wide={wide}
+            onPick={(n) => {
+              setFocus(n);
+              document
+                .getElementById(`ai-row-${n}`)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
           />
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -250,6 +256,7 @@ export default function AiCheck({
                 {last.result.items.map((i, n) => (
                   <tr
                     key={n}
+                    id={`ai-row-${n}`}
                     onClick={() => {
                       const img = i.boxes?.[0]?.image;
                       if (img == null) return;
@@ -259,7 +266,7 @@ export default function AiCheck({
                         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     }}
                     title={i.boxes?.length ? 'ფოტოზე ჩვენება' : undefined}
-                    className={`border-t border-rule/50 align-top ${i.boxes?.length ? 'cursor-pointer hover:bg-paper-sunk' : ''} ${focus === n ? 'bg-paper-sunk' : ''}`}
+                    className={`scroll-mt-20 border-t border-rule/50 align-top ${i.boxes?.length ? 'cursor-pointer hover:bg-paper-sunk' : ''} ${focus === n ? 'bg-review/15 outline outline-2 outline-review' : ''}`}
                   >
                     <td className={`py-1 pr-2 font-semibold ${tone[i.status]}`}>
                       {mark[i.status]}
