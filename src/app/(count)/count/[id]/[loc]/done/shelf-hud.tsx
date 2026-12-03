@@ -129,8 +129,15 @@ export default function ShelfHud({
                         borderLeft: `2px solid ${c}`,
                       }}
                     >
-                      <span className="block truncate">{b.item.name}</span>
+                      <span className="block truncate">
+                        {/* How many the photo shows, right on the frame (Giorgi, 03.12). */}
+                        <b className="mr-1 text-[12px]" style={{ color: c }}>
+                          ×{b.item.detected}
+                        </b>
+                        {b.item.name}
+                      </span>
                       <span className="font-hud block" style={{ color: c }}>
+                        {b.item.counted != null && `დათვლ. ${b.item.counted} · `}
                         {b.item.code && `${b.item.code} · `}
                         {Math.round(b.item.confidence * 100)}%
                       </span>
