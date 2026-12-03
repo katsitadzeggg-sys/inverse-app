@@ -30,6 +30,7 @@ async function loadDetector(): Promise<Detect> {
       return async (v) => {
         const frame = await createImageBitmap(v);
         let found: {
+          class?: string;
           confidence?: number;
           bbox?: { x: number; y: number; width: number; height: number };
         }[];
@@ -39,7 +40,8 @@ async function loadDetector(): Promise<Detect> {
           frame.close();
         }
         return found
-          .filter((d) => d.bbox)
+          // The model also has a placeholder background class: products only.
+          .filter((d) => d.bbox && !/^background/.test(d.class ?? ''))
           .map((d) => ({
             // Roboflow gives the centre of the box.
             x: d.bbox!.x - d.bbox!.width / 2,

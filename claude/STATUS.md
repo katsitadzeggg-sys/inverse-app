@@ -22,8 +22,8 @@
 ### Roboflow (workspace giorgis-workspace-iiwdn, პროექტი shelf-inventory-o4lvq)
 - v1: 67 მონიშნული ფოტო, 2080 ჩარჩო, კლასი `product`; NAS (89 მოდელი, map50 ≤ 93.9).
 - NAS მოდელი hosted-ზე კარგად ცნობს ცალკეულ ბოთლებს (შემოწმდა inverse.ge/photos/app-ai-shelf-2.webp), მაგრამ ბრაუზერში (tfjs) და ONNX-ად ვერ იტვირთება (NAS child — ნებართვა არ არის).
-- 03.12 გაეშვა rfdetr-nano (training 1b44df0758244d07a8fe) v1-ზე — ბრაუზერისთვის. დასრულების შემდეგ: model id → Vercel env, ტელეფონზე ტესტი.
-- ⚠ ექსტრას ფოტოების ატვირთვამდე Roboflow-ში გამოსართავია მონაცემების გამოყენება/ლიცენზირება (Project/Workspace Settings) — Giorgi.
+- 03.12 rfdetr-nano (giorgis-workspace-iiwdn/shelf-inventory-o4lvq-1-rfdetr-nano-t2, map50 90.1) — ბრაუზერში იტვირთება; Vercel env დაყენებულია (production+preview), ცოცხალი კამერა ამ მოდელს იყენებს. ტელეფონზე ტესტი — Giorgi.
+- Workspace Settings → Project Settings → „Data Licensing and Model Training“ გამორთულია (03.12). Public Projects-ის ჩამრთველი Core-ზე არ იცვლება; საჯარო პროექტი არ არის. პლანი: Core.
 
 ### შემდეგი
 - nano-ს შემდეგ: env, ცოცხალი ტესტი (ბოქსის ცენტრი/კუთხე სწორად ჯდება?).
