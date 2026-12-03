@@ -170,7 +170,7 @@ export default function SitesGrid({ rows }: { rows: SiteRow[] }) {
       {
         headerName: 'მოქმედება',
         colId: 'actions',
-        width: 240,
+        width: 320,
         sortable: false,
         filter: false,
         cellRenderer: (p: ICellRendererParams<SiteRow>) =>
@@ -183,6 +183,12 @@ export default function SitesGrid({ rows }: { rows: SiteRow[] }) {
               >
                 ✎ რედაქტირება
               </button>
+              <Link
+                href={`/manage/sites/${p.data.id}/layout`}
+                className="rounded-full px-2.5 py-1 text-xs font-medium text-[#155c39] hover:bg-[#e8f3ed]"
+              >
+                📐 გეგმა
+              </Link>
               <DeleteSite id={p.data.id} name={p.data.name} />
             </span>
           ) : null,

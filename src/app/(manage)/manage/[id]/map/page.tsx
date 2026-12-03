@@ -7,6 +7,7 @@ import type { Stocktake } from '@/types/database';
 import { productShelves, warehousePool, type FoundProduct } from '@/lib/shelf-finder';
 import AutoRefresh from './auto-refresh';
 import MapView, { type MapTile } from './map-view';
+import { cleanLayout } from '@/lib/rack-layout';
 
 /**
  * Live map of a warehouse: every shelf as a tile, coloured by state — not
@@ -25,7 +26,7 @@ export default async function StocktakeMap({
   const view3d = sp.view === '3d';
   const focus: 'missed' | 'review' | null =
     sp.focus === 'missed' || sp.focus === 'review' ? sp.focus : null;
-  await requireSession();
+  const { profile } = await requireSession();
   const supabase = await createClient();
   const { data: st } = await supabase
     .from('stocktakes')
@@ -143,6 +144,18 @@ export default async function StocktakeMap({
           tiles.set(s.locationId, { id: s.locationId, code: s.code, state: 'idle' });
   }
 
+  // The warehouse's own plan, drawn on its page (sites.layout).
+  const siteName = st.branch || st.client_name || st.name;
+  const { data: site } = await supabase
+    .from('sites')
+    .select('*')
+    .eq('company_id', st.company_id)
+    .eq('name', siteName)
+    .maybeSingle<{ id: string; layout?: unknown }>();
+  const plan = cleanLayout(site?.layout);
+  const manager = profile.role === 'owner' || profile.role === 'admin';
+  const planHref = site && manager ? `/manage/sites/${site.id}/layout` : null;
+
   const base = `/manage/${id}/map`;
   const q = (o: Record<string, string | null>) => {
     const u = new URLSearchParams();
@@ -204,6 +217,8 @@ export default async function StocktakeMap({
         focus={focus}
         focused={focused}
         initialQuery={typeof sp.find === 'string' ? sp.find : ''}
+        plan={plan}
+        planHref={planHref}
       />
     </div>
   );

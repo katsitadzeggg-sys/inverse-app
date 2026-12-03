@@ -7,6 +7,7 @@ import { normKey } from '@/lib/text';
 import { shelfKey, type FoundProduct } from '@/lib/shelf-finder';
 import { findOnMap } from './actions';
 import Map3D from './map-3d';
+import type { SiteLayout } from '@/lib/rack-layout';
 
 export type MapTile = {
   id: string;
@@ -52,6 +53,8 @@ export default function MapView({
   focus,
   focused,
   initialQuery,
+  plan = null,
+  planHref = null,
 }: {
   stocktakeId: string;
   tiles: MapTile[];
@@ -59,6 +62,10 @@ export default function MapView({
   focus: 'missed' | 'review' | null;
   focused: FoundProduct[];
   initialQuery: string;
+  /** The warehouse's plan (where its racks stand), if drawn. */
+  plan?: SiteLayout | null;
+  /** Where the plan is drawn, for managers. */
+  planHref?: string | null;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [found, setFound] = useState<FoundProduct[] | null>(null);
@@ -264,7 +271,17 @@ export default function MapView({
       )}
 
       {all > 0 && view3d ? (
-        <Map3D rows={rows} lit={[...lit]} target={target} />
+        <>
+          <Map3D rows={rows} lit={[...lit]} target={target} plan={plan} />
+          {planHref && (
+            <a href={planHref} className="w-fit text-sm font-semibold text-accent underline">
+              📐{' '}
+              {plan
+                ? 'საწყობის გეგმის შეცვლა'
+                : 'საწყობის გეგმის დახატვა (სტელაჟები თავიანთ ადგილზე)'}
+            </a>
+          )}
+        </>
       ) : all === 0 ? (
         <p className="text-sm text-ink-soft">
           ჯერ არცერთი თარო არ არის: ჩატვირთე ნაშთი თაროს სვეტით ან დაიწყე დათვლა.

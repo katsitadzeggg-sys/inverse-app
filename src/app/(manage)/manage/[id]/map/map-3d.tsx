@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AISLE, DEP, SEC, dirOf, placeShelves, type SiteLayout } from '@/lib/rack-layout';
 
 export type Tile = {
   id: string;
@@ -25,79 +26,25 @@ const STATE: Record<Tile['state'], string> = {
   idle: 'დასათვლელი',
 };
 
-/**
- * Shelf numbering as on the website's map: letters, a dash, the number with
- * two digits — "A--1" → "A-01", "m118" → "M-118", "K02" → "K-02". Codes of
- * another shape keep their parts, joined by single dashes.
- */
-export const shelfLabel = (code: string) => {
-  const s = code.trim().toUpperCase();
-  const m = s.match(/^([A-Zა-ჰ]+)[\s\-._/]*(\d+)$/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}`;
-  return s.replace(/[\s\-._/]+/g, '-');
-};
-/** The rack (aisle) a shelf stands in: "A-01" → "A", "D-G-1" → "D-G". */
-const rackOf = (label: string) => {
-  const parts = label.split('-');
-  return parts.length > 1 ? parts.slice(0, -1).join('-') : label.match(/^[^\d]+/)?.[0] || '#';
-};
-const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
-
-// Sizes in metres, as on inverse.ge's demo: a section 1 m wide, 0.9 m deep,
-// four levels; racks stand back to back in pairs with a 2.4 m aisle between.
-const SEC = 1;
-const DEP = 0.9;
+// Four levels of shelving.
 const LV = 4;
 const LSTEP = 0.62;
 const UH = 0.15 + LV * LSTEP;
-const AISLE = 2.4;
-const CROSS = 3; // the main aisle between blocks
-const MAX_RUN = 30; // a longer rack continues on the next line
 
-type Sec = { tile: Tile; label: string; x: number; z: number; rack: string };
+type Sec = { tile: Tile; label: string; x: number; z: number; rack: string; rot: number };
 type Rack = { k: string; secs: Sec[]; ok: number; diff: number; todo: number };
 
-/**
- * Lays the racks out like a warehouse: racks of up to 30 sections, paired
- * back to back with an aisle between pairs, the pairs in blocks side by side
- * so the floor comes out roughly square. No plan of the real building yet —
- * that will come with saved warehouse layouts.
- */
-function layout(tiles: Tile[]) {
-  const byRack = new Map<string, { tile: Tile; label: string }[]>();
-  for (const t of tiles) {
-    const label = shelfLabel(t.code);
-    const k = rackOf(label);
-    byRack.set(k, [...(byRack.get(k) ?? []), { tile: t, label }]);
-  }
-  const keys = [...byRack.keys()].sort(natural);
-  // Each line: one rack, or a part of a long one.
-  const lines: { k: string; list: { tile: Tile; label: string }[] }[] = [];
-  for (const k of keys) {
-    const list = byRack.get(k)!.sort((a, b) => natural(a.label, b.label));
-    for (let i = 0; i < list.length; i += MAX_RUN)
-      lines.push({ k, list: list.slice(i, i + MAX_RUN) });
-  }
-  const run = Math.min(MAX_RUN, Math.max(1, ...lines.map((l) => l.list.length)));
-  const pairs = Math.ceil(lines.length / 2);
-  const pairDepth = 2 * DEP + AISLE;
-  const blocks = Math.max(1, Math.round(Math.sqrt((pairs * pairDepth) / (run * SEC + CROSS))));
-  const perBlock = Math.ceil(pairs / blocks);
-  const blockW = run * SEC + CROSS;
-
-  const secs: Sec[] = [];
-  lines.forEach((line, i) => {
-    const pair = Math.floor(i / 2);
-    const block = Math.floor(pair / perBlock);
-    const inBlock = pair % perBlock;
-    const z = inBlock * pairDepth + (i % 2) * DEP;
-    const x0 = block * blockW;
-    line.list.forEach(({ tile, label }, j) =>
-      secs.push({ tile, label, x: x0 + j * SEC + SEC / 2, z, rack: line.k }),
-    );
-  });
-  const W = Math.max(...secs.map((s) => s.x)) + SEC / 2;
-  const D = Math.max(...secs.map((s) => s.z)) + DEP / 2;
+/** Racks where the warehouse's plan puts them, or laid out by themselves. */
+function layout(tiles: Tile[], plan: SiteLayout | null) {
+  const { placed, racks: keys, W, D } = placeShelves(tiles, plan);
+  const secs: Sec[] = placed.map((p) => ({
+    tile: p.item,
+    label: p.label,
+    x: p.x,
+    z: p.z,
+    rack: p.rack,
+    rot: p.rot,
+  }));
   const racks: Rack[] = keys.map((k) => {
     const list = secs.filter((s) => s.rack === k);
     return {
@@ -108,7 +55,7 @@ function layout(tiles: Tile[]) {
       todo: list.filter((s) => s.tile.state === 'idle' || s.tile.state === 'counting').length,
     };
   });
-  return { secs, racks, W, D };
+  return { secs, racks, W, D, planned: new Set(Object.keys(plan?.racks ?? {})) };
 }
 
 /**
@@ -123,10 +70,13 @@ export default function Map3D({
   rows,
   lit = [],
   target = null,
+  plan: sitePlan = null,
 }: {
   rows: { row: string; tiles: Tile[] }[];
   lit?: string[];
   target?: string | null;
+  /** The warehouse's own plan of where its racks stand, if drawn. */
+  plan?: SiteLayout | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const api = useRef<{
@@ -144,7 +94,11 @@ export default function Map3D({
 
   // Rebuild only when the shelves or their states change.
   const data = JSON.stringify(rows.flatMap((r) => r.tiles));
-  const plan = useMemo(() => layout(JSON.parse(data) as Tile[]), [data]);
+  const planKey = JSON.stringify(sitePlan);
+  const plan = useMemo(
+    () => layout(JSON.parse(data) as Tile[], JSON.parse(planKey) as SiteLayout | null),
+    [data, planKey],
+  );
   const latest = useRef({ litKey, target });
   useEffect(() => {
     latest.current = { litKey, target };
@@ -154,7 +108,7 @@ export default function Map3D({
   useEffect(() => {
     const el = ref.current;
     if (!el || !plan.secs.length) return;
-    const { secs, W, D } = plan;
+    const { secs, W, D, planned } = plan;
     let disposed = false;
     let cleanup = () => {};
 
@@ -223,6 +177,24 @@ export default function Map3D({
       ) => bakeList.set(col, [...(bakeList.get(col) ?? []), [bw, bh, bd, x, y, z]]);
       let seed = 11;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      // A box given along the rack (lx, bw) and across it (lz, bd), turned
+      // with the rack.
+      const put = (
+        s: Sec,
+        col: string,
+        bw: number,
+        bh: number,
+        bd: number,
+        lx: number,
+        y: number,
+        lz: number,
+      ) => {
+        const [ux, uz] = dirOf(s.rot);
+        const x = s.x + lx * ux - lz * uz;
+        const z = s.z + lx * uz + lz * ux;
+        if (ux !== 0) bake(col, bw, bh, bd, x, y, z);
+        else bake(col, bd, bh, bw, x, y, z);
+      };
       for (const s of secs) {
         for (const [a, b] of [
           [-1, -1],
@@ -230,38 +202,31 @@ export default function Map3D({
           [1, -1],
           [1, 1],
         ])
-          bake(
-            '#2346B8',
-            0.06,
-            UH,
-            0.06,
-            s.x + a * (SEC / 2 - 0.03),
-            UH / 2,
-            s.z + b * (DEP / 2 - 0.03),
-          );
+          put(s, '#2346B8', 0.06, UH, 0.06, a * (SEC / 2 - 0.03), UH / 2, b * (DEP / 2 - 0.03));
         const base = new THREE.Color(COLOR[s.tile.state]);
         const cols = [0, 0.07, -0.08].map(
           (d) => '#' + base.clone().offsetHSL(0, 0, d).getHexString(),
         );
         for (let l = 0; l < LV; l++) {
           const y = 0.1 + l * LSTEP;
-          bake('#D8C29A', SEC - 0.06, 0.03, DEP - 0.04, s.x, y, s.z);
-          bake('#F26A1B', SEC - 0.06, 0.06, 0.04, s.x, y - 0.02, s.z + DEP / 2 - 0.02);
-          bake('#F26A1B', SEC - 0.06, 0.06, 0.04, s.x, y - 0.02, s.z - DEP / 2 + 0.02);
+          put(s, '#D8C29A', SEC - 0.06, 0.03, DEP - 0.04, 0, y, 0);
+          put(s, '#F26A1B', SEC - 0.06, 0.06, 0.04, 0, y - 0.02, DEP / 2 - 0.02);
+          put(s, '#F26A1B', SEC - 0.06, 0.06, 0.04, 0, y - 0.02, -DEP / 2 + 0.02);
           let x = -SEC / 2 + 0.05;
           const end = SEC / 2 - 0.05 - rnd() * 0.25;
           while (x < end) {
             const bw = 0.08 + rnd() * 0.14;
             if (x + bw > SEC / 2 - 0.04) break;
             const bh = 0.14 + rnd() * 0.24;
-            bake(
+            put(
+              s,
               cols[Math.floor(rnd() * 3)],
               bw - 0.015,
               bh,
               DEP - 0.14 - rnd() * 0.1,
-              s.x + x + bw / 2,
+              x + bw / 2,
               y + 0.015 + bh / 2,
-              s.z,
+              0,
             );
             x += bw;
           }
@@ -329,10 +294,21 @@ export default function Map3D({
         return s;
       };
       // Rack letters (orange, as on the site) at the start of each rack line.
-      // Back-to-back racks: the front one is named at its left end, the back
-      // one at its right end, so the two letters never sit on each other.
+      // A rack placed on the plan is named before its first section. Laid out
+      // by themselves, back-to-back racks: the front one at its left end, the
+      // back one at its right end, so the two letters never sit on each other.
       const ends = new Map<string, { rack: string; z: number; min: number; max: number }>();
+      const named = new Set<string>();
       for (const s of secs) {
+        if (planned.has(s.rack)) {
+          if (named.has(s.rack)) continue;
+          named.add(s.rack);
+          const [ux, uz] = dirOf(s.rot);
+          const t = sprite(s.rack, '#F5A524', '#0b1220', 0.6);
+          t.position.set(s.x - ux * 0.9, UH + 0.5, s.z - uz * 0.9);
+          scene.add(t);
+          continue;
+        }
         const key = `${s.rack}|${s.z}`;
         const e = ends.get(key) ?? { rack: s.rack, z: s.z, min: s.x, max: s.x };
         e.min = Math.min(e.min, s.x);
@@ -340,7 +316,7 @@ export default function Map3D({
         ends.set(key, e);
       }
       for (const e of ends.values()) {
-        const back = Math.round((e.z % (2 * DEP + AISLE)) / DEP) === 1;
+        const back = Math.round(((e.z - DEP / 2) % (2 * DEP + AISLE)) / DEP) === 1;
         const t = sprite(e.rack, '#F5A524', '#0b1220', 0.6);
         t.position.set(back ? e.max + 0.9 : e.min - 0.9, UH + 0.5, e.z);
         scene.add(t);
@@ -389,7 +365,8 @@ export default function Map3D({
       const cube = new THREE.BoxGeometry(1, 1, 1);
       const hits = secs.map((s) => {
         const m = new THREE.Mesh(cube, hitMat);
-        m.scale.set(SEC, UH + 0.1, DEP + 0.08);
+        const along = dirOf(s.rot)[0] !== 0;
+        m.scale.set(along ? SEC : DEP + 0.08, UH + 0.1, along ? DEP + 0.08 : SEC);
         m.position.set(s.x, (UH + 0.1) / 2, s.z);
         m.userData.s = s;
         scene.add(m);
@@ -405,7 +382,8 @@ export default function Map3D({
       hoverBox.visible = false;
       scene.add(hoverBox);
       const glow = (m: InstanceType<typeof THREE.Mesh>, s: Sec) => {
-        m.scale.set(SEC + 0.04, UH + 0.14, DEP + 0.12);
+        const along = dirOf(s.rot)[0] !== 0;
+        m.scale.set(along ? SEC + 0.04 : DEP + 0.12, UH + 0.14, along ? DEP + 0.12 : SEC + 0.04);
         m.position.set(s.x, (UH + 0.1) / 2, s.z);
       };
 
@@ -472,7 +450,10 @@ export default function Map3D({
           if (!list.length) return;
           const x = list.reduce((a, s) => a + s.x, 0) / list.length;
           const z = list.reduce((a, s) => a + s.z, 0) / list.length;
-          const len = Math.max(...list.map((s) => s.x)) - Math.min(...list.map((s) => s.x));
+          const len = Math.max(
+            Math.max(...list.map((s) => s.x)) - Math.min(...list.map((s) => s.x)),
+            Math.max(...list.map((s) => s.z)) - Math.min(...list.map((s) => s.z)),
+          );
           const d = Math.max(11, len * 0.9);
           go(new THREE.Vector3(x - d * 0.2, d * 0.6, z + d * 0.8), new THREE.Vector3(x, 0.8, z));
         },
