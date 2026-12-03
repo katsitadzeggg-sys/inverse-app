@@ -163,7 +163,7 @@ export default function AiCheck({
   const [pending, setPending] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const router = useRouter();
-  // A counter cannot read stored checks: their own run is shown from its answer.
+  // The run just made, shown at once (the page reads stored checks on reload).
   const [fresh, setFresh] = useState<{ result: AiResult; at: string; images: number } | null>(null);
   // Signed URLs of the video frames this run stored (the page signs them on reload).
   const [frameUrls, setFrameUrls] = useState<Record<string, string>>({});

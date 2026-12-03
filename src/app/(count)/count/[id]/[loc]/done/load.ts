@@ -119,16 +119,17 @@ export async function loadShelf(id: string, loc: string) {
     }),
   );
   const isManager = profile.role === 'owner' || profile.role === 'admin';
-  const { data: ai } = isManager
-    ? await supabase
-        .from('shelf_ai_checks')
-        .select('result, created_at, photos')
-        .eq('stocktake_id', id)
-        .eq('location_id', loc)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle<{ result: AiResult; created_at: string; photos: number }>()
-    : { data: null };
+  // Managers see the shelf's last check; a counter, the last one they ran (0077).
+  let aiQuery = supabase
+    .from('shelf_ai_checks')
+    .select('result, created_at, photos')
+    .eq('stocktake_id', id)
+    .eq('location_id', loc);
+  if (!isManager) aiQuery = aiQuery.eq('created_by', userId);
+  const { data: ai } = await aiQuery
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ result: AiResult; created_at: string; photos: number }>();
   const lastAi = ai ? { result: ai.result, at: ai.created_at, images: ai.photos } : null;
   // Video frames the last check stored: signed here so its boxes are drawn again.
   const mediaPaths = new Set((media ?? []).flatMap((m) => [m.path, m.poster_path]));
