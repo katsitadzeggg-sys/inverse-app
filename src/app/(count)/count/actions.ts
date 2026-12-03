@@ -462,8 +462,17 @@ function nameStems(q: string): string[] {
     .slice(0, 6);
 }
 
-/** Exact barcode or SKU first; otherwise a name search. */
-export async function findProducts(query: string): Promise<ProductHit[]> {
+/**
+ * Exact barcode or SKU first; then part of a barcode; otherwise a name search.
+ * Part of a barcode (Giorgi, 03.12): a code the camera cannot read (worn, on
+ * clear glass) can be typed in part — 4 to 12 digits from its end or middle —
+ * and the products whose codes hold those digits come up to pick from,
+ * those whose code ends in them first.
+ */
+export async function findProducts(
+  query: string,
+  { partial = true }: { partial?: boolean } = {},
+): Promise<ProductHit[]> {
   const session = await requireSession();
   const q = query.trim();
   if (!q) return [];
@@ -485,6 +494,48 @@ export async function findProducts(query: string): Promise<ProductHit[]> {
   if (alt.length) {
     const { data } = await supabase.from('products').select(cols).in('id', alt).eq('active', true);
     if (data?.length) return (data as ProductHit[]).map((p) => ({ ...p, codes: [q] }));
+  }
+  const digits = q.replace(/\s+/g, '');
+  if (partial && /^\d{4,12}$/.test(digits)) {
+    const [{ data: main }, { data: other }] = await Promise.all([
+      supabase
+        .from('products')
+        .select(cols)
+        .eq('company_id', session.company.id)
+        .eq('active', true)
+        .like('barcode', `%${digits}%`)
+        .limit(30),
+      supabase
+        .from('product_barcodes')
+        .select('product_id, barcode')
+        .eq('company_id', session.company.id)
+        .like('barcode', `%${digits}%`)
+        .limit(30),
+    ]);
+    const hits = new Map<string, ProductHit>();
+    for (const p of (main ?? []) as ProductHit[]) hits.set(p.id, p);
+    const extra = ((other ?? []) as { product_id: string; barcode: string }[]).filter(
+      (r) => !hits.has(r.product_id),
+    );
+    if (extra.length) {
+      const { data } = await supabase
+        .from('products')
+        .select(cols)
+        .in(
+          'id',
+          extra.map((r) => r.product_id),
+        )
+        .eq('active', true);
+      for (const p of (data ?? []) as ProductHit[]) {
+        const codes = extra.filter((r) => r.product_id === p.id).map((r) => r.barcode);
+        hits.set(p.id, { ...p, codes });
+      }
+    }
+    if (hits.size) {
+      const ends = (p: ProductHit) =>
+        [p.barcode ?? '', ...(p.codes ?? [])].some((c) => c.endsWith(digits)) ? 0 : 1;
+      return [...hits.values()].sort((a, b) => ends(a) - ends(b)).slice(0, 15);
+    }
   }
   // By words, in any order, each by its stem: "ფროში ბროწეულის" finds
   // "ფროშის … – ბროწეული" (Georgian case endings differ from the name's).

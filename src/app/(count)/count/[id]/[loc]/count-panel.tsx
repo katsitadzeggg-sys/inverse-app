@@ -189,7 +189,7 @@ export default function CountPanel({
   }, [stocktakeId, locationId]);
 
   /** Lookup in the products kept on the phone (no connection). */
-  function localFind(q: string): ProductHit[] {
+  function localFind(q: string, partial = false): ProductHit[] {
     const t = q.trim().toLowerCase();
     const exact = catalog.filter(
       (p) =>
@@ -198,6 +198,15 @@ export default function CountPanel({
         !!p.codes?.some((c) => sameBarcode(c, q)),
     );
     if (exact.length) return exact;
+    const digits = t.replace(/\s+/g, '');
+    if (partial && /^\d{4,12}$/.test(digits)) {
+      const has = (p: ProductHit) =>
+        [p.barcode ?? '', ...(p.codes ?? [])].some((c) => c.includes(digits));
+      const ends = (p: ProductHit) =>
+        [p.barcode ?? '', ...(p.codes ?? [])].some((c) => c.endsWith(digits)) ? 0 : 1;
+      const part = catalog.filter(has).sort((a, b) => ends(a) - ends(b));
+      if (part.length) return part.slice(0, 15);
+    }
     const stems = t
       .split(/\s+/)
       .filter(Boolean)
@@ -363,7 +372,11 @@ export default function CountPanel({
     if (scanned.current && newOpen) return;
     setQuery(q);
     start(async () => {
-      const found = isOffline() ? localFind(q) : await findProducts(q).catch(() => localFind(q));
+      // Part of a code typed by hand lists the products holding it; a code read by the camera never does.
+      const partial = !scanned.current;
+      const found = isOffline()
+        ? localFind(q, partial)
+        : await findProducts(q, { partial }).catch(() => localFind(q, partial));
       const exact = found.find(
         (p) =>
           sameBarcode(p.barcode, q) ||
