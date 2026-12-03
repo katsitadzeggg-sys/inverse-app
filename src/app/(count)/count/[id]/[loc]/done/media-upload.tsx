@@ -2,7 +2,28 @@
 
 import { photoQuality } from '@/lib/photo-quality';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
+import { LIVE_KEY } from './live-camera';
+
+function readLive() {
+  try {
+    return localStorage.getItem(LIVE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function subscribeLive(cb: () => void) {
+  window.addEventListener(LIVE_KEY, cb);
+  window.addEventListener('storage', cb);
+  return () => {
+    window.removeEventListener(LIVE_KEY, cb);
+    window.removeEventListener('storage', cb);
+  };
+}
+
+// Loaded only when opened: the model is heavy.
+const LiveCamera = dynamic(() => import('./live-camera'), { ssr: false });
 import { createClient } from '@/lib/supabase/client';
 import { currentPosition } from '@/lib/geo';
 import { captionLines, captionPhoto, videoPoster } from '@/lib/caption';
@@ -68,6 +89,15 @@ export default function MediaUpload({
   // waits until the first is uploaded").
   const inFlight = useRef(0);
   const [uploading, setUploading] = useState(0);
+  // The live camera: on/off per phone, one tap back to the phone's own camera.
+  const live = useSyncExternalStore(subscribeLive, readLive, () => false);
+  const [liveOpen, setLiveOpen] = useState(false);
+  function toggleLive() {
+    try {
+      localStorage.setItem(LIVE_KEY, live ? '0' : '1');
+    } catch {}
+    window.dispatchEvent(new Event(LIVE_KEY));
+  }
   const [error, setError] = useState<string | null>(null);
   // A photo that looks too blurred / dark: retake, or keep it anyway.
   const [weak, setWeak] = useState<{ file: File; reason: string } | null>(null);
@@ -217,20 +247,26 @@ export default function MediaUpload({
   return (
     <section className="grid gap-2">
       <div className="grid grid-cols-2 gap-2">
-        <label className={button}>
-          📷 ფოტო
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) takePhoto(f);
-            }}
-          />
-        </label>
+        {live ? (
+          <button type="button" className={button} onClick={() => setLiveOpen(true)}>
+            🟩 ფოტო
+          </button>
+        ) : (
+          <label className={button}>
+            📷 ფოტო
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) takePhoto(f);
+              }}
+            />
+          </label>
+        )}
         <label className={button}>
           🎥 ვიდეო
           <input
@@ -246,6 +282,18 @@ export default function MediaUpload({
           />
         </label>
       </div>
+      <button
+        type="button"
+        onClick={toggleLive}
+        className="justify-self-center text-xs text-ink-soft underline underline-offset-2"
+      >
+        {live
+          ? '🟩 ცოცხალი კამერა ჩართულია · გამორთვა'
+          : 'ცოცხალი კამერის ჩართვა (ჩარჩოები ეკრანზე)'}
+      </button>
+      {liveOpen && (
+        <LiveCamera onShot={(f) => upload(f, 'photo')} onClose={() => setLiveOpen(false)} />
+      )}
       {weak && (
         <div className="grid gap-2 rounded-control border-2 border-review p-3 text-center">
           <p className="font-semibold text-review">

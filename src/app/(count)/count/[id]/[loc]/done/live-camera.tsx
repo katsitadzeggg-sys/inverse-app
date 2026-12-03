@@ -1,0 +1,205 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+
+/** Whether the live camera is on, per phone; one tap turns it back off. */
+export const LIVE_KEY = 'inverse-live-camera';
+
+/** What the general model calls the goods on a shelf. */
+const GOODS = new Set(['bottle', 'cup', 'wine glass', 'vase', 'bowl', 'book', 'suitcase']);
+
+type Box = { x: number; y: number; w: number; h: number; score: number };
+
+/**
+ * The shelf camera with live frames (Giorgi, 03.12). Opens the phone's back
+ * camera inside the app; a small model running on the phone itself (no
+ * internet, nothing sent anywhere) draws a green frame round every bottle,
+ * can or box it sees and counts them. It tells shapes, not products: the
+ * name and quantity per product still come from the photo check after the
+ * shot. 📸 takes a photo and hands it to the usual upload (caption, place,
+ * time), and the camera stays open for the next one.
+ */
+export default function LiveCamera({
+  onShot,
+  onClose,
+}: {
+  onShot: (file: File) => void;
+  onClose: () => void;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [count, setCount] = useState<number | null>(null);
+  const [status, setStatus] = useState('კამერას ვრთავ…');
+  const [flash, setFlash] = useState(0);
+
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let raf = 0;
+    let stopped = false;
+    let last = 0;
+    let busy = false;
+    let boxes: Box[] = [];
+
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1440 },
+          },
+          audio: false,
+        });
+        if (stopped) return;
+        const v = video.current!;
+        v.srcObject = stream;
+        await v.play();
+        setStatus('მოდელს ვტვირთავ…');
+        const tf = await import('@tensorflow/tfjs');
+        await tf.ready();
+        const cocoSsd = await import('@tensorflow-models/coco-ssd');
+        const model = await cocoSsd.load({ base: 'mobilenet_v2' });
+        if (stopped) return;
+        setStatus('');
+
+        const draw = () => {
+          const c = canvas.current;
+          if (!c || !v.videoWidth) return;
+          const w = c.clientWidth;
+          const h = c.clientHeight;
+          if (c.width !== w) c.width = w;
+          if (c.height !== h) c.height = h;
+          // The video is drawn "cover": work out the same crop for the boxes.
+          const s = Math.max(w / v.videoWidth, h / v.videoHeight);
+          const ox = (w - v.videoWidth * s) / 2;
+          const oy = (h - v.videoHeight * s) / 2;
+          const g = c.getContext('2d')!;
+          g.clearRect(0, 0, w, h);
+          for (const b of boxes) {
+            const x = ox + b.x * s;
+            const y = oy + b.y * s;
+            const bw = b.w * s;
+            const bh = b.h * s;
+            g.strokeStyle = 'rgba(47,191,113,0.95)';
+            g.lineWidth = 2;
+            g.strokeRect(x, y, bw, bh);
+            g.fillStyle = 'rgba(47,191,113,0.12)';
+            g.fillRect(x, y, bw, bh);
+            // Pixel corners, the Inverse mark.
+            g.fillStyle = '#2fbf71';
+            const k = Math.max(4, Math.min(8, bw / 6));
+            g.fillRect(x - 1, y - 1, k, k);
+            g.fillRect(x + bw - k + 1, y - 1, k, k);
+            g.fillRect(x - 1, y + bh - k + 1, k, k);
+            g.fillRect(x + bw - k + 1, y + bh - k + 1, k, k);
+          }
+        };
+
+        const tick = async (t: number) => {
+          raf = requestAnimationFrame(tick);
+          draw();
+          if (busy || t - last < 350 || v.readyState < 2) return;
+          busy = true;
+          last = t;
+          try {
+            const found = await model.detect(v, 100, 0.3);
+            boxes = found
+              .filter((d) => GOODS.has(d.class))
+              .map((d) => ({
+                x: d.bbox[0],
+                y: d.bbox[1],
+                w: d.bbox[2],
+                h: d.bbox[3],
+                score: d.score,
+              }));
+            setCount(boxes.length);
+          } catch {
+            // A dropped frame: the next one is tried.
+          }
+          busy = false;
+        };
+        raf = requestAnimationFrame(tick);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        setStatus(
+          /permission|denied|notallowed/i.test(msg)
+            ? 'კამერაზე წვდომა არ არის. ჩართეთ ბრაუზერის პარამეტრებში, ან გამორთეთ ცოცხალი კამერა.'
+            : `კამერა ვერ ჩაირთო: ${msg.slice(0, 120)}`,
+        );
+      }
+    })();
+
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      stream?.getTracks().forEach((tr) => tr.stop());
+    };
+  }, []);
+
+  function shoot() {
+    const v = video.current;
+    if (!v || !v.videoWidth) return;
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext('2d')!.drawImage(v, 0, 0);
+    c.toBlob(
+      (blob) => {
+        if (!blob) return;
+        onShot(new File([blob], `shelf-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+        setFlash((n) => n + 1);
+      },
+      'image/jpeg',
+      0.9,
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-black">
+      <div className="relative flex-1 overflow-hidden">
+        <video
+          ref={video}
+          playsInline
+          muted
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <canvas ref={canvas} className="pointer-events-none absolute inset-0 h-full w-full" />
+        {flash > 0 && (
+          <div
+            key={flash}
+            className="pointer-events-none absolute inset-0 animate-[ping_0.4s_ease-out_1] bg-white/40"
+          />
+        )}
+        <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/70 to-transparent p-3 text-white">
+          <span className="rounded-full bg-black/60 px-3 py-1 text-sm font-semibold">
+            {count == null ? '…' : `ჩანს: ${count}`}
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full bg-black/60 px-4 py-2 text-base font-semibold"
+          >
+            ✕ დახურვა
+          </button>
+        </div>
+        {status && (
+          <p className="absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-control bg-black/70 p-3 text-center text-sm text-white">
+            {status}
+          </p>
+        )}
+      </div>
+      <div className="flex items-center justify-center gap-6 bg-black p-5 pb-8">
+        <button
+          type="button"
+          onClick={shoot}
+          aria-label="გადაღება"
+          className="h-18 w-18 rounded-full border-4 border-white bg-white/20 active:bg-white/60"
+          style={{ width: '4.5rem', height: '4.5rem' }}
+        />
+      </div>
+      <p className="bg-black pb-4 text-center text-xs text-white/60">
+        ჩარჩოები და რიცხვი მიახლოებითია; პროდუქტებს გადაღების მერე შემოწმება ცნობს.
+      </p>
+    </div>
+  );
+}
