@@ -2,86 +2,126 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
-import { barcodeVariants } from '@/lib/text';
+
+const isManager = (role: string) => role === 'owner' || role === 'admin';
+
+/**
+ * The products in the books of the company's open stocktakes (stock and
+ * expiry): id, name, barcode. Only these get barcodes from a list (Giorgi,
+ * 03.12: "only what is in the book, matched by name").
+ */
+export async function bookProducts(): Promise<
+  { id: string; name: string; barcode: string | null }[]
+> {
+  const session = await requireSession();
+  if (!isManager(session.profile.role)) return [];
+  const supabase = await createClient();
+  const { data: open } = await supabase
+    .from('stocktakes')
+    .select('id')
+    .eq('company_id', session.company.id)
+    .eq('status', 'open')
+    .in('kind', ['stock', 'expiry'])
+    .returns<{ id: string }[]>();
+  const ids = new Set<string>();
+  for (const st of open ?? []) {
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase
+        .from('stocktake_book')
+        .select('product_id')
+        .eq('stocktake_id', st.id)
+        .order('id')
+        .range(from, from + 999)
+        .returns<{ product_id: string }[]>();
+      for (const r of data ?? []) ids.add(r.product_id);
+      if (!data || data.length < 1000) break;
+    }
+  }
+  const all = [...ids];
+  const out: { id: string; name: string; barcode: string | null }[] = [];
+  for (let i = 0; i < all.length; i += 300) {
+    const { data } = await supabase
+      .from('products')
+      .select('id, name, barcode')
+      .eq('company_id', session.company.id)
+      .in('id', all.slice(i, i + 300))
+      .returns<{ id: string; name: string; barcode: string | null }[]>();
+    out.push(...(data ?? []));
+  }
+  return out;
+}
 
 export type LinkResult = {
   linked: number;
-  /** Groups whose codes belong to more than one product here: left alone. */
-  conflicts: { codes: string[]; products: string[] }[];
-  /** Groups with no code in the company's catalogue. */
-  unknown: number;
-  /** Groups where every code was already known. */
-  done: number;
+  /** Codes already on another product: left where they are. */
+  taken: number;
 };
 
-/**
- * Second barcodes from a list (Giorgi, 03.12): each group is the codes one
- * product carries (the same name in the program's barcode list). When exactly
- * one of the company's products has one of them, the others are added to it
- * as extra barcodes. A code already on another product is never moved.
- * Owners/admins only; everything stays inside the signed-in company.
- */
-export async function linkBarcodeGroups(groups: string[][]): Promise<LinkResult> {
+/** Adds each code to its product as an extra barcode, unless a product already has it. */
+export async function linkCodes(
+  items: { productId: string; codes: string[] }[],
+): Promise<LinkResult> {
   const session = await requireSession();
-  const out: LinkResult = { linked: 0, conflicts: [], unknown: 0, done: 0 };
-  if (session.profile.role !== 'owner' && session.profile.role !== 'admin') return out;
+  const out: LinkResult = { linked: 0, taken: 0 };
+  if (!isManager(session.profile.role)) return out;
   const company = session.company.id;
   const supabase = await createClient();
+  const list = items.slice(0, 3000);
 
-  const clean = groups
-    .slice(0, 2000)
-    .map((g) => [...new Set(g.map((c) => String(c).trim()).filter((c) => c.length >= 3))])
-    .filter((g) => g.length > 1);
-  const all = [...new Set(clean.flat().flatMap(barcodeVariants))];
-
-  // Which product owns each code: main barcode or an extra one.
-  const owner = new Map<string, { id: string; name: string }>();
-  for (let i = 0; i < all.length; i += 250) {
-    const part = all.slice(i, i + 250);
+  // The products must be this company's.
+  const mine = new Set<string>();
+  const pids = [...new Set(list.map((i) => i.productId))];
+  for (let i = 0; i < pids.length; i += 300) {
+    const { data } = await supabase
+      .from('products')
+      .select('id')
+      .eq('company_id', company)
+      .in('id', pids.slice(i, i + 300))
+      .returns<{ id: string }[]>();
+    for (const p of data ?? []) mine.add(p.id);
+  }
+  const codes = [
+    ...new Set(
+      list.flatMap((i) =>
+        i.codes.map((c) => c.trim()).filter((c) => c.length >= 3 && c.length <= 64),
+      ),
+    ),
+  ];
+  const owner = new Map<string, string>();
+  for (let i = 0; i < codes.length; i += 250) {
+    const part = codes.slice(i, i + 250);
     const [{ data: main }, { data: extra }] = await Promise.all([
       supabase
         .from('products')
-        .select('id, name, barcode')
+        .select('id, barcode')
         .eq('company_id', company)
         .in('barcode', part)
-        .returns<{ id: string; name: string; barcode: string }[]>(),
+        .returns<{ id: string; barcode: string }[]>(),
       supabase
         .from('product_barcodes')
-        .select('barcode, products (id, name)')
+        .select('product_id, barcode')
         .eq('company_id', company)
         .in('barcode', part)
-        .returns<{ barcode: string; products: { id: string; name: string } | null }[]>(),
+        .returns<{ product_id: string; barcode: string }[]>(),
     ]);
-    for (const p of main ?? []) owner.set(p.barcode, { id: p.id, name: p.name });
-    for (const b of extra ?? []) if (b.products) owner.set(b.barcode, b.products);
+    for (const p of main ?? []) owner.set(p.barcode, p.id);
+    for (const b of extra ?? []) owner.set(b.barcode, b.product_id);
   }
-  const find = (code: string) =>
-    barcodeVariants(code)
-      .map((v) => owner.get(v))
-      .find(Boolean);
-
   const rows: { company_id: string; product_id: string; barcode: string }[] = [];
-  for (const g of clean) {
-    const hits = new Map<string, string>();
-    for (const c of g) {
-      const o = find(c);
-      if (o) hits.set(o.id, o.name);
+  const seen = new Set<string>();
+  for (const it of list) {
+    if (!mine.has(it.productId)) continue;
+    for (const raw of it.codes) {
+      const c = raw.trim();
+      if (c.length < 3 || c.length > 64 || seen.has(c)) continue;
+      const o = owner.get(c);
+      if (o) {
+        if (o !== it.productId) out.taken++;
+        continue;
+      }
+      seen.add(c);
+      rows.push({ company_id: company, product_id: it.productId, barcode: c });
     }
-    if (hits.size === 0) {
-      out.unknown++;
-      continue;
-    }
-    if (hits.size > 1) {
-      if (out.conflicts.length < 50) out.conflicts.push({ codes: g, products: [...hits.values()] });
-      continue;
-    }
-    const [productId] = hits.keys();
-    const fresh = g.filter((c) => !find(c));
-    if (!fresh.length) {
-      out.done++;
-      continue;
-    }
-    for (const c of fresh) rows.push({ company_id: company, product_id: productId, barcode: c });
   }
   for (let i = 0; i < rows.length; i += 500) {
     const { error, count } = await supabase
