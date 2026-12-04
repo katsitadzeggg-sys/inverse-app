@@ -146,7 +146,7 @@ export type CatalogResult = { added: number; codes: number; known: number };
  * barcode, the rest as other barcodes. A product with any known code is left.
  */
 export async function addCatalog(
-  items: { name: string; codes: string[]; unit?: string }[],
+  items: { name: string; codes: string[]; unit?: string; supplier?: string }[],
 ): Promise<CatalogResult> {
   const session = await requireSession();
   const out: CatalogResult = { added: 0, codes: 0, known: 0 };
@@ -158,6 +158,7 @@ export async function addCatalog(
     .map((i) => ({
       name: i.name.trim().slice(0, 300),
       unit: (i.unit ?? '').trim().slice(0, 30) || 'ცალი',
+      supplier: (i.supplier ?? '').trim().slice(0, 200),
       codes: [
         ...new Set(i.codes.map((c) => c.trim()).filter((c) => c.length >= 3 && c.length <= 64)),
       ],
@@ -211,6 +212,7 @@ export async function addCatalog(
           name: p.name,
           unit: p.unit,
           description: CATALOG_MARK,
+          ...(p.supplier ? { supplier: p.supplier } : {}),
         })),
       )
       .select('id, sku')
@@ -218,6 +220,14 @@ export async function addCatalog(
     if (error) throw new Error(error.message);
     out.added += data?.length ?? 0;
     const id = new Map((data ?? []).map((p) => [p.sku, p.id]));
+    // Every supplier a product has had is kept (migration 0080).
+    const log = part
+      .filter((p) => p.supplier && id.get(p.codes[0]))
+      .map((p) => ({ company_id: company, product_id: id.get(p.codes[0])!, supplier: p.supplier }));
+    if (log.length)
+      await supabase
+        .from('product_supplier_log')
+        .upsert(log, { onConflict: 'company_id,product_id,supplier', ignoreDuplicates: true });
     const rows = part
       .flatMap((p) =>
         p.codes

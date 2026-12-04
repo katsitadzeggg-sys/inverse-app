@@ -7,13 +7,14 @@ import { addCatalog, bookProducts, linkCodes } from './actions';
 const CODE = /(შტრიხ|ბარკოდ|barcode|ean|штрих)/i;
 const NAME = /(ნომენკლ|დასახ|სახელ|name|наимен|номенкл)/i;
 const UNIT = /^(ერთ|ზომ|unit|uom|ед)/i;
+const SUPPLIER = /(მომწოდ|supplier|vendor|поставщ)/i;
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Rows → the codes listed under each name. */
 function codesByName(rows: unknown[][]): {
   by: Map<string, Set<string>>;
-  info: Map<string, { name: string; unit: string }>;
+  info: Map<string, { name: string; unit: string; supplier: string }>;
   lines: number;
 } {
   const head = rows[0]?.map((c) => String(c ?? '')) ?? [];
@@ -24,7 +25,8 @@ function codesByName(rows: unknown[][]): {
   if (ni < 0) ni = 1;
   const ui = start ? head.findIndex((h) => UNIT.test(h.trim())) : -1;
   const by = new Map<string, Set<string>>();
-  const info = new Map<string, { name: string; unit: string }>();
+  const si = start ? head.findIndex((h) => SUPPLIER.test(h)) : -1;
+  const info = new Map<string, { name: string; unit: string; supplier: string }>();
   let lines = 0;
   for (const r of rows.slice(start)) {
     const code = String(r[ci] ?? '').trim();
@@ -36,6 +38,7 @@ function codesByName(rows: unknown[][]): {
       info.set(name, {
         name: String(r[ni] ?? '').trim(),
         unit: ui >= 0 ? String(r[ui] ?? '').trim() : '',
+        supplier: si >= 0 ? String(r[si] ?? '').trim() : '',
       });
     }
     by.get(name)!.add(code);
@@ -102,6 +105,7 @@ export default function BarcodeImport() {
           .map(([name, codes]) => ({
             name: info.get(name)?.name ?? name,
             unit: info.get(name)?.unit,
+            supplier: info.get(name)?.supplier,
             codes: [...codes],
           }));
         catalog = { added: 0, codes: 0, known: 0 };
