@@ -201,6 +201,12 @@ export default function BookImport({
       const exact = header.findIndex((c) => /^\s*ნომენკლატურა\s*$/.test(c));
       guess.name = exact >= 0 ? exact : header.findIndex((c) => /^\s*ნომენკლ/.test(c));
     }
+    // In 1C/Balance exports the real product group is "კატეგორია (ნომენკლატურა)";
+    // "ჯგუფი" there is the purchase group (Giorgi, 04.12).
+    {
+      const cat = header.findIndex((c) => /^\s*კატეგორია(\s|\(|$)/i.test(c));
+      if (cat >= 0) guess.group = cat;
+    }
     // One column is the name or the accounting name, not both.
     if (guess.altName === guess.name) guess.altName = -1;
     // Location columns: unnamed by any field, numbers below, not a total/code/shelf.
