@@ -148,13 +148,20 @@ export default function Scanner({
         setError(
           name === 'NotAllowedError'
             ? 'კამერაზე წვდომა არ არის დაშვებული. Safari: aA → ვებგვერდის პარამეტრები → კამერა → დაშვება.'
-            : 'კამერა ვერ გაიხსნა. გახსენი გვერდი პირდაპირ Safari-ში ან Chrome-ში, ან ჩაწერე კოდი ხელით.',
+            : name === 'NotReadableError' || name === 'AbortError'
+              ? 'კამერა დაკავებულია. დახურე სხვა აპი, რომელიც კამერას იყენებს, ან განაახლე გვერდი და სცადე ისევ.'
+              : 'კამერა ვერ გაიხსნა. გახსენი გვერდი პირდაპირ Safari-ში ან Chrome-ში, ან ჩაწერე კოდი ხელით.',
         );
         setOn(false);
         return;
       }
       const video = videoRef.current;
-      if (!video || stopped) return;
+      // Closed while the camera was opening (a shelf QR closes the scanner):
+      // let the camera go, or the next scanner finds it busy and won't open.
+      if (!video || stopped) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       video.srcObject = stream;
       await video.play().catch(() => {});
       const track = stream.getVideoTracks()[0];

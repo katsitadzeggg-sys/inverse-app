@@ -39,17 +39,19 @@ async function loadDetector(): Promise<Detect> {
         } finally {
           frame.close();
         }
-        return found
-          // The model also has a placeholder background class: products only.
-          .filter((d) => d.bbox && !/^background/.test(d.class ?? ''))
-          .map((d) => ({
-            // Roboflow gives the centre of the box.
-            x: d.bbox!.x - d.bbox!.width / 2,
-            y: d.bbox!.y - d.bbox!.height / 2,
-            w: d.bbox!.width,
-            h: d.bbox!.height,
-            score: d.confidence ?? 0,
-          }));
+        return (
+          found
+            // The model also has a placeholder background class: products only.
+            .filter((d) => d.bbox && !/^background/.test(d.class ?? ''))
+            .map((d) => ({
+              // Roboflow gives the centre of the box.
+              x: d.bbox!.x - d.bbox!.width / 2,
+              y: d.bbox!.y - d.bbox!.height / 2,
+              w: d.bbox!.width,
+              h: d.bbox!.height,
+              score: d.confidence ?? 0,
+            }))
+        );
       };
     } catch (e) {
       console.warn('Shelf model did not load; using the general one.', e);
@@ -105,7 +107,12 @@ export default function LiveCamera({
           },
           audio: false,
         });
-        if (stopped) return;
+        // Closed while the camera was opening: let the camera go, or the next
+        // scanner finds it busy ("კამერა ვერ გაიხსნა").
+        if (stopped) {
+          stream.getTracks().forEach((tr) => tr.stop());
+          return;
+        }
         const v = video.current!;
         v.srcObject = stream;
         await v.play();
