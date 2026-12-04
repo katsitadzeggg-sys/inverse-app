@@ -84,6 +84,7 @@ export default async function ManageLayout({ children }: LayoutProps<'/'>) {
                 sub={`${company.name} · ${ROLE[profile.role] ?? profile.role}`}
                 initials={initials}
                 theme={theme}
+                email={profile.email}
               />
             </div>
           </header>

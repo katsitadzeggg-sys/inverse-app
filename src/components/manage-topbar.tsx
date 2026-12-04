@@ -118,9 +118,12 @@ export function ProfileMenu({
   sub,
   initials,
   theme,
+  email,
 }: {
   name: string;
   sub: string;
+  /** The sign-in email, so it is clear which account is in. */
+  email?: string;
   initials: string;
   theme: 'light' | 'dark';
 }) {
@@ -150,6 +153,11 @@ export function ProfileMenu({
       </button>
       {open && (
         <div role="menu" className={`${panel} w-64 p-2`}>
+          {email && (
+            <p className="mb-1 border-b border-rule px-3 pb-2 pt-1 text-xs text-ink-faint">
+              შესული ხართ: <b className="break-all text-ink">{email}</b>
+            </p>
+          )}
           <Link href="/manage/profile" onClick={() => setOpen(false)} className={item}>
             👤 ჩემი პროფილი
           </Link>
