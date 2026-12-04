@@ -10,6 +10,7 @@ import type { Stocktake, StocktakeZone } from '@/types/database';
 import { mapsLink } from '@/lib/geo';
 import { setShowBook, setStocktakeArchived, setStocktakeStatus } from '@/app/(count)/count/actions';
 import ExportBox from './export-box';
+import MembersBox from './members-box';
 import { stockActData } from '@/lib/stock-act';
 import ShelvesView, { type ShelfRow } from './shelves-view';
 
@@ -50,6 +51,20 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
     .order('started_at')
     .returns<ZoneRow[]>();
   const list = zones ?? [];
+  // Who may count here (per branch / warehouse).
+  const [{ data: teamRows }, { data: memberRows }] = await Promise.all([
+    supabase
+      .from('user_profiles')
+      .select('id, full_name, email, role')
+      .eq('company_id', company.id)
+      .is('disabled_at', null)
+      .returns<{ id: string; full_name: string | null; email: string; role: string }[]>(),
+    supabase
+      .from('stocktake_members')
+      .select('user_id')
+      .eq('stocktake_id', id)
+      .returns<{ user_id: string }[]>(),
+  ]);
   const done = list.filter((z) => z.status === 'done').length;
   // Fixed assets: the register table with photos (same as /inv).
   const registry = st.kind === 'assets' ? await loadRegistry(supabase, company.id, id) : null;
@@ -269,6 +284,18 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
               </a>
             </>
           }
+        />
+      )}
+
+      {st.status !== 'closed' && (
+        <MembersBox
+          stocktakeId={id}
+          team={(teamRows ?? []).map((p) => ({
+            id: p.id,
+            name: p.full_name || p.email,
+            role: p.role,
+          }))}
+          members={(memberRows ?? []).map((m) => m.user_id)}
         />
       )}
 
