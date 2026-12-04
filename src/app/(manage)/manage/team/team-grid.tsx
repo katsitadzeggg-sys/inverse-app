@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
 import type { ColDef, ICellRendererParams } from 'ag-grid-community';
 import DataGrid from '@/components/data-grid';
 import { cancelInvite, removeMember, restoreMember, setModules, setRole } from './actions';
@@ -122,85 +123,88 @@ function RightsCell({ data, context }: ICellRendererParams<TeamRow, unknown, Ctx
       >
         ⚙ {summary}
       </button>
-      {show && (
-        <div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
-          onClick={() => setShow(false)}
-        >
+      {show &&
+        // Outside the grid: its rows are moved with transforms, which would trap a fixed window.
+        createPortal(
           <div
-            className="grid max-h-[85vh] w-full max-w-sm gap-3 overflow-auto rounded-2xl bg-paper p-5"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+            onClick={() => setShow(false)}
           >
-            <p className="text-lg font-semibold">{data.name} — უფლებები</p>
-            <details open className="rounded-lg border border-rule/70 px-3 py-2">
-              <summary className="cursor-pointer font-semibold">
-                მოდულები ({mods.length || 'არცერთი'})
-              </summary>
-              {MOD.map(([k, v]) => (
-                <label key={k} className={row}>
-                  <input
-                    type="checkbox"
-                    checked={mods.includes(k)}
-                    onChange={(e) => setMods(toggle(mods, k, e.target.checked))}
-                  />
-                  {v}
-                </label>
-              ))}
-            </details>
-            <details open className="rounded-lg border border-rule/70 px-3 py-2">
-              <summary className="cursor-pointer font-semibold">
-                საწყობები ({sites.length || 'ყველა'})
-              </summary>
-              <p className="py-1 text-xs text-ink-faint">არცერთი მონიშნული — ყველა საწყობი.</p>
-              {all.length === 0 && <p className="text-sm">საწყობები ჯერ არ არის.</p>}
-              {all.map((x) => (
-                <label key={x.id} className={row}>
-                  <input
-                    type="checkbox"
-                    checked={sites.includes(x.id)}
-                    onChange={(e) => setSites(toggle(sites, x.id, e.target.checked))}
-                  />
-                  {x.name}
-                </label>
-              ))}
-            </details>
-            <label className={row}>
-              <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />➕
-              ინვენტარიზაციის გახსნა
-            </label>
-            <label className={row}>
-              <input type="checkbox" checked={book} onChange={(e) => setBook(e.target.checked)} />
-              👁 ნაშთის ხედვა
-            </label>
-            {!mods.length && <p className="text-sm text-review">ერთი მოდული მაინც მონიშნე.</p>}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={!mods.length || pending}
-                onClick={() => {
-                  const fd = new FormData();
-                  for (const x of mods) fd.append('modules', x);
-                  for (const x of sites) fd.append('sites', x);
-                  if (open) fd.set('can_open', '1');
-                  if (book) fd.set('can_see_book', '1');
-                  run(() => setModules(data.id, fd));
-                  setShow(false);
-                }}
-                className="flex-1 rounded-control bg-accent px-4 py-2 font-semibold text-white"
-              >
-                შენახვა
-              </button>
-              <button
-                type="button"
-                onClick={() => setShow(false)}
-                className="rounded-control border border-rule-strong px-4 py-2"
-              >
-                გაუქმება
-              </button>
+            <div
+              className="grid max-h-[85vh] w-full max-w-sm gap-3 overflow-auto rounded-2xl bg-paper p-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="text-lg font-semibold">{data.name} — უფლებები</p>
+              <details open className="rounded-lg border border-rule/70 px-3 py-2">
+                <summary className="cursor-pointer font-semibold">
+                  მოდულები ({mods.length || 'არცერთი'})
+                </summary>
+                {MOD.map(([k, v]) => (
+                  <label key={k} className={row}>
+                    <input
+                      type="checkbox"
+                      checked={mods.includes(k)}
+                      onChange={(e) => setMods(toggle(mods, k, e.target.checked))}
+                    />
+                    {v}
+                  </label>
+                ))}
+              </details>
+              <details open className="rounded-lg border border-rule/70 px-3 py-2">
+                <summary className="cursor-pointer font-semibold">
+                  საწყობები ({sites.length || 'ყველა'})
+                </summary>
+                <p className="py-1 text-xs text-ink-faint">არცერთი მონიშნული — ყველა საწყობი.</p>
+                {all.length === 0 && <p className="text-sm">საწყობები ჯერ არ არის.</p>}
+                {all.map((x) => (
+                  <label key={x.id} className={row}>
+                    <input
+                      type="checkbox"
+                      checked={sites.includes(x.id)}
+                      onChange={(e) => setSites(toggle(sites, x.id, e.target.checked))}
+                    />
+                    {x.name}
+                  </label>
+                ))}
+              </details>
+              <label className={row}>
+                <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />
+                ➕ ინვენტარიზაციის გახსნა
+              </label>
+              <label className={row}>
+                <input type="checkbox" checked={book} onChange={(e) => setBook(e.target.checked)} />
+                👁 ნაშთის ხედვა
+              </label>
+              {!mods.length && <p className="text-sm text-review">ერთი მოდული მაინც მონიშნე.</p>}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={!mods.length || pending}
+                  onClick={() => {
+                    const fd = new FormData();
+                    for (const x of mods) fd.append('modules', x);
+                    for (const x of sites) fd.append('sites', x);
+                    if (open) fd.set('can_open', '1');
+                    if (book) fd.set('can_see_book', '1');
+                    run(() => setModules(data.id, fd));
+                    setShow(false);
+                  }}
+                  className="flex-1 rounded-control bg-accent px-4 py-2 font-semibold text-white"
+                >
+                  შენახვა
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShow(false)}
+                  className="rounded-control border border-rule-strong px-4 py-2"
+                >
+                  გაუქმება
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
