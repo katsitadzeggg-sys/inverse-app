@@ -214,7 +214,8 @@ export default function CountPanel({
       .map((w) => (w.length >= 5 ? w.slice(0, -2) : w.length === 4 ? w.slice(0, -1) : w));
     return catalog
       .filter((p) => {
-        const n = p.name.toLowerCase();
+        // The accounting program's name is searched too.
+        const n = `${p.name} ${p.alt_name ?? ''}`.toLowerCase();
         return stems.every((x) => n.includes(x));
       })
       .slice(0, 8);

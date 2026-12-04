@@ -435,6 +435,8 @@ export async function saveZoneNote(
 export type ProductHit = Pick<Product, 'id' | 'sku' | 'barcode' | 'name' | 'variant' | 'unit'> & {
   /** The product's other barcodes (another supplier's, an old one). */
   codes?: string[];
+  /** Its name in the accounting program, when it differs (searched too). */
+  alt_name?: string | null;
 };
 
 /** Products a scanned code belongs to as one of their other barcodes. */
@@ -539,14 +541,23 @@ export async function findProducts(
   }
   // By words, in any order, each by its stem: "ფროში ბროწეულის" finds
   // "ფროშის … – ბროწეული" (Georgian case endings differ from the name's).
-  let byName = supabase
-    .from('products')
-    .select(cols)
-    .eq('company_id', session.company.id)
-    .eq('active', true);
-  for (const stem of nameStems(q)) byName = byName.ilike('name', `%${stem}%`);
-  const { data } = await byName.order('name').limit(12);
-  return (data ?? []) as ProductHit[];
+  // The accounting program's name ("ნომენკლატურა") is searched the same way.
+  const byField = (field: 'name' | 'alt_name') => {
+    let q2 = supabase
+      .from('products')
+      .select(field === 'name' ? cols : `${cols}, alt_name`)
+      .eq('company_id', session.company.id)
+      .eq('active', true);
+    for (const stem of nameStems(q)) q2 = q2.ilike(field, `%${stem}%`);
+    return q2.order('name').limit(12);
+  };
+  const [{ data }, alt2] = await Promise.all([byField('name'), byField('alt_name')]);
+  const hits = new Map<string, ProductHit>();
+  for (const p of (data ?? []) as unknown as ProductHit[]) hits.set(p.id, p);
+  // Before migration 0079 the column is not there: the second search fails quietly.
+  for (const p of (alt2.error ? [] : (alt2.data ?? [])) as unknown as ProductHit[])
+    if (!hits.has(p.id)) hits.set(p.id, p);
+  return [...hits.values()].slice(0, 12);
 }
 
 export type EntryInput = {
@@ -912,6 +923,10 @@ export type BookRow = {
   group?: string;
   /** Another barcode of the same product (another supplier, an old pack). */
   barcode2?: string;
+  /** The name in the accounting program ("ნომენკლატურა"), when it differs. */
+  altName?: string;
+  /** The maker (მწარმოებელი); kept as the product's brand. */
+  brand?: string;
 };
 
 /**
@@ -1033,7 +1048,8 @@ export async function importBook(
       company_id: company,
       sku: r.code,
       barcode: r.barcode || null,
-      name: r.name || r.code,
+      // No name in the file: the accounting name, else the code.
+      name: r.name || (r.altName ?? '').trim() || r.code,
       unit: r.unit,
     }));
     const { data, error } = await supabase.from('products').insert(chunk).select('id, sku');
@@ -1094,6 +1110,48 @@ export async function importBook(
             .from('products')
             .update({ name: named.get(p.id)! })
             .eq('id', p.id);
+    }
+  }
+
+  // The accounting name and the maker: kept on the product, shown and searched
+  // while counting. Only what the file gives; an empty cell leaves it.
+  {
+    const extra = new Map<string, { alt_name?: string; brand?: string }>();
+    for (const r of clean) {
+      const id = known(r);
+      if (!id) continue;
+      const alt = (r.altName ?? '').trim();
+      const brand = (r.brand ?? '').trim();
+      const v: { alt_name?: string; brand?: string } = {};
+      if (alt && alt !== r.name) v.alt_name = alt;
+      if (brand) v.brand = brand;
+      if (Object.keys(v).length) extra.set(id, v);
+    }
+    const ids = [...extra.keys()];
+    for (let i = 0; i < ids.length; i += 300) {
+      const part = ids.slice(i, i + 300);
+      const { data, error } = await supabase
+        .from('products')
+        .select('id, alt_name, brand')
+        .in('id', part);
+      if (error) break; // before migration 0079
+      const todo = (data ?? []).filter((p) => {
+        const v = extra.get(p.id as string)!;
+        return (
+          (v.alt_name !== undefined && v.alt_name !== p.alt_name) ||
+          (v.brand !== undefined && v.brand !== p.brand)
+        );
+      });
+      for (let j = 0; j < todo.length; j += 25)
+        await Promise.all(
+          todo.slice(j, j + 25).map((p) =>
+            supabase
+              .from('products')
+              .update(extra.get(p.id as string)!)
+              .eq('id', p.id as string)
+              .eq('company_id', company),
+          ),
+        );
     }
   }
 
@@ -1481,12 +1539,19 @@ export async function productCatalog(): Promise<ProductHit[]> {
   const supabase = await createClient();
   const out: ProductHit[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const { data } = await supabase
-      .from('products')
-      .select('id, sku, barcode, name, variant, unit')
-      .eq('company_id', session.company.id)
-      .eq('active', true)
-      .range(from, from + 999);
+    const page = (cols: string) =>
+      supabase
+        .from('products')
+        .select(cols)
+        .eq('company_id', session.company.id)
+        .eq('active', true)
+        .order('id')
+        .range(from, from + 999);
+    const first = await page('id, sku, barcode, name, variant, unit, alt_name');
+    // Before migration 0079 there is no alt_name.
+    const data = (first.error
+      ? (await page('id, sku, barcode, name, variant, unit')).data
+      : first.data) as unknown as ProductHit[] | null;
     out.push(...((data ?? []) as ProductHit[]));
     if (!data || data.length < 1000) break;
   }

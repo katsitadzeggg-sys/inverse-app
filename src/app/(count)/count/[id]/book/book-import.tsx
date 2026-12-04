@@ -18,7 +18,9 @@ type Field =
   | 'unit'
   | 'cost'
   | 'expiry'
-  | 'group';
+  | 'group'
+  | 'altName'
+  | 'brand';
 
 // Header words seen in exports from Balance, FINA, 1C and hand-made sheets.
 const GUESS: Record<Field, RegExp> = {
@@ -33,10 +35,13 @@ const GUESS: Record<Field, RegExp> = {
   cost: /(ფასი|თვითღ|ღირებ|cost|price|цена|себест)/i,
   expiry: /(ვადა|ვარგ|expir|exp\b|best before|срок|годен)/i,
   group: /(ჯგუფ|კატეგ|group|categ|группа|категор)/i,
+  // Only a column named just "ნომენკლატურა" (1C names many "… (ნომენკლატურა)").
+  altName: /^\s*(ნომენკლატურა|ნომენკლატურის დასახელება|nomenclature)\s*$/i,
+  brand: /(მწარმოებ|ბრენდ|brand|manufactur|maker|производ|бренд)/i,
 };
 
 const LABELS: Record<Field, string> = {
-  name: 'დასახელება *',
+  name: 'დასახელება',
   barcode: 'შტრიხკოდი *',
   barcode2: 'მეორე შტრიხკოდი',
   location: 'თაროს ნომერი',
@@ -46,6 +51,8 @@ const LABELS: Record<Field, string> = {
   cost: 'ერთეულის ფასი',
   expiry: 'ვარგისიანობის ვადა',
   group: 'ჯგუფი',
+  altName: 'ნომენკლატურა (სახელი პროგრამაში)',
+  brand: 'მწარმოებელი',
 };
 
 function parseCsv(text: string): string[][] {
@@ -89,6 +96,8 @@ export default function BookImport({
   const [map, setMap] = useState<Record<Field, number>>({
     barcode: -1,
     barcode2: -1,
+    altName: -1,
+    brand: -1,
     code: -1,
     name: -1,
     location: -1,
@@ -186,6 +195,8 @@ export default function BookImport({
       const exact = header.findIndex((c) => /^\s*ნომენკლატურა\s*$/.test(c));
       guess.name = exact >= 0 ? exact : header.findIndex((c) => /^\s*ნომენკლ/.test(c));
     }
+    // One column is the name or the accounting name, not both.
+    if (guess.altName === guess.name) guess.altName = -1;
     // Location columns: unnamed by any field, numbers below, not a total/code/shelf.
     const body0 = rows.slice(h + 1, h + 400);
     const isNum = (c: string) => c !== '' && /^-?[\d\s]+([.,]\d+)?$/.test(c);
@@ -270,6 +281,8 @@ export default function BookImport({
     expiry: expiry && map.expiry >= 0 ? parseDate(r[map.expiry]) : null,
     group: cell(r, 'group'),
     barcode2: cell(r, 'barcode2'),
+    altName: cell(r, 'altName'),
+    brand: cell(r, 'brand'),
   }));
   const valid = preview.filter(
     (r) => (r.code.trim() || r.barcode.trim()) && Number.isFinite(r.qty),
@@ -337,7 +350,8 @@ export default function BookImport({
     .filter((f) => map[f] >= 0 && (expiry || f !== 'expiry'))
     .reduce((m, f) => m.set(map[f], [...(m.get(map[f]) ?? []), f]), new Map<number, Field[]>());
   const clashes = [...clash.entries()].filter(([, fs]) => fs.length > 1);
-  const required: Field[] = ['name', 'barcode', 'qty'];
+  // The barcode and the quantity are the key (Giorgi, 04.12); the rest is extra.
+  const required: Field[] = ['barcode', 'qty'];
   const lacking = required.filter((f) => map[f] < 0 && !(f === 'barcode' && map.code >= 0));
   const n = (v: number) => v.toLocaleString('ka-GE', { maximumFractionDigits: 2 });
   const warn: [number, string, 'error' | 'warn'][] = (
