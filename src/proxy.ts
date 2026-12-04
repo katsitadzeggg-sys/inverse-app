@@ -8,12 +8,15 @@ const APP_HOME: Record<string, string> = { '/count': 'assets', '/stock': 'stock'
 
 export async function proxy(request: NextRequest) {
   const m = request.nextUrl.searchParams.get('m');
+  const path = request.nextUrl.pathname;
+  // ?m= on a counter home, or on a stocktake's counter screen opened from the
+  // manager module ("📱 დათვლაში შესვლა"), picks the app.
   const app =
-    APP_HOME[request.nextUrl.pathname] && m
+    m && (APP_HOME[path] || path.startsWith('/count/'))
       ? m === 'assets'
         ? 'assets'
         : 'stock'
-      : APP_HOME[request.nextUrl.pathname];
+      : APP_HOME[path];
   if (app && request.cookies.get('inv_app')?.value !== app) request.cookies.set('inv_app', app);
   const response = await updateSession(request);
   if (app) response.cookies.set('inv_app', app, { path: '/', maxAge: 31536000, sameSite: 'lax' });

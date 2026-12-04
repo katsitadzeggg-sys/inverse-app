@@ -219,6 +219,11 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
 
       {st.kind === 'assets' ? (
         <div className="flex flex-wrap items-center gap-2">
+          {st.status !== 'closed' && (
+            <Link href={`/count/${id}?m=assets`} className={btn}>
+              📱 დათვლაში შესვლა
+            </Link>
+          )}
           <span className="ml-auto text-sm text-ink-soft">
             ოთახი დასრულდა:{' '}
             <b className="tabular-nums">
@@ -234,6 +239,11 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
           <Link href={`/count/${id}/book`} className={btn}>
             📄 ნაშთი
           </Link>
+          {st.status !== 'closed' && (
+            <Link href={`/count/${id}?m=stock`} className={btn}>
+              📱 დათვლაში შესვლა
+            </Link>
+          )}
           <Link href={`/manage/${id}/act`} className={btn}>
             🖨 აქტი
           </Link>
