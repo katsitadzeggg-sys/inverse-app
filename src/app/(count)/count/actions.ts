@@ -927,6 +927,8 @@ export type BookRow = {
   altName?: string;
   /** The maker (მწარმოებელი); kept as the product's brand. */
   brand?: string;
+  /** The supplier (მომწოდებელი); may change between loads, every one is kept. */
+  supplier?: string;
 };
 
 /**
@@ -1152,6 +1154,48 @@ export async function importBook(
               .eq('company_id', company),
           ),
         );
+    }
+  }
+
+  // The supplier: the product's current one, and a log of every supplier it
+  // has had (Giorgi, 04.12). Skipped before migration 0080.
+  {
+    const sup = new Map<string, string>();
+    for (const r of clean) {
+      const id = known(r);
+      const v = (r.supplier ?? '').trim();
+      if (id && v) sup.set(id, v);
+    }
+    const ids = [...sup.keys()];
+    const now = new Date().toISOString();
+    for (let i = 0; i < ids.length; i += 300) {
+      const part = ids.slice(i, i + 300);
+      const { data, error } = await supabase
+        .from('products')
+        .select('id, supplier')
+        .in('id', part)
+        .eq('company_id', company);
+      if (error) break; // before migration 0080
+      const changed = (data ?? []).filter((p) => p.supplier !== sup.get(p.id as string));
+      for (let j = 0; j < changed.length; j += 25)
+        await Promise.all(
+          changed.slice(j, j + 25).map((p) =>
+            supabase
+              .from('products')
+              .update({ supplier: sup.get(p.id as string)! })
+              .eq('id', p.id as string)
+              .eq('company_id', company),
+          ),
+        );
+      await supabase.from('product_supplier_log').upsert(
+        part.map((id) => ({
+          company_id: company,
+          product_id: id,
+          supplier: sup.get(id)!,
+          last_seen: now,
+        })),
+        { onConflict: 'company_id,product_id,supplier' },
+      );
     }
   }
 

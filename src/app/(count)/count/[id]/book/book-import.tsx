@@ -20,7 +20,8 @@ type Field =
   | 'expiry'
   | 'group'
   | 'altName'
-  | 'brand';
+  | 'brand'
+  | 'supplier';
 
 // Header words seen in exports from Balance, FINA, 1C and hand-made sheets.
 const GUESS: Record<Field, RegExp> = {
@@ -38,6 +39,7 @@ const GUESS: Record<Field, RegExp> = {
   // Only a column named just "ნომენკლატურა" (1C names many "… (ნომენკლატურა)").
   altName: /^\s*(ნომენკლატურა|ნომენკლატურის დასახელება|nomenclature)\s*$/i,
   brand: /(მწარმოებ|ბრენდ|brand|manufactur|maker|производ|бренд)/i,
+  supplier: /(მომწოდ|supplier|vendor|поставщ)/i,
 };
 
 const LABELS: Record<Field, string> = {
@@ -53,6 +55,7 @@ const LABELS: Record<Field, string> = {
   group: 'ჯგუფი',
   altName: 'ნომენკლატურა (სახელი პროგრამაში)',
   brand: 'მწარმოებელი',
+  supplier: 'მომწოდებელი',
 };
 
 function parseCsv(text: string): string[][] {
@@ -98,6 +101,7 @@ export default function BookImport({
     barcode2: -1,
     altName: -1,
     brand: -1,
+    supplier: -1,
     code: -1,
     name: -1,
     location: -1,
@@ -185,7 +189,9 @@ export default function BookImport({
             !(f === 'code' && GUESS.barcode.test(c)) &&
             !(f === 'barcode' && GUESS.barcode2.test(c)) &&
             // "ერთეულის ფასი" (unit price) is the price, not the unit of measure.
-            !(f === 'unit' && GUESS.cost.test(c)),
+            !(f === 'unit' && GUESS.cost.test(c)) &&
+            // "ვადაგასული (…)" is an expired-goods warehouse's quantity, not a date.
+            !(f === 'expiry' && /ვადაგასულ|expired|просроч/i.test(c)),
         ),
       ]),
     ) as Record<Field, number>;
@@ -283,6 +289,7 @@ export default function BookImport({
     barcode2: cell(r, 'barcode2'),
     altName: cell(r, 'altName'),
     brand: cell(r, 'brand'),
+    supplier: cell(r, 'supplier'),
   }));
   const valid = preview.filter(
     (r) => (r.code.trim() || r.barcode.trim()) && Number.isFinite(r.qty),
