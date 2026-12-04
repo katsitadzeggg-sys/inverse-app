@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { DEP, SEC, dirOf } from '@/lib/rack-layout';
+import { DEP, SEC, dirOf, type FloorBlock } from '@/lib/rack-layout';
 import { saveLayout } from './actions';
 
 export type EditRack = {
@@ -40,13 +40,18 @@ export default function LayoutEditor({
   racks: initial,
   room: initialRoom,
   hasSaved,
+  blocks: initialBlocks = [],
 }: {
   siteId: string;
   racks: EditRack[];
   room: { w: number; d: number };
   hasSaved: boolean;
+  /** The warehouse's own drawing: numbered racks to drag letters onto, moved on site. */
+  blocks?: FloorBlock[];
 }) {
   const [racks, setRacks] = useState(initial);
+  const [blocks, setBlocks] = useState(initialBlocks);
+  const bdrag = useRef<{ no: number; dx: number; dz: number } | null>(null);
   const [room, setRoom] = useState(initialRoom);
   const [sel, setSel] = useState<string | null>(initial[0]?.k ?? null);
   const [under, setUnder] = useState<string | null>(null);
@@ -121,6 +126,7 @@ export default function LayoutEditor({
             w: room.w,
             d: room.d,
             racks: Object.fromEntries(racks.map((r) => [r.k, { x: r.x, z: r.z, rot: r.rot }])),
+            blocks,
           },
     );
     setMsg(res);
@@ -191,13 +197,29 @@ export default function LayoutEditor({
             className="block w-full touch-none select-none"
             style={{ minWidth: 600, aspectRatio: `${room.w + 2} / ${room.d + 2}` }}
             onPointerMove={(e) => {
+              const bd = bdrag.current;
+              if (bd) {
+                const p = toFloor(e);
+                setBlocks((bs) =>
+                  bs.map((b) =>
+                    b.no === bd.no ? { ...b, x: snap(p.x - bd.dx), z: snap(p.z - bd.dz) } : b,
+                  ),
+                );
+                return;
+              }
               const d = drag.current;
               if (!d) return;
               const p = toFloor(e);
               set(d.k, { x: snap(p.x - d.dx), z: snap(p.z - d.dz) });
             }}
-            onPointerUp={() => (drag.current = null)}
-            onPointerLeave={() => (drag.current = null)}
+            onPointerUp={() => {
+              drag.current = null;
+              bdrag.current = null;
+            }}
+            onPointerLeave={() => {
+              drag.current = null;
+              bdrag.current = null;
+            }}
           >
             {under && (
               <image
@@ -220,6 +242,67 @@ export default function LayoutEditor({
               stroke="#0b1220"
               strokeWidth={0.08}
             />
+            {blocks.map((b) => (
+              <g
+                key={`b${b.no}`}
+                onPointerDown={(e) => {
+                  (e.target as Element).setPointerCapture?.(e.pointerId);
+                  const p = toFloor(e);
+                  bdrag.current = { no: b.no, dx: p.x - b.x, dz: p.z - b.z };
+                }}
+                onDoubleClick={() =>
+                  // Turned by 90°: width and depth swap round its middle.
+                  setBlocks((bs) =>
+                    bs.map((o) =>
+                      o.no === b.no
+                        ? {
+                            ...o,
+                            w: o.d,
+                            d: o.w,
+                            x: snap(o.x + (o.w - o.d) / 2),
+                            z: snap(o.z + (o.d - o.w) / 2),
+                          }
+                        : o,
+                    ),
+                  )
+                }
+                style={{ cursor: 'move' }}
+              >
+                <rect
+                  x={b.x}
+                  y={b.z}
+                  width={b.w}
+                  height={b.d}
+                  fill={
+                    b.kind === 'pallet'
+                      ? '#2e9e5b'
+                      : b.kind === 'post'
+                        ? '#222'
+                        : b.kind === 'door'
+                          ? '#e4572e'
+                          : '#f2d300'
+                  }
+                  fillOpacity={b.kind === 'post' ? 0.9 : 0.35}
+                  stroke="#555"
+                  strokeWidth={0.05}
+                  strokeDasharray={b.kind === 'post' ? undefined : '0.3 0.2'}
+                />
+                {b.kind !== 'post' && (
+                  <text
+                    x={b.x + b.w / 2}
+                    y={b.z + b.d / 2}
+                    fontSize={Math.min(1.6, Math.max(0.6, Math.min(b.w, b.d) * 0.9))}
+                    fontWeight={700}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="#555"
+                    pointerEvents="none"
+                  >
+                    {b.kind === 'door' ? 'კარი' : b.no}
+                  </text>
+                )}
+              </g>
+            ))}
             {racks.map((r) => {
               const b = rectOf(r);
               const on = r.k === sel;
@@ -262,7 +345,8 @@ export default function LayoutEditor({
           </svg>
         </div>
         <p className="text-xs text-ink-faint">
-          ბადის ერთი უჯრა 1 მ-ია. სტელაჟი გადაათრიეთ, ↻ აბრუნებს. ქვეშ დადებული სურათი მხოლოდ ამ
+          ბადის ერთი უჯრა 1 მ-ია. სტელაჟი გადაათრიეთ, ↻ აბრუნებს. ნომრიანი ფერადი ბლოკები თქვენი
+          ნახაზიდანაა — ისიც გადაითრევა, ორჯერ დაწკაპებით ბრუნდება. ქვეშ დადებული სურათი მხოლოდ ამ
           ეკრანზე ჩანს და არ ინახება.
         </p>
       </div>

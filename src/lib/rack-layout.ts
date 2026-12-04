@@ -6,7 +6,21 @@
  */
 
 export type RackPlace = { x: number; z: number; rot: 0 | 90 | 180 | 270 };
-export type SiteLayout = { w: number; d: number; racks: Record<string, RackPlace> };
+/** A rack drawn on the floor plan (from the warehouse's own drawing), before it has its letter. */
+export type FloorBlock = {
+  no: number;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  kind: 'shelf' | 'pallet' | 'post' | 'door';
+};
+export type SiteLayout = {
+  w: number;
+  d: number;
+  racks: Record<string, RackPlace>;
+  blocks?: FloorBlock[];
+};
 
 // Sizes in metres, as on inverse.ge's demo: a section 1 m wide, 0.9 m deep,
 // four levels; racks stand back to back in pairs with a 2.4 m aisle between.
@@ -63,18 +77,16 @@ export function placeShelves<T extends { code: string }>(
     const p = fixed[k];
     if (!p) continue;
     const [ux, uz] = dirOf(p.rot);
-    byRack
-      .get(k)!
-      .forEach(({ item, label }, i) =>
-        placed.push({
-          item,
-          label,
-          rack: k,
-          x: p.x + ux * i * SEC,
-          z: p.z + uz * i * SEC,
-          rot: p.rot,
-        }),
-      );
+    byRack.get(k)!.forEach(({ item, label }, i) =>
+      placed.push({
+        item,
+        label,
+        rack: k,
+        x: p.x + ux * i * SEC,
+        z: p.z + uz * i * SEC,
+        rot: p.rot,
+      }),
+    );
   }
 
   // The rest: racks of up to 30 sections, paired back to back, in blocks.
@@ -125,5 +137,29 @@ export function cleanLayout(raw: unknown): SiteLayout | null {
       const rot = [0, 90, 180, 270].includes(p?.rot as number) ? (p.rot as RackPlace['rot']) : null;
       if (x != null && z != null && rot != null && k.length <= 40) racks[k] = { x, z, rot };
     }
-  return { w, d, racks };
+  const blocks: FloorBlock[] = [];
+  const rawBlocks = (raw as { blocks?: unknown }).blocks;
+  if (Array.isArray(rawBlocks))
+    for (const v of rawBlocks.slice(0, 500)) {
+      const b = v as Record<string, unknown>;
+      const vals = [b.no, b.x, b.z, b.w, b.d].map((n) => num(n));
+      const kind = ['shelf', 'pallet', 'post', 'door'].includes(b.kind as string)
+        ? (b.kind as FloorBlock['kind'])
+        : null;
+      if (
+        vals.every((n) => n != null) &&
+        kind &&
+        (vals[3] as number) > 0 &&
+        (vals[4] as number) > 0
+      )
+        blocks.push({
+          no: vals[0] as number,
+          x: vals[1] as number,
+          z: vals[2] as number,
+          w: vals[3] as number,
+          d: vals[4] as number,
+          kind,
+        });
+    }
+  return blocks.length ? { w, d, racks, blocks } : { w, d, racks };
 }

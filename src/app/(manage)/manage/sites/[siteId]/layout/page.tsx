@@ -106,6 +106,7 @@ export default async function SiteLayoutPage({
           racks={racks}
           room={{ w: Math.ceil(saved?.w ?? W + 2), d: Math.ceil(saved?.d ?? D + 2) }}
           hasSaved={!!saved}
+          blocks={saved?.blocks ?? []}
         />
       )}
     </div>
