@@ -204,6 +204,7 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
 
       {canEdit && !isAssets && (
         <MediaUpload
+          liveAllowed={profile.role === 'owner' || profile.role === 'admin'}
           stocktakeId={id}
           locationId={loc}
           companyId={company.id}

@@ -60,11 +60,14 @@ export default function MediaUpload({
   compact = false,
   showItems = true,
   onUploaded,
+  liveAllowed = false,
 }: {
   stocktakeId: string;
   locationId: string;
   companyId: string;
   userId: string;
+  /** The AI live camera: managers only until the model is retrained (Giorgi, 04.12). */
+  liveAllowed?: boolean;
   author: string;
   company: string;
   branch: string | null;
@@ -90,7 +93,8 @@ export default function MediaUpload({
   const inFlight = useRef(0);
   const [uploading, setUploading] = useState(0);
   // The live camera: on/off per phone, one tap back to the phone's own camera.
-  const live = useSyncExternalStore(subscribeLive, readLive, () => false);
+  const liveOn = useSyncExternalStore(subscribeLive, readLive, () => false);
+  const live = liveAllowed && liveOn;
   const [liveOpen, setLiveOpen] = useState(false);
   function toggleLive() {
     try {
@@ -282,15 +286,17 @@ export default function MediaUpload({
           />
         </label>
       </div>
-      <button
-        type="button"
-        onClick={toggleLive}
-        className="justify-self-center text-xs text-ink-soft underline underline-offset-2"
-      >
-        {live
-          ? '🟩 ცოცხალი კამერა ჩართულია · გამორთვა'
-          : 'ცოცხალი კამერის ჩართვა (ჩარჩოები ეკრანზე)'}
-      </button>
+      {liveAllowed && (
+        <button
+          type="button"
+          onClick={toggleLive}
+          className="justify-self-center text-xs text-ink-soft underline underline-offset-2"
+        >
+          {live
+            ? '🟩 ცოცხალი კამერა ჩართულია · გამორთვა'
+            : 'ცოცხალი კამერის ჩართვა (ჩარჩოები ეკრანზე)'}
+        </button>
+      )}
       {liveOpen && (
         <LiveCamera onShot={(f) => upload(f, 'photo')} onClose={() => setLiveOpen(false)} />
       )}
