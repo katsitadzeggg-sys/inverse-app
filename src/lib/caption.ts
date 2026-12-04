@@ -39,7 +39,7 @@ function burn(
   w: number,
   h: number,
   lines: string[],
-  maxSide = 2560,
+  maxSide = 4096,
 ): Promise<Blob> {
   const scale = Math.min(1, maxSide / Math.max(w, h));
   const cw = Math.round(w * scale);
@@ -66,7 +66,7 @@ function burn(
     ctx.fillText(line, pad, ch + pad + i * Math.round(font * 1.35), cw - pad * 2);
   });
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/jpeg', 0.88),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/jpeg', 0.92),
   );
 }
 
