@@ -51,6 +51,8 @@ export default function LayoutEditor({
 }) {
   const [racks, setRacks] = useState(initial);
   const [blocks, setBlocks] = useState(initialBlocks);
+  // With a drawing, the letter racks start hidden: the drawing is placed first.
+  const [showRacks, setShowRacks] = useState(initialBlocks.length === 0);
   const bdrag = useRef<{ no: number; dx: number; dz: number } | null>(null);
   const [room, setRoom] = useState(initialRoom);
   const [sel, setSel] = useState<string | null>(initial[0]?.k ?? null);
@@ -164,6 +166,16 @@ export default function LayoutEditor({
             />
             მ
           </label>
+          {blocks.length > 0 && (
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={showRacks}
+                onChange={(e) => setShowRacks(e.target.checked)}
+              />
+              ასოები (ნაშთის სტელაჟები)
+            </label>
+          )}
           <label className="cursor-pointer text-accent underline">
             🖼 ქვეშ გეგმის სურათი
             <input
@@ -303,7 +315,7 @@ export default function LayoutEditor({
                 )}
               </g>
             ))}
-            {racks.map((r) => {
+            {(showRacks ? racks : []).map((r) => {
               const b = rectOf(r);
               const on = r.k === sel;
               return (
