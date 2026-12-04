@@ -152,6 +152,12 @@ export default function CountPanel({
   const [homes, setHomes] = useState<Map<string, Home[]>>(new Map());
   // "This belongs on K-02": count it here, or put it back there.
   const [misplaced, setMisplaced] = useState<{ product: ProductHit; shelves: Home[] } | null>(null);
+  // Already counted on another shelf of this warehouse: count it here too (the
+  // product's shelf changes; both counts and shelves are kept), or not here.
+  const [moved, setMoved] = useState<{
+    product: ProductHit;
+    rows: { number: string; shelf: string; qty: number }[];
+  } | null>(null);
   useEffect(() => {
     // Saved counts plus lines still waiting on the phone.
     Promise.all([
@@ -326,8 +332,9 @@ export default function CountPanel({
     setMessage(null);
     // Booked only on other shelves: ask whether to count it here or put it back.
     const shelves = homes.get(p.id);
-    if (!expiry && shelves?.length && !shelves.some((x) => x.id === locationId))
-      setMisplaced({ product: p, shelves });
+    const asked = !expiry && !!shelves?.length && !shelves.some((x) => x.id === locationId);
+    if (asked) setMisplaced({ product: p, shelves: shelves! });
+    setMoved(null);
     setDup(
       before
         ? `უკვე დასკანერებულია: ${before} ${unitLabel(p.unit)}.\nახალი რაოდენობა დაემატება.`
@@ -342,6 +349,9 @@ export default function CountPanel({
           const unit = unitLabel(p.unit);
           const list = rows.map((r) => `${r.shelf} — ${r.qty} ${unit} ${r.number}`).join('\n');
           setDup((d) => `${d ? `${d}\n\n` : ''}ეს პროდუქტი დაითვალა:\n${list}`);
+          // Not asked about its book shelf already: ask about the shelf it was counted on.
+          if (!asked && !expiry && rows.some((r) => r.shelf !== '—'))
+            setMoved({ product: p, rows: rows.filter((r) => r.shelf !== '—') });
         })
         .catch(() => {});
     focusQty();
@@ -370,7 +380,7 @@ export default function CountPanel({
       return;
     }
     // A question is on screen: scans wait.
-    if (misplaced) return;
+    if (misplaced || moved) return;
     if (scanned.current) {
       const now = Date.now();
       // Two codes in the picture at once must not ping-pong: the product just
@@ -533,6 +543,10 @@ export default function CountPanel({
       if (saving.current) return true;
       if (misplaced) {
         setMisplaced(null);
+        return true;
+      }
+      if (moved) {
+        setMoved(null);
         return true;
       }
       if ((product && !editing) || newOpen) {
@@ -845,7 +859,46 @@ export default function CountPanel({
           </div>
         </div>
       )}
-      {dup && !misplaced && (
+      {moved && !misplaced && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+          <div className="grid w-full max-w-sm gap-4 rounded-2xl border-2 border-review bg-paper p-5 text-center">
+            <p className="text-lg font-semibold">{moved.product.name}</p>
+            <p className="text-base">
+              ეს პროდუქტი უკვე დათვლილია თარო{' '}
+              <b className="text-2xl">{[...new Set(moved.rows.map((r) => r.shelf))].join(', ')}</b>
+              -ზე ({moved.rows.reduce((a, r) => a + r.qty, 0)} {unitLabel(moved.product.unit)}).
+              თარო შევცვალო?
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setMoved(null);
+                setMessage({
+                  tone: 'info',
+                  text: 'თარო შეიცვალა — ორივე დათვლა და ორივე თარო შეინახება.',
+                });
+                focusQty();
+              }}
+              className="rounded-control bg-match px-4 py-4 text-lg font-semibold text-white"
+            >
+              🔁 შეცვლა — აქაც დავთვალოთ
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMoved(null);
+                reset();
+                setDup(null);
+                setMessage({ tone: 'info', text: 'აქ არ ჩაიწერა.' });
+              }}
+              className="rounded-control border-2 border-rule-strong px-4 py-4 text-lg font-semibold"
+            >
+              ↩ არა — აქ არ დავთვალოთ
+            </button>
+          </div>
+        </div>
+      )}
+      {dup && !misplaced && !moved && (
         // On top of the screen until Next (or a tap).
         <button
           type="button"
