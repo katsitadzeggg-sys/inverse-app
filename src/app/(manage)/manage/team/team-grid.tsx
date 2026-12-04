@@ -16,6 +16,8 @@ export type TeamRow = {
   modules: string[];
   canOpen: boolean;
   canSeeBook: boolean;
+  /** Warehouses (site ids) this counter may count in; empty = all. */
+  sites?: string[];
   me: boolean;
   /** The viewer may change this person (not themselves, not the owner). */
   editable: boolean;
@@ -57,7 +59,7 @@ function useAct() {
 }
 
 /** Role, changed in place (saved on choosing). */
-function RoleCell({ data, context }: ICellRendererParams<TeamRow, unknown, { owner: boolean }>) {
+function RoleCell({ data, context }: ICellRendererParams<TeamRow, unknown, Ctx>) {
   const { pending, run } = useAct();
   if (!data) return null;
   if (!data.editable || data.state !== 'member') return <span>{ROLE[data.role] ?? data.role}</span>;
@@ -82,66 +84,124 @@ function RoleCell({ data, context }: ICellRendererParams<TeamRow, unknown, { own
   );
 }
 
-/** A counter's modules and rights: ticked boxes, saved at once. */
-function RightsCell({ data }: ICellRendererParams<TeamRow>) {
+type Site = { id: string; name: string };
+type Ctx = { owner: boolean; sites: Site[] };
+
+/**
+ * A counter's rights in one window: modules and warehouses as dropdown
+ * lists of ticked boxes, plus "open" and "see the book". Saved with one button.
+ */
+function RightsCell({ data, context }: ICellRendererParams<TeamRow, unknown, Ctx>) {
   const { pending, run } = useAct();
+  const [show, setShow] = useState(false);
   const [mods, setMods] = useState<string[]>(data?.modules ?? []);
+  const [sites, setSites] = useState<string[]>(data?.sites ?? []);
   const [open, setOpen] = useState(!!data?.canOpen);
   const [book, setBook] = useState(!!data?.canSeeBook);
   if (!data || data.state !== 'member' || data.role !== 'member')
     return <span className="text-ink-faint">—</span>;
-  const save = (m: string[], o: boolean, b: boolean) => {
-    if (!m.length) return;
-    const fd = new FormData();
-    for (const x of m) fd.append('modules', x);
-    if (o) fd.set('can_open', '1');
-    if (b) fd.set('can_see_book', '1');
-    run(() => setModules(data.id, fd));
-  };
-  const box = 'flex items-center gap-1 whitespace-nowrap';
+  const all = context?.sites ?? [];
+  const siteNames = all.filter((x) => (data.sites ?? []).includes(x.id)).map((x) => x.name);
+  const summary = [
+    MOD.filter(([k]) => data.modules.includes(k))
+      .map(([, v]) => v.split(' ')[0])
+      .join(''),
+    siteNames.length ? siteNames.join(', ') : 'ყველა საწყობი',
+  ].join(' · ');
+  const toggle = (list: string[], k: string, on: boolean) =>
+    on ? [...list, k] : list.filter((x) => x !== k);
+  const row = 'flex items-center gap-2 py-1 text-sm';
   return (
-    <span className={`flex items-center gap-3 text-xs ${pending ? 'opacity-60' : ''}`}>
-      {MOD.map(([k, v]) => (
-        <label key={k} className={box} title={v}>
-          <input
-            type="checkbox"
-            checked={mods.includes(k)}
-            disabled={!data.editable || pending}
-            onChange={(e) => {
-              const m = e.target.checked ? [...mods, k] : mods.filter((x) => x !== k);
-              if (!m.length) return;
-              setMods(m);
-              save(m, open, book);
-            }}
-          />
-          {v.split(' ')[0]}
-        </label>
-      ))}
-      <label className={box} title="ინვენტარიზაციის გახსნის უფლება">
-        <input
-          type="checkbox"
-          checked={open}
-          disabled={!data.editable || pending}
-          onChange={(e) => {
-            setOpen(e.target.checked);
-            save(mods, e.target.checked, book);
-          }}
-        />
-        ➕ გახსნა
-      </label>
-      <label className={box} title="ნაშთის ხედვა — დათვლისას უჩანს, რამდენი უნდა იყოს">
-        <input
-          type="checkbox"
-          checked={book}
-          disabled={!data.editable || pending}
-          onChange={(e) => {
-            setBook(e.target.checked);
-            save(mods, open, e.target.checked);
-          }}
-        />
-        👁 ნაშთი
-      </label>
-    </span>
+    <>
+      <button
+        type="button"
+        disabled={!data.editable || pending}
+        onClick={() => setShow(true)}
+        className="w-full truncate rounded-md border border-rule-strong px-2 py-1 text-left text-xs"
+        title={summary}
+      >
+        ⚙ {summary}
+      </button>
+      {show && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+          onClick={() => setShow(false)}
+        >
+          <div
+            className="grid max-h-[85vh] w-full max-w-sm gap-3 overflow-auto rounded-2xl bg-paper p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-lg font-semibold">{data.name} — უფლებები</p>
+            <details open className="rounded-lg border border-rule/70 px-3 py-2">
+              <summary className="cursor-pointer font-semibold">
+                მოდულები ({mods.length || 'არცერთი'})
+              </summary>
+              {MOD.map(([k, v]) => (
+                <label key={k} className={row}>
+                  <input
+                    type="checkbox"
+                    checked={mods.includes(k)}
+                    onChange={(e) => setMods(toggle(mods, k, e.target.checked))}
+                  />
+                  {v}
+                </label>
+              ))}
+            </details>
+            <details open className="rounded-lg border border-rule/70 px-3 py-2">
+              <summary className="cursor-pointer font-semibold">
+                საწყობები ({sites.length || 'ყველა'})
+              </summary>
+              <p className="py-1 text-xs text-ink-faint">არცერთი მონიშნული — ყველა საწყობი.</p>
+              {all.length === 0 && <p className="text-sm">საწყობები ჯერ არ არის.</p>}
+              {all.map((x) => (
+                <label key={x.id} className={row}>
+                  <input
+                    type="checkbox"
+                    checked={sites.includes(x.id)}
+                    onChange={(e) => setSites(toggle(sites, x.id, e.target.checked))}
+                  />
+                  {x.name}
+                </label>
+              ))}
+            </details>
+            <label className={row}>
+              <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />➕
+              ინვენტარიზაციის გახსნა
+            </label>
+            <label className={row}>
+              <input type="checkbox" checked={book} onChange={(e) => setBook(e.target.checked)} />
+              👁 ნაშთის ხედვა
+            </label>
+            {!mods.length && <p className="text-sm text-review">ერთი მოდული მაინც მონიშნე.</p>}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={!mods.length || pending}
+                onClick={() => {
+                  const fd = new FormData();
+                  for (const x of mods) fd.append('modules', x);
+                  for (const x of sites) fd.append('sites', x);
+                  if (open) fd.set('can_open', '1');
+                  if (book) fd.set('can_see_book', '1');
+                  run(() => setModules(data.id, fd));
+                  setShow(false);
+                }}
+                className="flex-1 rounded-control bg-accent px-4 py-2 font-semibold text-white"
+              >
+                შენახვა
+              </button>
+              <button
+                type="button"
+                onClick={() => setShow(false)}
+                className="rounded-control border border-rule-strong px-4 py-2"
+              >
+                გაუქმება
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -185,7 +245,15 @@ function Actions({ data }: ICellRendererParams<TeamRow>) {
 }
 
 /** Staff in one table: active people, pending invites and deactivated ones. */
-export default function TeamGrid({ rows, owner }: { rows: TeamRow[]; owner: boolean }) {
+export default function TeamGrid({
+  rows,
+  owner,
+  sites = [],
+}: {
+  rows: TeamRow[];
+  owner: boolean;
+  sites?: Site[];
+}) {
   const columns = useMemo<ColDef<TeamRow>[]>(
     () => [
       {
@@ -222,6 +290,7 @@ export default function TeamGrid({ rows, owner }: { rows: TeamRow[]; owner: bool
             ...MOD.filter(([k]) => d.modules.includes(k)).map(([k]) => MOD_TEXT[k]),
             d.canOpen ? 'გახსნა' : '',
             d.canSeeBook ? 'ნაშთის ხედვა' : '',
+            d.sites?.length ? `საწყობები: ${d.sites.length}` : '',
           ]
             .filter(Boolean)
             .join(', ');
@@ -260,7 +329,7 @@ export default function TeamGrid({ rows, owner }: { rows: TeamRow[]; owner: bool
       rowId={(r) => `${r.state}-${r.id}`}
       fileName="gundi"
       height={Math.min(640, 150 + rows.length * 40)}
-      context={{ owner }}
+      context={{ owner, sites }}
     />
   );
 }

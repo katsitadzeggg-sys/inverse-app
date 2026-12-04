@@ -14,7 +14,7 @@ export default async function TeamSection() {
   const h = await headers();
   const appUrl = appUrlFrom(h);
 
-  const [{ data: team }, { data: invites }] = await Promise.all([
+  const [{ data: team }, { data: invites }, { data: sites }] = await Promise.all([
     supabase.from('user_profiles').select('*').order('created_at').returns<UserProfile[]>(),
     supabase
       .from('company_invites')
@@ -22,6 +22,12 @@ export default async function TeamSection() {
       .is('accepted_at', null)
       .order('created_at', { ascending: false })
       .returns<CompanyInvite[]>(),
+    supabase
+      .from('sites')
+      .select('id, name')
+      .eq('company_id', company.id)
+      .order('name')
+      .returns<{ id: string; name: string }[]>(),
   ]);
   const active = (team ?? []).filter((m) => !m.disabled_at);
   const removed = (team ?? []).filter((m) => m.disabled_at);
@@ -38,6 +44,7 @@ export default async function TeamSection() {
       modules: (m.modules ?? []) as string[],
       canOpen: !!m.can_open,
       canSeeBook: m.can_see_book ?? true,
+      sites: (m.sites ?? []) as string[],
       me: m.id === userId,
       editable: canRemove(m),
     })),
@@ -78,7 +85,7 @@ export default async function TeamSection() {
           </AddDrawer>
         </div>
       </div>
-      <TeamGrid rows={rows} owner={profile.role === 'owner'} />
+      <TeamGrid rows={rows} owner={profile.role === 'owner'} sites={sites ?? []} />
     </section>
   );
 }

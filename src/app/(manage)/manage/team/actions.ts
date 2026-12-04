@@ -99,11 +99,16 @@ export async function setModules(id: string, formData: FormData): Promise<void> 
     .map(String)
     .filter((m) => all.includes(m));
   if (!modules.length) return;
+  const sites = formData
+    .getAll('sites')
+    .map(String)
+    .filter((v) => /^[0-9a-f-]{36}$/.test(v));
   const supabase = await createClient();
   await supabase
     .from('user_profiles')
     .update({
       modules,
+      sites,
       can_open: formData.get('can_open') === '1',
       can_see_book: formData.get('can_see_book') === '1',
     })

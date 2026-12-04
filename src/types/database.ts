@@ -40,6 +40,8 @@ export type UserProfile = {
   /** A counter allowed to open stocktakes in their modules. */
   can_open: boolean;
   can_see_book?: boolean;
+  /** Warehouses (site ids) a counter may count in; empty = all (migration 0082). */
+  sites?: string[];
   created_at: string;
   updated_at: string;
 };

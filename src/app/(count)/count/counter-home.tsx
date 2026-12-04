@@ -61,10 +61,17 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
       >()
     : { data: [] };
   const kinds: string[] = current ? [current] : [];
+  // A counter limited to some warehouses sees only those (migration 0082).
+  const mySites = profile.sites ?? [];
+  const { data: allowedSites } = mySites.length
+    ? await supabase.from('sites').select('name').in('id', mySites).returns<{ name: string }[]>()
+    : { data: null };
+  const allowedBranches = allowedSites ? new Set(allowedSites.map((x) => x.name)) : null;
   const open = (data ?? []).filter(
     (s) =>
       s.status === 'open' &&
       kinds.includes(s.kind) &&
+      (!allowedBranches || allowedBranches.has(s.branch ?? '')) &&
       (!assigned.has(s.id) || assigned.get(s.id)!.has(userId)),
   );
 
