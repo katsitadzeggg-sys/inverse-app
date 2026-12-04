@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
+import { CATALOG_MARK } from '@/lib/catalog';
 
 const isManager = (role: string) => role === 'owner' || role === 'admin';
 
@@ -133,6 +134,104 @@ export async function linkCodes(
       });
     if (error) throw new Error(error.message);
     out.linked += count ?? 0;
+  }
+  return out;
+}
+
+export type CatalogResult = { added: number; codes: number; known: number };
+
+/**
+ * Products of the list that the company does not have yet (none of their
+ * codes is known): added as catalogue products, first code as the main
+ * barcode, the rest as other barcodes. A product with any known code is left.
+ */
+export async function addCatalog(
+  items: { name: string; codes: string[]; unit?: string }[],
+): Promise<CatalogResult> {
+  const session = await requireSession();
+  const out: CatalogResult = { added: 0, codes: 0, known: 0 };
+  if (!isManager(session.profile.role)) return out;
+  const company = session.company.id;
+  const supabase = await createClient();
+  const list = items
+    .slice(0, 2000)
+    .map((i) => ({
+      name: i.name.trim().slice(0, 300),
+      unit: (i.unit ?? '').trim().slice(0, 30) || 'ცალი',
+      codes: [
+        ...new Set(i.codes.map((c) => c.trim()).filter((c) => c.length >= 3 && c.length <= 64)),
+      ],
+    }))
+    .filter((i) => i.name && i.codes.length);
+  const codes = [...new Set(list.flatMap((i) => i.codes))];
+  const known = new Set<string>();
+  for (let i = 0; i < codes.length; i += 250) {
+    const part = codes.slice(i, i + 250);
+    const [{ data: main }, { data: sku }, { data: extra }] = await Promise.all([
+      supabase
+        .from('products')
+        .select('barcode')
+        .eq('company_id', company)
+        .in('barcode', part)
+        .returns<{ barcode: string }[]>(),
+      supabase
+        .from('products')
+        .select('sku')
+        .eq('company_id', company)
+        .in('sku', part)
+        .returns<{ sku: string }[]>(),
+      supabase
+        .from('product_barcodes')
+        .select('barcode')
+        .eq('company_id', company)
+        .in('barcode', part)
+        .returns<{ barcode: string }[]>(),
+    ]);
+    for (const p of main ?? []) known.add(p.barcode);
+    for (const p of sku ?? []) known.add(p.sku);
+    for (const b of extra ?? []) known.add(b.barcode);
+  }
+  const fresh = list.filter((i) => {
+    if (i.codes.some((c) => known.has(c))) {
+      out.known++;
+      return false;
+    }
+    i.codes.forEach((c) => known.add(c));
+    return true;
+  });
+  for (let i = 0; i < fresh.length; i += 500) {
+    const part = fresh.slice(i, i + 500);
+    const { data, error } = await supabase
+      .from('products')
+      .insert(
+        part.map((p) => ({
+          company_id: company,
+          sku: p.codes[0],
+          barcode: p.codes[0],
+          name: p.name,
+          unit: p.unit,
+          description: CATALOG_MARK,
+        })),
+      )
+      .select('id, sku')
+      .returns<{ id: string; sku: string }[]>();
+    if (error) throw new Error(error.message);
+    out.added += data?.length ?? 0;
+    const id = new Map((data ?? []).map((p) => [p.sku, p.id]));
+    const rows = part
+      .flatMap((p) =>
+        p.codes
+          .slice(1)
+          .map((c) => ({ company_id: company, product_id: id.get(p.codes[0])!, barcode: c })),
+      )
+      .filter((r) => r.product_id);
+    if (rows.length) {
+      const { error: e2 } = await supabase
+        .from('product_barcodes')
+        .upsert(rows, { onConflict: 'company_id,barcode', ignoreDuplicates: true });
+      if (e2) throw new Error(e2.message);
+      out.codes += rows.length;
+    }
   }
   return out;
 }

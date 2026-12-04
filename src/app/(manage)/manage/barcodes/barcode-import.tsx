@@ -2,32 +2,45 @@
 
 import { useState } from 'react';
 import readXlsxFile from 'read-excel-file';
-import { bookProducts, linkCodes } from './actions';
+import { addCatalog, bookProducts, linkCodes } from './actions';
 
 const CODE = /(შტრიხ|ბარკოდ|barcode|ean|штрих)/i;
 const NAME = /(ნომენკლ|დასახ|სახელ|name|наимен|номенкл)/i;
+const UNIT = /^(ერთ|ზომ|unit|uom|ед)/i;
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Rows → the codes listed under each name. */
-function codesByName(rows: unknown[][]): { by: Map<string, Set<string>>; lines: number } {
+function codesByName(rows: unknown[][]): {
+  by: Map<string, Set<string>>;
+  info: Map<string, { name: string; unit: string }>;
+  lines: number;
+} {
   const head = rows[0]?.map((c) => String(c ?? '')) ?? [];
   let ci = head.findIndex((h) => CODE.test(h));
   let ni = head.findIndex((h) => NAME.test(h));
   const start = ci >= 0 && ni >= 0 ? 1 : 0;
   if (ci < 0) ci = 0;
   if (ni < 0) ni = 1;
+  const ui = start ? head.findIndex((h) => UNIT.test(h.trim())) : -1;
   const by = new Map<string, Set<string>>();
+  const info = new Map<string, { name: string; unit: string }>();
   let lines = 0;
   for (const r of rows.slice(start)) {
     const code = String(r[ci] ?? '').trim();
     const name = norm(String(r[ni] ?? ''));
     if (!code || !name) continue;
     lines++;
-    if (!by.has(name)) by.set(name, new Set());
+    if (!by.has(name)) {
+      by.set(name, new Set());
+      info.set(name, {
+        name: String(r[ni] ?? '').trim(),
+        unit: ui >= 0 ? String(r[ui] ?? '').trim() : '',
+      });
+    }
     by.get(name)!.add(code);
   }
-  return { by, lines };
+  return { by, info, lines };
 }
 
 type Result = {
@@ -37,12 +50,15 @@ type Result = {
   twins: number;
   linked: number;
   taken: number;
+  catalog?: { added: number; codes: number; known: number };
 };
 
 export default function BarcodeImport() {
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Also add the list's other products (not in the book) as a catalogue.
+  const [withCatalog, setWithCatalog] = useState(false);
 
   async function run(file: File) {
     setError(null);
@@ -50,7 +66,7 @@ export default function BarcodeImport() {
     try {
       setBusy('ფაილს ვკითხულობ…');
       const rows = (await readXlsxFile(file)) as unknown[][];
-      const { by, lines } = codesByName(rows);
+      const { by, info, lines } = codesByName(rows);
       setBusy('ნაშთის პროდუქტებს ვკრებ…');
       const book = await bookProducts();
       // Same name in the book twice (two products): left alone.
@@ -79,7 +95,26 @@ export default function BarcodeImport() {
         linked += r.linked;
         taken += r.taken;
       }
-      setResult({ lines, book: book.length, matched: items.length, twins, linked, taken });
+      let catalog: Result['catalog'];
+      if (withCatalog) {
+        const rest = [...by.entries()]
+          .filter(([name]) => !byName.has(name))
+          .map(([name, codes]) => ({
+            name: info.get(name)?.name ?? name,
+            unit: info.get(name)?.unit,
+            codes: [...codes],
+          }));
+        catalog = { added: 0, codes: 0, known: 0 };
+        const size = 1000;
+        for (let i = 0; i < rest.length; i += size) {
+          setBusy(`კატალოგი: ${Math.min(i + size, rest.length)} / ${rest.length}…`);
+          const r = await addCatalog(rest.slice(i, i + size));
+          catalog.added += r.added;
+          catalog.codes += r.codes;
+          catalog.known += r.known;
+        }
+      }
+      setResult({ lines, book: book.length, matched: items.length, twins, linked, taken, catalog });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -89,6 +124,16 @@ export default function BarcodeImport() {
 
   return (
     <div className="space-y-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={withCatalog}
+          disabled={!!busy}
+          onChange={(e) => setWithCatalog(e.target.checked)}
+        />
+        სიის დანარჩენი პროდუქტებიც (ნაშთში რომ არ არის) კატალოგში დაამატე — დასკანერებისას სახელით
+        ამოვა
+      </label>
       <label className="block rounded-xl border border-dashed border-accent bg-paper-sunk p-6 text-center text-sm font-semibold text-accent">
         {busy ?? '📄 აირჩიეთ Excel ფაილი'}
         <input
@@ -116,6 +161,13 @@ export default function BarcodeImport() {
           </p>
           {result.taken > 0 && (
             <p>სხვა პროდუქტზე უკვე იყო (არ შევეხე): {result.taken.toLocaleString('ka-GE')} კოდი.</p>
+          )}
+          {result.catalog && (
+            <p className="font-semibold text-accent">
+              📚 კატალოგს დაემატა {result.catalog.added.toLocaleString('ka-GE')} პროდუქტი (+
+              {result.catalog.codes.toLocaleString('ka-GE')} დამატებითი კოდი); უკვე იყო:{' '}
+              {result.catalog.known.toLocaleString('ka-GE')}.
+            </p>
           )}
           {result.twins > 0 && (
             <p>ნაშთში ერთი სახელით ორი პროდუქტია (გამოვტოვე): {result.twins}.</p>

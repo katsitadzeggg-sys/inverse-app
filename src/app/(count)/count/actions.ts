@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect, RedirectType } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
+import { CATALOG_MARK } from '@/lib/catalog';
 import { barcodeVariants, fixDashes, mkhedruli, upperLatin } from '@/lib/text';
 import type { Product } from '@/types/database';
 
@@ -1589,6 +1590,8 @@ export async function productCatalog(): Promise<ProductHit[]> {
         .select(cols)
         .eq('company_id', session.company.id)
         .eq('active', true)
+        // Catalogue-only products: found online when scanned, not kept offline.
+        .or(`description.is.null,description.neq.${CATALOG_MARK}`)
         .order('id')
         .range(from, from + 999);
     const first = await page('id, sku, barcode, name, variant, unit, alt_name');
