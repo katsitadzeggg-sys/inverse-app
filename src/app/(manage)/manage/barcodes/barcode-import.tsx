@@ -53,7 +53,7 @@ type Result = {
   twins: number;
   linked: number;
   taken: number;
-  catalog?: { added: number; codes: number; known: number };
+  catalog?: { added: number; codes: number; known: number; suppliers: number };
 };
 
 export default function BarcodeImport() {
@@ -108,7 +108,7 @@ export default function BarcodeImport() {
             supplier: info.get(name)?.supplier,
             codes: [...codes],
           }));
-        catalog = { added: 0, codes: 0, known: 0 };
+        catalog = { added: 0, codes: 0, known: 0, suppliers: 0 };
         const size = 1000;
         for (let i = 0; i < rest.length; i += size) {
           setBusy(`კატალოგი: ${Math.min(i + size, rest.length)} / ${rest.length}…`);
@@ -116,6 +116,7 @@ export default function BarcodeImport() {
           catalog.added += r.added;
           catalog.codes += r.codes;
           catalog.known += r.known;
+          catalog.suppliers += r.suppliers;
         }
       }
       setResult({ lines, book: book.length, matched: items.length, twins, linked, taken, catalog });
@@ -170,7 +171,10 @@ export default function BarcodeImport() {
             <p className="font-semibold text-accent">
               📚 კატალოგს დაემატა {result.catalog.added.toLocaleString('ka-GE')} პროდუქტი (+
               {result.catalog.codes.toLocaleString('ka-GE')} დამატებითი კოდი); უკვე იყო:{' '}
-              {result.catalog.known.toLocaleString('ka-GE')}.
+              {result.catalog.known.toLocaleString('ka-GE')}
+              {result.catalog.suppliers > 0 &&
+                `; მომწოდებელი ჩაეწერა: ${result.catalog.suppliers.toLocaleString('ka-GE')}`}
+              .
             </p>
           )}
           {result.twins > 0 && (
