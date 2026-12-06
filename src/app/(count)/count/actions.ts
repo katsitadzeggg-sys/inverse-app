@@ -1868,6 +1868,17 @@ export async function setShowBook(stocktakeId: string, show: boolean): Promise<v
   revalidatePath(`/manage/${stocktakeId}`);
 }
 
+/** The stocktake's count date (printed on the act), changed by a manager. */
+export async function setCountDate(stocktakeId: string, formData: FormData): Promise<void> {
+  const session = await requireSession();
+  if (!isManager(session.profile.role)) return;
+  const date = String(formData.get('count_date') ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const supabase = await createClient();
+  await supabase.from('stocktakes').update({ count_date: date }).eq('id', stocktakeId);
+  revalidatePath(`/manage/${stocktakeId}`);
+}
+
 /** The counter's "I'm done with this stocktake" (or back to counting). */
 export async function setMyCountFinished(stocktakeId: string, finished: boolean): Promise<void> {
   await requireSession();

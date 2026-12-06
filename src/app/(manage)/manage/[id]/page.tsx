@@ -10,6 +10,7 @@ import type { Stocktake, StocktakeZone } from '@/types/database';
 import { mapsLink } from '@/lib/geo';
 import { setShowBook, setStocktakeArchived, setStocktakeStatus } from '@/app/(count)/count/actions';
 import ExportBox from './export-box';
+import CountDate from './count-date';
 import MembersBox from './members-box';
 import { stockActData } from '@/lib/stock-act';
 import ShelvesView, { type ShelfRow } from './shelves-view';
@@ -185,7 +186,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
               <span>
                 {st.kind === 'expiry' ? '⏳' : st.kind === 'assets' ? '🏷' : '📦'} {st.number}
               </span>
-              <span>· {new Date(st.count_date).toLocaleDateString('ka-GE')}</span>
+              <CountDate id={id} date={String(st.count_date).slice(0, 10)} />
               {cy && (
                 <Link href="/manage/cycles" className="hover:underline">
                   · {cycleCode(cy.code)} {cycleName(cy, company.cycle_period)}
