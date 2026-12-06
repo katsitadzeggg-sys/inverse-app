@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Alert } from '@/components/ui';
+import MicButton from '@/components/mic-button';
 import { askAssistant, type ChatTurn } from './actions';
 
 type Thread = { id: string; title: string; turns: ChatTurn[]; at: number };
@@ -183,6 +184,7 @@ export default function Chat() {
             aria-label="კითხვა"
             className="min-h-12 flex-1 resize-none rounded-xl border border-rule bg-paper px-3 py-2 text-base outline-none focus:border-[#1f7a4d]"
           />
+          <MicButton onText={(t) => setText((x) => (x ? `${x} ${t}` : t))} />
           <button
             type="submit"
             disabled={pending || !text.trim()}
