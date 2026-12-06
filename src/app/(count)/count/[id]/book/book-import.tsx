@@ -285,10 +285,13 @@ export default function BookImport({
       map.qty >= 0 && !(locCols.includes(map.qty) && (r[map.qty] ?? '') === '')
         ? num(r[map.qty])
         : NaN,
+    // Empty = keep the last known price; "0" or a dash = no price (overwrites).
     cost:
       map.cost >= 0
-        ? r[map.cost] !== ''
-          ? num(r[map.cost])
+        ? (r[map.cost] ?? '').trim() !== ''
+          ? /^[-–—]+$/.test((r[map.cost] ?? '').trim())
+            ? 0
+            : num(r[map.cost])
           : null
         : (prices?.map.get(cell(r, 'barcode').trim()) ??
           prices?.map.get((map.name >= 0 ? (r[map.name] ?? '') : '').trim()) ??
@@ -396,7 +399,7 @@ export default function BookImport({
       [map.barcode >= 0 ? sum.miss.barcode : 0, 'შტრიხკოდის გარეშე (კოდით ჩაიტვირთება)', 'warn'],
       [
         map.cost >= 0 && !allEmpty(sum.miss.cost) ? sum.miss.cost : 0,
-        'ფასის გარეშე (თანხაში არ ითვლება)',
+        'ფასის გარეშე (დარჩება ბოლო ცნობილი ფასი)',
         'warn',
       ],
       [map.group >= 0 && !allEmpty(sum.miss.group) ? sum.miss.group : 0, 'ჯგუფის გარეშე', 'warn'],
@@ -528,9 +531,7 @@ export default function BookImport({
                 {emptyCols.length > 0 && (
                   <p className="text-sm text-ink-soft">
                     ფაილში ცარიელია: {emptyCols.join(', ')}
-                    {emptyCols.includes('ფასი')
-                      ? ' — სხვაობა ლარში არ დაითვლება, მხოლოდ ცალობით'
-                      : ''}
+                    {emptyCols.includes('ფასი') ? ' — დარჩება ბოლო ცნობილი ფასი' : ''}
                     {emptyCols.includes('დასახელება')
                       ? '. დასახელება აპში არსებულ პროდუქტებს უკვე აქვს'
                       : ''}
@@ -557,8 +558,8 @@ export default function BookImport({
                     {(['location', 'group', 'cost', 'barcode2'] as Field[])
                       .filter((f) => map[f] < 0)
                       .map((f) => LABELS[f])
-                      .join(', ')}
-                    .
+                      .join(', ')}{' '}
+                    — ძველი მონაცემი დარჩება (ტირე ან 0 უჯრაში — გადაეწერება).
                   </p>
                 )}
               </div>

@@ -916,6 +916,7 @@ export type BookRow = {
   name: string;
   location: string;
   qty: number;
+  /** null = no price given (the last known price stays); 0 = cleared by "0" or a dash. */
   cost: number | null;
   unit: string;
   /** YYYY-MM-DD; expiry-date counts keep the book per batch. */
@@ -1309,6 +1310,44 @@ export async function importBook(
       }
   }
 
+  // An empty price cell (or no price column at all) keeps the product's last
+  // known price from an earlier balance of this company; "0" or a dash in the
+  // file overwrites it (Giorgi, 07.12).
+  const lastPrice = new Map<string, number>();
+  {
+    const want = [...new Set(clean.filter((r) => r.cost == null).map((r) => known(r)!))];
+    const seenAt = new Map<string, string>();
+    const take = (pid: string, cost: number, at: string) => {
+      if (at > (seenAt.get(pid) ?? '')) {
+        seenAt.set(pid, at);
+        lastPrice.set(pid, cost);
+      }
+    };
+    for (let i = 0; i < want.length; i += 300) {
+      const part = want.slice(i, i + 300);
+      const [{ data: logged }, { data: books }] = await Promise.all([
+        supabase
+          .from('stocktake_book_log')
+          .select('product_id, unit_cost, loaded_at')
+          .eq('company_id', company)
+          .gt('unit_cost', 0)
+          .in('product_id', part)
+          .limit(20000),
+        supabase
+          .from('stocktake_book')
+          .select('product_id, unit_cost, created_at')
+          .eq('company_id', company)
+          .gt('unit_cost', 0)
+          .in('product_id', part)
+          .limit(20000),
+      ]);
+      for (const l of logged ?? [])
+        take(l.product_id as string, Number(l.unit_cost), String(l.loaded_at ?? ''));
+      for (const b of books ?? [])
+        take(b.product_id as string, Number(b.unit_cost), String(b.created_at ?? ''));
+    }
+  }
+
   // Same item on the same shelf twice in the file: add the quantities up.
   const merged = new Map<
     string,
@@ -1333,7 +1372,13 @@ export async function importBook(
       const prev = merged.get(key);
       if (prev) prev.book_qty += qty;
       else
-        merged.set(key, { product_id, location_id, book_qty: qty, unit_cost: r.cost, expiry_date });
+        merged.set(key, {
+          product_id,
+          location_id,
+          book_qty: qty,
+          unit_cost: r.cost ?? lastPrice.get(product_id) ?? null,
+          expiry_date,
+        });
     }
   }
 
