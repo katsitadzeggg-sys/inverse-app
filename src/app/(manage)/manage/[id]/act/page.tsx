@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import { stockActData } from '@/lib/stock-act';
 import PrintButton from './print-button';
+import AssetsActView from './assets-act-view';
 import BalanceTable from '../balance-table';
 
 const money = (n: number) =>
@@ -27,7 +28,8 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
     .eq('id', id)
     .maybeSingle<Stocktake>();
   if (!st) notFound();
-  if (st.kind === 'assets') redirect(`/manage/${id}`);
+  if (st.kind === 'assets')
+    return <AssetsActView supabase={supabase} st={st} onlyDiff={onlyDiff} />;
 
   const { lines: all, hasCost, totals: t, left, final } = await stockActData(supabase, id);
   const diffCount = all.filter((l) => l.diff !== 0).length;

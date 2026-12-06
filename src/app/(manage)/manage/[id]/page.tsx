@@ -285,9 +285,9 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
               <Link href={`/count/${id}/register`} className={btn}>
                 📄 რეესტრის ატვირთვა
               </Link>
-              <a href={`/count/${id}/export`} className={btn}>
+              <Link href={`/manage/${id}/act`} className={btn}>
                 🖨 აქტი
-              </a>
+              </Link>
             </>
           }
         />

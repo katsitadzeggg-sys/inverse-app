@@ -9,6 +9,7 @@ import type { Box } from '@/lib/verification/schema';
 import { grade } from '@/lib/verification/grade';
 import { identifyProduct, IDENTIFY_MODEL, type Candidate } from '@/lib/verification/identify';
 import { logAiUsage } from '@/lib/ai-usage';
+import { readAssetPhoto } from '@/lib/verification/read-asset';
 import { findProducts, type ProductHit } from './actions';
 
 export type AiItem = {
@@ -345,5 +346,67 @@ export async function identifyByPhoto(
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return { hits: [], guess: '', error: `ამოცნობა ვერ მოხერხდა: ${msg.slice(0, 200)}` };
+  }
+}
+
+export type AssetGuess = {
+  kind: string;
+  brand: string;
+  model: string;
+  serial: string;
+  error?: string;
+};
+
+/**
+ * A photo of a fixed asset (or its plate): what it is, maker, model, serial.
+ * Fills the counter's card; the counter checks and corrects it.
+ */
+export async function readAssetByPhoto(photo: string): Promise<AssetGuess> {
+  await requireSession();
+  const empty = { kind: '', brand: '', model: '', serial: '' };
+  if (!process.env.ANTHROPIC_API_KEY)
+    return { ...empty, error: 'AI-ს გასაღები (ANTHROPIC_API_KEY) Vercel-ში ჯერ არ ჩაწერილა.' };
+  const b64 = photo.replace(/^data:image\/jpeg;base64,/, '');
+  if (b64.length < 100) return { ...empty, error: 'ფოტო ვერ წავიკითხე.' };
+  const supabase = await createClient();
+  try {
+    const r = await readAssetPhoto({ image: Buffer.from(b64, 'base64'), mediaType: 'image/jpeg' });
+    await logAiUsage(supabase, 'identify', IDENTIFY_MODEL, r.usage);
+    return {
+      kind: r.kind.trim(),
+      brand: r.brand.trim(),
+      model: r.model.trim(),
+      serial: r.serial.trim(),
+    };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : 'ფოტო ვერ წავიკითხე.' };
+  }
+}
+
+export type VinInfo = { make: string; model: string; year: string; error?: string };
+
+/**
+ * A vehicle's VIN (17 characters) → maker, model, year, from the NHTSA vPIC
+ * open database. Best for cars sold in the US; others may come back partly empty.
+ */
+export async function decodeVin(raw: string): Promise<VinInfo> {
+  await requireSession();
+  const vin = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const empty = { make: '', model: '', year: '' };
+  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin))
+    return { ...empty, error: 'VIN უნდა იყოს 17 სიმბოლო (I, O, Q არ გამოიყენება).' };
+  try {
+    const res = await fetch(
+      `https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${vin}?format=json`,
+      { signal: AbortSignal.timeout(8000) },
+    );
+    if (!res.ok) return { ...empty, error: 'VIN-ის ბაზა ახლა არ პასუხობს.' };
+    const j = (await res.json()) as { Results?: Record<string, string>[] };
+    const r = j.Results?.[0] ?? {};
+    const out = { make: r.Make ?? '', model: r.Model ?? '', year: r.ModelYear ?? '' };
+    if (!out.make && !out.model) return { ...out, error: 'ამ VIN-ზე მონაცემი ვერ ვიპოვე.' };
+    return out;
+  } catch {
+    return { ...empty, error: 'VIN-ის ბაზა ახლა არ პასუხობს.' };
   }
 }

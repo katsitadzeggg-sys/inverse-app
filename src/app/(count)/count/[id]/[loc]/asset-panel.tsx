@@ -35,6 +35,7 @@ import {
 
 const LABEL = { w: 38, h: 38 };
 import SerialField from './serial-field';
+import AssetAutoFill from './asset-auto-fill';
 import ComboInput from '@/components/combo-input';
 
 /** Bluetooth LE printing worked on this phone (the test label went through). */
@@ -543,6 +544,16 @@ export default function AssetPanel({
                   onChange={setGroup}
                   options={groups}
                   placeholder="ჯგუფი — მაგ. ავეჯი, კომპიუტერული ტექნიკა"
+                />
+                <AssetAutoFill
+                  brand={brand}
+                  model={model}
+                  serial={serial}
+                  onFill={(f) => {
+                    if (f.brand) setBrand(f.brand);
+                    if (f.model) setModel(f.model);
+                    if (f.serial) setSerial(f.serial);
+                  }}
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input

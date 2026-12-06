@@ -1,0 +1,60 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { z } from 'zod';
+import { anthropicApiKey } from '@/lib/env';
+import { IDENTIFY_MODEL } from './identify';
+import type { SupportedImageType } from './analyze';
+
+export const AssetReadSchema = z.object({
+  kind: z
+    .string()
+    .describe('What the item is, in Georgian, 1–3 words, e.g. "ლეპტოპი", "საოფისე სკამი".'),
+  brand: z.string().describe('Maker as printed or clearly recognisable. Empty if unsure.'),
+  model: z
+    .string()
+    .describe('Model name/number as printed on the item or its plate. Empty if not visible.'),
+  serial: z
+    .string()
+    .describe('Serial number or VIN exactly as printed (S/N, SN, VIN). Empty if not visible.'),
+});
+export type AssetRead = z.infer<typeof AssetReadSchema>;
+
+let client: Anthropic | undefined;
+
+/**
+ * One photo of a fixed asset (the item, or its label / rating plate): what it
+ * is, its maker, model and serial. Only what can be seen; the counter checks it.
+ */
+export async function readAssetPhoto({
+  image,
+  mediaType,
+}: {
+  image: Buffer;
+  mediaType: SupportedImageType;
+}): Promise<AssetRead & { usage: { input_tokens: number; output_tokens: number } }> {
+  client ??= new Anthropic({ apiKey: anthropicApiKey() });
+  const response = await client.messages.parse({
+    model: IDENTIFY_MODEL,
+    max_tokens: 600,
+    system:
+      'You read a phone photo of a company fixed asset (furniture, equipment, a vehicle, its label or rating plate) for an asset count. ' +
+      'Copy brand, model and serial exactly as printed; never invent characters you cannot read. ' +
+      'Leave a field empty when it is not visible or you are unsure.',
+    output_config: { format: zodOutputFormat(AssetReadSchema) },
+    messages: [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: mediaType, data: image.toString('base64') },
+          },
+          { type: 'text', text: 'Read this asset.' },
+        ],
+      },
+    ],
+  });
+  if (response.stop_reason === 'refusal') throw new Error('მოდელმა ფოტოზე უარი თქვა.');
+  if (!response.parsed_output) throw new Error('მოდელის პასუხი ვერ წავიკითხე.');
+  return { ...response.parsed_output, usage: response.usage };
+}
