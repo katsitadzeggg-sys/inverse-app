@@ -85,6 +85,11 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
       { confidence: Number(r.confidence), status: r.status, detected: Number(r.detected) },
     ]),
   );
+  // Nothing counted yet: the page says so instead of an empty table.
+  const { count: bookCount } = await supabase
+    .from('stocktake_book')
+    .select('id', { count: 'exact', head: true })
+    .eq('stocktake_id', id);
   const balance =
     st.kind === 'assets'
       ? null
@@ -308,7 +313,28 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
         />
       )}
 
-      {balance && (
+      {balance && list.length === 0 && (
+        <p className="rounded-2xl border border-rule/70 bg-paper-sunk/60 px-5 py-4 text-sm text-ink-soft">
+          დათვლა ჯერ არ დაწყებულა.{' '}
+          {bookCount ? (
+            <>
+              ნაშთი ჩატვირთულია —{' '}
+              <b className="tabular-nums">{bookCount.toLocaleString('ka-GE')}</b> პოზიცია.{' '}
+            </>
+          ) : (
+            <>
+              ჯერ ჩატვირთე{' '}
+              <Link href={`/count/${id}/book`} className="underline">
+                ნაშთი
+              </Link>
+              .{' '}
+            </>
+          )}
+          თაროები და სხვაობები აქ გამოჩნდება, როცა თვლა დაიწყება.
+        </p>
+      )}
+
+      {balance && list.length > 0 && (
         <ShelvesView
           id={id}
           shelves={shelfRows}
