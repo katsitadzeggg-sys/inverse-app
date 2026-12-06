@@ -2,6 +2,7 @@
 
 import { SHELF_HINT, shelfOdd } from '@/lib/shelf-code';
 import { useState, useTransition, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import readXlsxFile, { readSheetNames } from 'read-excel-file';
 import { classify, guessLocation, readPrices, type Sheet } from '@/lib/expiry-sheets';
 import { Alert } from '@/components/ui';
@@ -116,10 +117,12 @@ export default function BookImport({
     lines: number;
     created: number;
     shelves: number;
+    file?: string;
     notice?: string;
     warn?: string;
   } | null>(null);
   const [pending, start] = useTransition();
+  const router = useRouter();
   const [fileName, setFileName] = useState<string | null>(null);
   // A workbook with several sheets: which one is read.
   const [file, setFile] = useState<File | null>(null);
@@ -367,6 +370,19 @@ export default function BookImport({
   const required: Field[] = ['barcode', 'qty'];
   const lacking = required.filter((f) => map[f] < 0 && !(f === 'barcode' && map.code >= 0));
   const n = (v: number) => v.toLocaleString('ka-GE', { maximumFractionDigits: 2 });
+  // A field empty on every line is said once below, not as a warning per field.
+  const total = valid.length;
+  const allEmpty = (c: number, mapped = true) => mapped && total > 0 && c >= total;
+  const emptyCols = (
+    [
+      ['დასახელება', allEmpty(sum.miss.name)],
+      ['ფასი', allEmpty(sum.miss.cost, map.cost >= 0)],
+      ['ჯგუფი', allEmpty(sum.miss.group, map.group >= 0)],
+      ['თარო', allEmpty(sum.miss.shelf, map.location >= 0)],
+    ] as [string, boolean][]
+  )
+    .filter(([, e]) => e)
+    .map(([k]) => k);
   const warn: [number, string, 'error' | 'warn'][] = (
     [
       [sum.miss.badQty, 'ხაზი ნაშთის გარეშე / არარიცხვითი ნაშთით — არ ჩაიტვირთება', 'error'],
@@ -376,11 +392,19 @@ export default function BookImport({
         'ყველა ხაზი ერთ თაროზეა — ალბათ სხვა სვეტი აირჩა თაროდ. თუ თაროები ფაილში არ გაქვს, „თაროს ნომერი“ ქვემოთ „—“-ზე დააყენე',
         'error',
       ],
-      [sum.miss.name, 'დასახელების გარეშე', 'warn'],
+      [allEmpty(sum.miss.name) ? 0 : sum.miss.name, 'დასახელების გარეშე', 'warn'],
       [map.barcode >= 0 ? sum.miss.barcode : 0, 'შტრიხკოდის გარეშე (კოდით ჩაიტვირთება)', 'warn'],
-      [map.cost >= 0 ? sum.miss.cost : 0, 'ფასის გარეშე (თანხაში არ ითვლება)', 'warn'],
-      [map.group >= 0 ? sum.miss.group : 0, 'ჯგუფის გარეშე', 'warn'],
-      [map.location >= 0 ? sum.miss.shelf : 0, 'თაროს გარეშე (მთელ ობიექტს შეედარება)', 'warn'],
+      [
+        map.cost >= 0 && !allEmpty(sum.miss.cost) ? sum.miss.cost : 0,
+        'ფასის გარეშე (თანხაში არ ითვლება)',
+        'warn',
+      ],
+      [map.group >= 0 && !allEmpty(sum.miss.group) ? sum.miss.group : 0, 'ჯგუფის გარეშე', 'warn'],
+      [
+        map.location >= 0 && !allEmpty(sum.miss.shelf) ? sum.miss.shelf : 0,
+        'თაროს გარეშე (მთელ ობიექტს შეედარება)',
+        'warn',
+      ],
       [
         map.location >= 0 ? sum.miss.odd : 0,
         `თარო სხვა ფორმით (მაგ. ${sum.oddSample.join(', ')}) — ${SHELF_HINT}. ჩაიტვირთება, როგორც წერია`,
@@ -420,7 +444,7 @@ export default function BookImport({
         </a>
       </section>
       {(table || done || msg) && (
-        <div className="grid gap-4 lg:col-span-3">
+        <div className="order-last grid gap-4 lg:col-span-3">
           {table && (
             <>
               {prices && map.cost < 0 && (
@@ -499,6 +523,18 @@ export default function BookImport({
                   <p className="text-sm font-semibold text-mismatch">
                     ✗ ვერ ვიპოვე სვეტი: {lacking.map((f) => LABELS[f].replace(' *', '')).join(', ')}{' '}
                     — მიუთითე ქვემოთ.
+                  </p>
+                )}
+                {emptyCols.length > 0 && (
+                  <p className="text-sm text-ink-soft">
+                    ფაილში ცარიელია: {emptyCols.join(', ')}
+                    {emptyCols.includes('ფასი')
+                      ? ' — სხვაობა ლარში არ დაითვლება, მხოლოდ ცალობით'
+                      : ''}
+                    {emptyCols.includes('დასახელება')
+                      ? '. დასახელება აპში არსებულ პროდუქტებს უკვე აქვს'
+                      : ''}
+                    .
                   </p>
                 )}
                 {warn.length === 0 && lacking.length === 0 ? (
@@ -602,7 +638,11 @@ export default function BookImport({
                     // The same balance to the other open stocktakes of the warehouse.
                     const spread = await spreadBook(stocktakeId, fileName ?? undefined);
                     setMsg(null);
-                    setDone({ lines, created, shelves, ...spread });
+                    // The preview and its button go away: the same file is not loaded twice.
+                    setTable(null);
+                    setForeign(null);
+                    setDone({ lines, created, shelves, file: fileName ?? undefined, ...spread });
+                    router.refresh();
                   })
                 }
                 className="rounded-xl bg-[#1f7a4d] px-4 py-3 text-base font-semibold text-white hover:bg-[#155c39] disabled:opacity-50"
@@ -625,7 +665,12 @@ export default function BookImport({
 
           {done && (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#2fbf71]/40 bg-[#2fbf71]/10 px-4 py-3">
-              <p className="text-base font-semibold text-[#2fbf71]">✓ ნაშთი ჩაიტვირთა</p>
+              <p className="text-base font-semibold text-[#1f7a4d]">
+                ✓ ნაშთი წარმატებით ჩაიტვირთა
+                {done.file && (
+                  <span className="block text-xs font-normal text-ink-faint">{done.file}</span>
+                )}
+              </p>
               <div className="flex flex-wrap gap-2 text-center">
                 {(
                   [
