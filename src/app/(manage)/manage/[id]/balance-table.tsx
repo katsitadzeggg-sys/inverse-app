@@ -58,6 +58,7 @@ export default function BalanceTable({
             <th className={th}>ბარკოდი</th>
             <th className={th}>ერთ.</th>
             <th className={th}>თარო</th>
+            <th className={th}>დათვლის დრო</th>
             {hasCost && <th className={`${th} text-right`}>ფასი</th>}
             <th className={`${th} text-right`}>ფაქტ. რაოდენობა</th>
             <th className={`${th} text-right`}>ბუღალტრული ნაშთი</th>
@@ -78,6 +79,9 @@ export default function BalanceTable({
               <td className={td}>{l.unit}</td>
               <td className={`${td} whitespace-nowrap`}>
                 {l.shelves.map((sh) => sh.code).join(', ')}
+              </td>
+              <td className={`${td} whitespace-nowrap tabular-nums text-[#4a5568]`}>
+                {l.countedAt ?? ''}
               </td>
               {hasCost && (
                 <td className={`${td} text-right tabular-nums`}>
@@ -125,7 +129,7 @@ export default function BalanceTable({
         </tbody>
         <tfoot className="bg-[#eef1f5] font-semibold">
           <tr>
-            <td className={td} colSpan={hasCost ? 8 : 7}>
+            <td className={td} colSpan={hasCost ? 9 : 8}>
               სულ
             </td>
             <td className={`${td} text-right tabular-nums`}>{q4(t.counted)}</td>

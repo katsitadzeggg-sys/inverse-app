@@ -24,6 +24,8 @@ export type ActLine = {
   group: string;
   /** Shelves it was counted on; media = the shelf's own photos/videos. */
   shelves: { id: string; code: string; media: number; photos: number; videos: number }[];
+  /** When it was counted: the last count of this line (Tbilisi time, "dd.mm hh:mm"). */
+  countedAt?: string;
   /** Link to the photo taken of this product in this stocktake (new products), if any. */
   photo: string | null;
   /** In the cycle (0073): times counted, counts differ, who re-checked it. */
@@ -67,6 +69,8 @@ type Entry = {
   unknown_label: string | null;
   quantity: number;
   location_id: string;
+  created_at: string;
+  updated_at: string | null;
 };
 
 /** Balance shows units in full words. */
@@ -97,7 +101,9 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
     pages<Entry>((a, b) =>
       supabase
         .from('stocktake_entries')
-        .select('product_id, unknown_label, quantity, location_id, photo_path')
+        .select(
+          'product_id, unknown_label, quantity, location_id, photo_path, created_at, updated_at',
+        )
         .eq('stocktake_id', id)
         .range(a, b),
     ),
@@ -205,6 +211,25 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
     r.book += q;
     r.cost = r.cost ?? price.get(pid) ?? null;
   }
+  // When each product was counted: its latest count line.
+  const lastAt = new Map<string, string>();
+  const stamp = (k: string, e: Entry) => {
+    const t = e.updated_at && e.updated_at > e.created_at ? e.updated_at : e.created_at;
+    if (t && t > (lastAt.get(k) ?? '')) lastAt.set(k, t);
+  };
+  const when = (k: string) => {
+    const t = lastAt.get(k);
+    return t
+      ? new Date(t).toLocaleString('ka-GE', {
+          timeZone: 'Asia/Tbilisi',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : undefined;
+  };
   const unknown = new Map<string, { qty: number; shelves: Set<string> }>();
   for (const e of entries) {
     // Lines of a shelf still being counted wait until the shelf is closed.
@@ -212,6 +237,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
     const code = e.location_id;
     if (!e.product_id) {
       const k = e.unknown_label ?? '?';
+      stamp(`?${k}`, e);
       const u = unknown.get(k) ?? { qty: 0, shelves: new Set<string>() };
       u.qty += Number(e.quantity);
       if (code) u.shelves.add(code);
@@ -219,6 +245,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
       continue;
     }
     const r = row(e.product_id);
+    stamp(e.product_id, e);
     r.cost = r.cost ?? price.get(e.product_id) ?? null;
     r.counted += Number(e.quantity);
     if (code) r.shelves.add(code);
@@ -284,6 +311,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
         comment: '',
         group: p?.category_id ? (catName.get(p.category_id) ?? '') : '',
         shelves: shelfList(r.shelves),
+        countedAt: when(pid),
         photo: photoOf.get(pid) ?? null,
       };
     })
@@ -302,6 +330,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
       comment: 'უცნობი პროდუქტი',
       group: '',
       shelves: shelfList(u.shelves),
+      countedAt: when(`?${label}`),
       photo: null,
     });
   lines.forEach((l, i) => (l.n = i + 1));
