@@ -1,6 +1,7 @@
 import { cycleCode, cycleName } from '@/lib/cycles';
 import { loadRegistry } from '@/lib/registry';
 import RegistryList from '@/app/inv/registry-list';
+import { loadDuplicates } from '@/lib/asset-duplicates';
 import Link from 'next/link';
 import TopbarSlot from '@/components/topbar-slot';
 import { notFound } from 'next/navigation';
@@ -69,6 +70,8 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
   const done = list.filter((z) => z.status === 'done').length;
   // Fixed assets: the register table with photos (same as /inv).
   const registry = st.kind === 'assets' ? await loadRegistry(supabase, company.id, id) : null;
+  // Same code, serial or photo on two records: shown before the act is closed.
+  const dups = st.kind === 'assets' ? await loadDuplicates(supabase, company.id, id) : [];
   // Stock: what was counted, in Balance's table layout (counted lines only;
   // the act page has every line of the book).
   // The photo check's match probability per product (none until a shelf is checked).
@@ -273,6 +276,31 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
             🏗 3D რუკა
           </Link>
         </div>
+      )}
+
+      {dups.length > 0 && (
+        <details className="rounded-xl border border-[#f0c36d] bg-[#fff8e6] px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-[#8a5a00]">
+            ⚠ შესაძლო დუბლიკატები: {dups.length} — გადახედეთ აქტის დახურვამდე
+          </summary>
+          <ul className="mt-2 grid gap-1">
+            {dups.map((d) => (
+              <li key={`${d.kind}-${d.value}`}>
+                <b>
+                  {d.kind === 'code'
+                    ? `ეტიკეტის კოდი ${d.value}`
+                    : d.kind === 'serial'
+                      ? `სერიული ${d.value}`
+                      : 'ერთი და იგივე ფოტო'}
+                </b>
+                {' — '}
+                {d.checks
+                  .map((c) => `${c.inv_no ?? '—'} ${c.name ?? ''}${c.room ? ` (${c.room})` : ''}`)
+                  .join(' · ')}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {registry && (
