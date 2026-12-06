@@ -26,7 +26,6 @@ import ComboInput from '@/components/combo-input';
 import SerialField from './serial-field';
 import ExistingPicker from './existing-picker';
 import NotePresets, { NEW_PRODUCT_NOTES } from './note-presets';
-import { scanFeedback } from '@/lib/haptic';
 import { createClient } from '@/lib/supabase/client';
 
 /** A camera photo made small enough to upload quickly (long side 1600 px, JPEG). */
