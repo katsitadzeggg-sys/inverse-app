@@ -104,7 +104,12 @@ export default function BalanceTable({
                   </sup>
                 )}
               </td>
-              <td className={`${td} text-right tabular-nums`}>{q4(l.book)}</td>
+              <td className={`${td} text-right tabular-nums`}>
+                {q4(l.book)}
+                {l.wholeWarehouse && (
+                  <span className="block text-[10px] text-[#718096]">მთელ საწყობში</span>
+                )}
+              </td>
               <td
                 className={`${td} text-right tabular-nums ${l.diff < 0 ? 'text-[#c53030]' : l.diff > 0 ? 'text-[#2b6cb0]' : 'text-[#a0aec0]'}`}
               >

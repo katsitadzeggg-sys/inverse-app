@@ -118,6 +118,19 @@ export default function LinesGrid({
         field: 'book',
         width: 150,
         valueFormatter: (p) => q(p.value),
+        // Booked without a shelf: the figure is the whole warehouse's.
+        cellRenderer: (p: ICellRendererParams<Row>) => (
+          <span className="flex flex-col items-end leading-tight">
+            {q(p.value)}
+            {p.data?.wholeWarehouse && (
+              <span className="text-[10px] text-[#718096]">მთელ საწყობში</span>
+            )}
+          </span>
+        ),
+        tooltipValueGetter: (p) =>
+          p.data?.wholeWarehouse
+            ? 'ნაშთში თარო არ აქვს — შედარება მთელი საწყობის ნაშთით'
+            : undefined,
       },
       {
         ...num,

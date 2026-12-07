@@ -30,6 +30,8 @@ export type ActLine = {
   times?: number;
   differ?: boolean;
   checkedBy?: string | null;
+  /** The book has this product without a shelf: its book is the whole warehouse's. */
+  wholeWarehouse?: boolean;
 };
 
 export type ActData = {
@@ -136,6 +138,11 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
   // Y, 3 and 3 = no difference. (Same rule as stocktake_stats4, 0062.)
   const total = new Map<string, number>();
   const bookDone = new Set<string>();
+  // Products whose book lines carry no shelf: shown as "მთელ საწყობში".
+  const shelved = new Set(book.filter((b) => b.location_id).map((b) => b.product_id));
+  const wholeWarehouse = new Set(
+    book.filter((b) => !b.location_id && !shelved.has(b.product_id)).map((b) => b.product_id),
+  );
   for (const b of book) {
     total.set(b.product_id, (total.get(b.product_id) ?? 0) + Number(b.book_qty));
     if (b.location_id && onClosed(b.location_id)) bookDone.add(b.product_id);
@@ -285,6 +292,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
         group: p?.category_id ? (catName.get(p.category_id) ?? '') : '',
         shelves: shelfList(r.shelves),
         photo: photoOf.get(pid) ?? null,
+        wholeWarehouse: wholeWarehouse.has(pid) || undefined,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'ka'));
