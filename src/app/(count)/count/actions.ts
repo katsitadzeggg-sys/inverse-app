@@ -260,6 +260,39 @@ export async function openZone(
     return { error: `ჯერ დახურე ${open.locations?.code ?? ''}, მერე გახსენი ახალი.` };
   }
 
+  // Stock: a closed shelf needs its photo before the next one opens
+  // (Giorgi, 07.12). Reopening that same shelf stays possible.
+  if (stKind?.kind !== 'assets') {
+    const { data: doneZones } = await supabase
+      .from('stocktake_zones')
+      .select('location_id, locations (code)')
+      .eq('stocktake_id', stocktakeId)
+      .eq('counter_id', session.userId)
+      .eq('status', 'done')
+      .returns<{ location_id: string; locations: { code: string } | null }[]>();
+    const others = (doneZones ?? []).filter((z) => z.location_id !== location?.id);
+    if (others.length) {
+      const { data: shot } = await supabase
+        .from('stocktake_media')
+        .select('location_id')
+        .eq('stocktake_id', stocktakeId)
+        .in(
+          'location_id',
+          others.map((z) => z.location_id),
+        );
+      const has = new Set((shot ?? []).map((m) => m.location_id as string));
+      const missing = others.filter((z) => !has.has(z.location_id));
+      if (missing.length)
+        return {
+          error: `ჯერ გადაიღე ${missing
+            .map((z) => z.locations?.code ?? '')
+            .join(
+              ', ',
+            )} — თაროს ფოტოს გარეშე შემდეგ თაროზე ვერ გადახვალ. „ჩემი თაროები“ → თარო → 📷.`,
+        };
+    }
+  }
+
   if (!location) {
     if (!create) return { error: `თარო „${code}“ სისტემაში არ არის.`, notice: 'missing' };
     let newCode = code;

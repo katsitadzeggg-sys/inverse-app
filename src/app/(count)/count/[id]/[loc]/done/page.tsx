@@ -202,6 +202,11 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
         </>
       )}
 
+      {canEdit && !isAssets && shelfShots.length === 0 && (
+        <p className="rounded-control border-2 border-[#f6ad55] bg-[#fffaf0] px-4 py-3 text-base font-semibold text-[#9c4221]">
+          📷 გადაიღე თარო — ფოტოს გარეშე შემდეგ თაროს ვერ გახსნი.
+        </p>
+      )}
       {canEdit && !isAssets && (
         <MediaUpload
           liveAllowed={profile.role === 'owner' || profile.role === 'admin'}
