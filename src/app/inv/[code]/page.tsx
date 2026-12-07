@@ -17,6 +17,7 @@ type Check = {
   responsible: string | null;
   serial: string | null;
   note: string | null;
+  extra: Record<string, string> | null;
   checked_at: string;
   locations: { code: string; name: string | null } | null;
   stocktakes: { number: string; branch: string | null } | null;
@@ -52,7 +53,7 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
     supabase
       .from('asset_checks')
       .select(
-        'id, name, qty, brand, model, condition, responsible, serial, note, checked_at, locations (code, name), stocktakes (number, branch)',
+        'id, name, qty, brand, model, condition, responsible, serial, note, extra, checked_at, locations (code, name), stocktakes (number, branch)',
       )
       .eq('company_id', company.id)
       .in('inv_no', codes)
@@ -115,9 +116,11 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
     ['შეძენის თარიღი', r?.acquired_on ? date(r.acquired_on) : null],
     ['იურიდიული პირი', r?.legal_entity],
     // The register's own extra columns (warranty, supplier, …), as they were named.
-    ...Object.entries((r?.extra ?? {}) as Record<string, unknown>).map(
-      ([k, v]) => [k, String(v ?? '')] as [string, string],
-    ),
+    // Values written during the count win over the register's.
+    ...Object.entries({
+      ...((r?.extra ?? {}) as Record<string, unknown>),
+      ...(last?.extra ?? {}),
+    }).map(([k, v]) => [k, String(v ?? '')] as [string, string]),
   ];
   const condTone: Record<string, string> = {
     new: 'bg-[#0f766e]/10 text-[#0f766e]',

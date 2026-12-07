@@ -48,6 +48,8 @@ export type AssetHit = {
   brand?: string | null;
   model?: string | null;
   qty?: number | null;
+  /** The register's extra fields (0087): warranty, supplier, … */
+  extra?: Record<string, string> | null;
 };
 
 const isManager = (role: string) => role === 'owner' || role === 'admin';
@@ -157,7 +159,7 @@ export async function findAsset(stocktakeId: string, text: string): Promise<Asse
   const safe = q.replace(/[,()%"\\]/g, ' ').trim();
   const { data: reg } = await supabase
     .from('asset_register')
-    .select('id, inv_no, name, room, responsible, serial, group_name, brand, model, qty')
+    .select('id, inv_no, name, room, responsible, serial, group_name, brand, model, qty, extra')
     .eq('stocktake_id', stocktakeId)
     .or(
       `inv_no.eq."${inv.replace(/[,()"\\]/g, '')}",serial.eq."${safe}",name.ilike."%${safe}%",responsible.ilike."%${safe}%"`,
@@ -184,6 +186,7 @@ export async function findAsset(stocktakeId: string, text: string): Promise<Asse
       brand: r.brand,
       model: r.model,
       qty: r.qty,
+      extra: (r.extra ?? null) as Record<string, string> | null,
       checkedId: done.get(r.inv_no)?.id ?? null,
       checkedRoom: done.get(r.inv_no)?.locations?.code ?? null,
     }));
@@ -316,6 +319,8 @@ export type AssetInput = {
   brand?: string;
   model?: string;
   qty?: number;
+  /** Optional extra fields (0087): name → value. */
+  extra?: Record<string, string>;
   lat: number | null;
   lng: number | null;
 };
@@ -348,6 +353,12 @@ export async function saveAssetCheck(
     model: input.model?.trim().slice(0, 150) || null,
     qty: input.qty && Number.isFinite(input.qty) && input.qty > 0 ? input.qty : 1,
     note: input.note.trim().slice(0, 1000) || null,
+    extra: Object.fromEntries(
+      Object.entries(input.extra ?? {})
+        .map(([k, v]) => [String(k).trim().slice(0, 60), String(v).trim().slice(0, 300)])
+        .filter(([k, v]) => k && v)
+        .slice(0, 20),
+    ),
     lat: input.lat,
     lng: input.lng,
     checked_at: new Date().toISOString(),
@@ -401,7 +412,7 @@ export async function browseRegister(stocktakeId: string, room: string): Promise
   const [{ data: reg }, { data: checks }] = await Promise.all([
     supabase
       .from('asset_register')
-      .select('id, inv_no, name, room, responsible, serial, group_name, brand, model, qty')
+      .select('id, inv_no, name, room, responsible, serial, group_name, brand, model, qty, extra')
       .eq('stocktake_id', stocktakeId)
       .order('inv_no')
       .limit(2000),
@@ -426,6 +437,7 @@ export async function browseRegister(stocktakeId: string, room: string): Promise
       brand: r.brand,
       model: r.model,
       qty: r.qty,
+      extra: (r.extra ?? null) as Record<string, string> | null,
       checkedId: done.get(r.inv_no)?.id ?? null,
       checkedRoom: done.get(r.inv_no)?.locations?.code ?? null,
     }))

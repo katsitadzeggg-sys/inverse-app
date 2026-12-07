@@ -35,6 +35,7 @@ import {
 
 const LABEL = { w: 38, h: 38 };
 import SerialField from './serial-field';
+import ExtraFields from './extra-fields';
 import AssetAutoFill from './asset-auto-fill';
 import ComboInput from '@/components/combo-input';
 
@@ -113,6 +114,7 @@ export default function AssetPanel({
   const [savedId, setSavedId] = useState<string | null>(null);
   // The serial plate's photo: saved with the asset's photos once the asset is.
   const [platePhotos, setPlatePhotos] = useState<File[]>([]);
+  const [extra, setExtra] = useState<Record<string, string>>({});
   // Back from the photo step to the filled-in card.
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
@@ -181,6 +183,7 @@ export default function AssetPanel({
     setNote('');
     setNeedsLabel(false);
     setPlatePhotos([]);
+    setExtra({ ...(h.extra ?? {}) });
     setSavedId(h.checkedId);
     setLabelDone(false);
     setShots(0);
@@ -256,6 +259,7 @@ export default function AssetPanel({
       brand,
       model,
       qty: Number(qty.replace(',', '.')) || 1,
+      extra,
       lat: pos?.lat ?? null,
       lng: pos?.lng ?? null,
     };
@@ -605,6 +609,7 @@ export default function AssetPanel({
                   onChange={setSerial}
                   onPhoto={(f) => setPlatePhotos((p) => [...p, f])}
                 />
+                <ExtraFields value={extra} onChange={setExtra} />
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
