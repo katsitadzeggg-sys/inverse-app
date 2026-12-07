@@ -415,3 +415,94 @@ export async function decodeVin(raw: string): Promise<VinInfo> {
     return { ...empty, error: 'VIN-ის ბაზა ახლა არ პასუხობს.' };
   }
 }
+
+export type AssetPhotoCheck = {
+  verdict: 'match' | 'mismatch' | 'unsure';
+  seen: string;
+  reason: string;
+  /** Register lines that fit the photo better, not yet counted. */
+  candidates: { invNo: string; name: string; room: string | null }[];
+  error?: string;
+};
+
+/**
+ * After an asset's photos: do they show what its register line says? A
+ * warning and better-fitting register lines; nothing is changed.
+ */
+export async function checkAssetPhotos(
+  stocktakeId: string,
+  checkId: string,
+): Promise<AssetPhotoCheck> {
+  await requireSession();
+  const none: AssetPhotoCheck = { verdict: 'unsure', seen: '', reason: '', candidates: [] };
+  if (!process.env.ANTHROPIC_API_KEY) return { ...none, error: 'AI-ს გასაღები არ არის.' };
+  const supabase = await createClient();
+  const { data: chk } = await supabase
+    .from('asset_checks')
+    .select('id, name, brand, model, register_id')
+    .eq('id', checkId)
+    .eq('stocktake_id', stocktakeId)
+    .maybeSingle<{
+      id: string;
+      name: string;
+      brand: string | null;
+      model: string | null;
+      register_id: string | null;
+    }>();
+  if (!chk) return { ...none, error: 'ჩანაწერი ვერ ვიპოვე.' };
+  const { data: media } = await supabase
+    .from('stocktake_media')
+    .select('path, kind, poster_path')
+    .eq('asset_check_id', checkId)
+    .order('created_at')
+    .limit(3);
+  const images: { data: Buffer; mediaType: 'image/jpeg' | 'image/png' | 'image/webp' }[] = [];
+  for (const m of media ?? []) {
+    const path = m.kind === 'video' ? m.poster_path : m.path;
+    if (!path) continue;
+    const { data } = await supabase.storage.from('stocktake-media').download(path);
+    if (!data) continue;
+    const type = data.type === 'image/png' || data.type === 'image/webp' ? data.type : 'image/jpeg';
+    images.push({ data: Buffer.from(await data.arrayBuffer()), mediaType: type });
+  }
+  if (!images.length) return none;
+  const expected = [chk.name, chk.brand, chk.model].filter(Boolean).join(' · ');
+  try {
+    const { matchAssetPhotos } = await import('@/lib/verification/match-asset');
+    const r = await matchAssetPhotos({ images, expected });
+    await logAiUsage(supabase, 'identify', IDENTIFY_MODEL, r.usage);
+    let candidates: AssetPhotoCheck['candidates'] = [];
+    if (r.verdict === 'mismatch') {
+      // Register lines of the same brand / model, not counted yet.
+      const words = [r.brand, r.model]
+        .flatMap((w) => w.split(/[\s,/]+/))
+        .map((w) => w.replace(/[%_,()"\\]/g, '').trim())
+        .filter((w) => w.length >= 3)
+        .slice(0, 4);
+      if (words.length) {
+        const { data: reg } = await supabase
+          .from('asset_register')
+          .select('id, inv_no, name, room, brand, model')
+          .eq('stocktake_id', stocktakeId)
+          .or(words.flatMap((w) => [`name.ilike.%${w}%`, `brand.ilike.%${w}%`]).join(','))
+          .limit(30);
+        const { data: done } = await supabase
+          .from('asset_checks')
+          .select('register_id')
+          .eq('stocktake_id', stocktakeId)
+          .not('register_id', 'is', null);
+        const counted = new Set((done ?? []).map((d) => d.register_id as string));
+        candidates = (reg ?? [])
+          .filter((x) => !counted.has(x.id) && x.id !== chk.register_id)
+          .slice(0, 4)
+          .map((x) => ({ invNo: x.inv_no, name: x.name, room: x.room }));
+      }
+    }
+    return { verdict: r.verdict, seen: r.seen, reason: r.reason, candidates };
+  } catch (e) {
+    return {
+      ...none,
+      error: e instanceof Error ? e.message.slice(0, 200) : 'შემოწმება ვერ მოხერხდა.',
+    };
+  }
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { mkhedruli, normKey, upperLatin } from '@/lib/text';
 import { useRouter } from 'next/navigation';
 import { Alert, inputClass } from '@/components/ui';
@@ -37,6 +37,7 @@ const LABEL = { w: 38, h: 38 };
 import SerialField from './serial-field';
 import ExtraFields from './extra-fields';
 import AssetAutoFill from './asset-auto-fill';
+import { checkAssetPhotos, type AssetPhotoCheck } from '../../ai-actions';
 import ComboInput from '@/components/combo-input';
 
 /** Bluetooth LE printing worked on this phone (the test label went through). */
@@ -111,6 +112,9 @@ export default function AssetPanel({
   const [needsLabel, setNeedsLabel] = useState(false);
   // At least one photo of every asset before moving on.
   const [shots, setShots] = useState(0);
+  // AI: do the first photos show what the register line says? (Giorgi, 07.12)
+  const [aiCheck, setAiCheck] = useState<AssetPhotoCheck | 'busy' | null>(null);
+  const aiStarted = useRef(false);
   const [savedId, setSavedId] = useState<string | null>(null);
   // The serial plate's photo: saved with the asset's photos once the asset is.
   const [platePhotos, setPlatePhotos] = useState<File[]>([]);
@@ -183,6 +187,8 @@ export default function AssetPanel({
     setNote('');
     setNeedsLabel(false);
     setPlatePhotos([]);
+    setAiCheck(null);
+    aiStarted.current = false;
     setExtra({ ...(h.extra ?? {}) });
     setSavedId(h.checkedId);
     setLabelDone(false);
@@ -690,8 +696,47 @@ export default function AssetPanel({
                   extra={`${card.invNo} · ${card.name}`.slice(0, 80)}
                   compact
                   initialFiles={platePhotos}
-                  onUploaded={() => setShots((n) => n + 1)}
+                  onUploaded={() => {
+                    setShots((n) => n + 1);
+                    if (!aiStarted.current && savedId) {
+                      aiStarted.current = true;
+                      setAiCheck('busy');
+                      checkAssetPhotos(stocktakeId, savedId)
+                        .then(setAiCheck)
+                        .catch(() => setAiCheck(null));
+                    }
+                  }}
                 />
+                {aiCheck === 'busy' && (
+                  <p className="text-sm text-ink-soft">🤖 AI ადარებს ფოტოს რეესტრს…</p>
+                )}
+                {aiCheck && aiCheck !== 'busy' && aiCheck.verdict === 'match' && (
+                  <p className="text-sm text-match">
+                    🤖 ფოტო რეესტრს ემთხვევა{aiCheck.seen ? ` — ${aiCheck.seen}` : ''}.
+                  </p>
+                )}
+                {aiCheck && aiCheck !== 'busy' && aiCheck.verdict === 'mismatch' && (
+                  <div className="grid gap-1 rounded-control border-2 border-[#f6ad55] bg-[#fffaf0] px-3 py-2.5 text-sm text-[#9c4221]">
+                    <p className="font-semibold">
+                      ⚠ ფოტოზე: {aiCheck.seen || '?'} — რეესტრში: {card.name}
+                    </p>
+                    {aiCheck.reason && <p>{aiCheck.reason}</p>}
+                    <p>
+                      სტიკერი შეამოწმე. თუ ნომერი არასწორია, ჩანაწერი წაშალე და სწორი დაასკანერე.
+                    </p>
+                    {aiCheck.candidates.length > 0 && (
+                      <p>
+                        შეიძლება:{' '}
+                        {aiCheck.candidates
+                          .map(
+                            (c) =>
+                              `${c.invNo} — ${c.name.slice(0, 50)}${c.room ? ` (${c.room})` : ''}`,
+                          )
+                          .join('; ')}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={next}
