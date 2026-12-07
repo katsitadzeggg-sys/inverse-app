@@ -9,6 +9,8 @@ import { CONDITION, type AssetStatus } from '@/lib/assets-result';
 
 export type RegistryItem = {
   invNo: string;
+  /** The client's accounting inventory number, when it differs from ours. */
+  accountingNo: string | null;
   name: string;
   room: string | null;
   /** Moved: the room the register had it in. */
@@ -59,6 +61,7 @@ export default function RegistryList({
   const [api, setApi] = useState<GridApi<Row> | null>(null);
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(items.length);
+  const hasAccounting = items.some((i) => i.accountingNo);
   const [colFiltered, setColFiltered] = useState(false);
   const [status, setStatus] = useState<AssetStatus | null>(null);
   const missingWord = closed ? 'ვერ მოიძებნა' : 'ჯერ არ დათვლილა';
@@ -112,6 +115,13 @@ export default function RegistryList({
           ),
       },
       { headerName: 'საინვ. №', field: 'invNo', flex: 0.8, minWidth: 95 },
+      {
+        headerName: 'ბუღ. №',
+        field: 'accountingNo',
+        flex: 0.8,
+        minWidth: 90,
+        hide: !hasAccounting,
+      },
       { headerName: 'დასახელება', field: 'name', flex: 2.4, minWidth: 170 },
       { headerName: 'ჯგუფი', field: 'group', flex: 1, minWidth: 100 },
       { headerName: 'ოთახი / ზონა', field: 'room', flex: 1, minWidth: 105 },
@@ -160,12 +170,13 @@ export default function RegistryList({
         }),
       },
     ],
-    [],
+    [hasAccounting],
   );
 
   async function excel(list: Row[]) {
     const head = [
       'საინვენტარო №',
+      'ბუღალტრული საინვენტარო №',
       'დასახელება',
       'ჯგუფი',
       'ოთახი / ზონა',
@@ -180,6 +191,7 @@ export default function RegistryList({
         head.map((value) => ({ value, fontWeight: 'bold' as const })),
         ...list.map((r) => [
           { value: r.invNo, type: String },
+          { value: r.accountingNo ?? '', type: String },
           { value: r.name, type: String },
           { value: r.group ?? '', type: String },
           { value: r.room ?? '', type: String },
@@ -194,6 +206,7 @@ export default function RegistryList({
         fileName: `${fileName}.xlsx`,
         columns: [
           { width: 16 },
+          { width: 18 },
           { width: 48 },
           { width: 20 },
           { width: 18 },

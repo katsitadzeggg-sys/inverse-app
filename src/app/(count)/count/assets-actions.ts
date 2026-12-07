@@ -19,6 +19,8 @@ export type RegisterRow = {
   /** 1 for a labelled asset; more only for a group counted without labels. */
   qty?: number | null;
   internalNo?: string;
+  /** ბუღალტრული საინვენტარო № (migration 0083). */
+  accountingNo?: string;
   oldCode?: string;
   oldResponsible?: string;
   /** Left empty: the stocktake's client. */
@@ -93,6 +95,7 @@ export async function importRegister(stocktakeId: string, rows: RegisterRow[]): 
       model: t(r.model, 150),
       qty: r.qty != null && Number.isFinite(r.qty) && r.qty > 0 ? r.qty : 1,
       internal_no: t(r.internalNo, 60),
+      accounting_no: t(r.accountingNo, 60),
       old_code: t(r.oldCode, 60),
       old_responsible: t(r.oldResponsible, 150),
       legal_entity: t(r.legalEntity, 150) ?? client,

@@ -49,6 +49,7 @@ export async function loadRegistry(
 
   return rows.map((r) => ({
     invNo: r.invNo,
+    accountingNo: r.accountingNo,
     name: r.name,
     room: r.actualRoom ?? r.registerRoom,
     fromRoom: r.status === 'moved' ? r.registerRoom : null,

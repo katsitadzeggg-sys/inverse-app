@@ -9,6 +9,7 @@ import {
   type AssetStatus,
 } from '@/lib/assets-result';
 import PrintButton from './print-button';
+import ActSignatures from './act-signatures';
 
 const money = (n: number) =>
   n.toLocaleString('ka-GE', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
@@ -163,6 +164,11 @@ export default async function AssetsActView({
                     {r.serial && (
                       <span className="block text-[11px] text-[#718096]">S/N {r.serial}</span>
                     )}
+                    {r.accountingNo && (
+                      <span className="block text-[11px] text-[#718096]">
+                        ბუღ. № {r.accountingNo}
+                      </span>
+                    )}
                   </td>
                   <td className={`${td} text-[#4a5568]`}>{r.group}</td>
                   <td className={td}>
@@ -206,6 +212,7 @@ export default async function AssetsActView({
             )}
           </div>
         </div>
+        <ActSignatures supabase={supabase} st={st} />
       </article>
     </div>
   );

@@ -43,7 +43,7 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
     supabase
       .from('asset_register')
       .select(
-        'inv_no, name, room, responsible, serial, value, qty, brand, model, group_name, acquired_on, legal_entity',
+        'inv_no, name, room, responsible, serial, value, qty, brand, model, group_name, acquired_on, legal_entity, accounting_no',
       )
       .eq('company_id', company.id)
       .in('inv_no', codes)
@@ -110,6 +110,7 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
       [last?.brand ?? r?.brand, last?.model ?? r?.model].filter(Boolean).join(' · '),
     ],
     ['სერიული №', last?.serial ?? r?.serial],
+    ['ბუღალტრული საინვენტარო №', r?.accounting_no],
     ['ჯგუფი', r?.group_name],
     ['შეძენის თარიღი', r?.acquired_on ? date(r.acquired_on) : null],
     ['იურიდიული პირი', r?.legal_entity],

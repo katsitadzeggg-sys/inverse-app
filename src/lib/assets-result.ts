@@ -14,6 +14,8 @@ export type AssetRow = {
   /** Quantity (register, or what was counted). */
   qty: number | null;
   serial: string | null;
+  /** Accounting inventory number (ბუღალტრული საინვენტარო №). */
+  accountingNo: string | null;
   status: AssetStatus;
   condition: 'new' | 'good' | 'damaged' | 'writeoff' | null;
   needsLabel: boolean;
@@ -75,6 +77,7 @@ export async function loadAssetResult(
     serial: string | null;
     group_name: string | null;
     qty: number | null;
+    accounting_no: string | null;
   };
   type Chk = {
     id: string;
@@ -89,13 +92,16 @@ export async function loadAssetResult(
     counter_id: string | null;
     group_name: string | null;
     qty: number | null;
+    accounting_no: string | null;
     locations: { code: string } | null;
   };
   const [reg, checks, media, people] = await Promise.all([
     all<Reg>((a, b) =>
       supabase
         .from('asset_register')
-        .select('id, inv_no, name, room, responsible, value, serial, group_name, qty')
+        .select(
+          'id, inv_no, name, room, responsible, value, serial, group_name, qty, accounting_no',
+        )
         .eq('stocktake_id', stocktakeId)
         .order('inv_no')
         .range(a, b),
@@ -104,7 +110,7 @@ export async function loadAssetResult(
       supabase
         .from('asset_checks')
         .select(
-          'id, register_id, inv_no, name, condition, responsible, serial, needs_label, note, counter_id, group_name, qty, locations (code)',
+          'id, register_id, inv_no, name, condition, responsible, serial, needs_label, note, counter_id, group_name, qty, accounting_no, locations (code)',
         )
         .eq('stocktake_id', stocktakeId)
         .range(a, b)
@@ -156,6 +162,7 @@ export async function loadAssetResult(
       value: r?.value != null ? Number(r.value) : null,
       qty: c?.qty != null ? Number(c.qty) : r?.qty != null ? Number(r.qty) : null,
       serial: c?.serial ?? r?.serial ?? null,
+      accountingNo: c?.accounting_no?.trim() || r?.accounting_no?.trim() || null,
       status,
       condition: c?.condition ?? null,
       needsLabel: c?.needs_label ?? false,

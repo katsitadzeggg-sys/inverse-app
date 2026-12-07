@@ -1,15 +1,18 @@
 -- Digital signatures on the act (Giorgi, 07.12, part 1 item 1).
 --
--- Two signatures per stocktake, drawn with a finger on the phone screen:
--- the count employee ("აღწერის თანამშრომელი") and the client's
--- representative, each with a typed full name. The drawing is kept as a
--- small PNG data URL (a few KB). Only a closed stocktake can be signed.
--- Once both have signed the act is locked: the stocktake can no longer be
--- reopened, so nothing in it changes (a closed stocktake already refuses
--- counts and book uploads). Signatures are never edited or deleted.
+-- Signatures are drawn with a finger on the phone screen, each with a typed
+-- full name. There are two roles: the count employee ("აღწერის თანამშრომელი")
+-- and the client's representative. The drawing is kept as a small PNG data
+-- URL of a few KB. Only a closed stocktake can be signed.
 --
--- Tenancy: every row carries company_id = auth_company_id(); select and
--- insert are limited to the user's own company and to its own stocktakes.
+-- Nothing is locked (Giorgi: "ისე არა რო ცვლილების უფლება ჩაიკეტოს"). The
+-- stocktake can still be reopened and changed. When it is reopened, its
+-- signatures are voided (voided_at is set, the rows are kept as history),
+-- and the act asks to be signed again after the next close.
+--
+-- Tenancy: every row carries company_id = auth_company_id(). Select and
+-- insert are limited to the user's own company and to that company's own
+-- stocktakes. There is no update or delete policy for users.
 
 create table if not exists public.act_signatures (
   id uuid primary key default gen_random_uuid(),
@@ -22,12 +25,13 @@ create table if not exists public.act_signatures (
   image text not null check (image like 'data:image/png;base64,%' and length(image) < 400000),
   signed_by uuid not null default auth.uid(),
   signed_at timestamptz not null default now(),
-  unique (stocktake_id, role)
+  voided_at timestamptz
 );
 
+-- One live signature per role; voided ones stay as history.
+create unique index if not exists act_signatures_live
+  on public.act_signatures (stocktake_id, role) where voided_at is null;
 create index if not exists act_signatures_stocktake on public.act_signatures (stocktake_id);
-
-alter table public.stocktakes add column if not exists act_locked_at timestamptz;
 
 alter table public.act_signatures enable row level security;
 
@@ -40,46 +44,28 @@ create policy act_signatures_insert on public.act_signatures
   for insert with check (
     company_id = (select public.auth_company_id())
     and signed_by = (select auth.uid())
+    and voided_at is null
     and exists (
       select 1 from public.stocktakes s
       where s.id = stocktake_id
         and s.company_id = (select public.auth_company_id())
         and s.status = 'closed'
-        and s.act_locked_at is null
     )
   );
--- No update or delete policy: a signature stays as it was given.
 
--- Both signed → lock the act.
-create or replace function public.act_signatures_lock()
+-- Reopened → the signatures given to the closed act no longer hold.
+create or replace function public.act_signatures_void_on_reopen()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if (select count(distinct role) from public.act_signatures
-      where stocktake_id = new.stocktake_id) = 2 then
-    update public.stocktakes set act_locked_at = now()
-      where id = new.stocktake_id and act_locked_at is null
-        and company_id = new.company_id;
+  if old.status = 'closed' and new.status <> 'closed' then
+    update public.act_signatures set voided_at = now()
+      where stocktake_id = new.id and company_id = new.company_id and voided_at is null;
   end if;
   return new;
 end $$;
 
-drop trigger if exists act_signatures_lock on public.act_signatures;
-create trigger act_signatures_lock after insert on public.act_signatures
-  for each row execute function public.act_signatures_lock();
+revoke all on function public.act_signatures_void_on_reopen() from public, anon, authenticated;
 
--- A locked act: the stocktake stays closed and the lock stays.
-create or replace function public.stocktakes_keep_signed()
-returns trigger language plpgsql as $$
-begin
-  if old.act_locked_at is not null then
-    if new.status <> 'closed' then
-      raise exception 'act is signed';
-    end if;
-    new.act_locked_at := old.act_locked_at;
-  end if;
-  return new;
-end $$;
-
-drop trigger if exists stocktakes_keep_signed on public.stocktakes;
-create trigger stocktakes_keep_signed before update on public.stocktakes
-  for each row execute function public.stocktakes_keep_signed();
+drop trigger if exists act_signatures_void_on_reopen on public.stocktakes;
+create trigger act_signatures_void_on_reopen after update of status on public.stocktakes
+  for each row execute function public.act_signatures_void_on_reopen();

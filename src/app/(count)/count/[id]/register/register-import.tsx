@@ -18,6 +18,7 @@ type Field =
   | 'value'
   | 'acquiredOn'
   | 'internalNo'
+  | 'accountingNo'
   | 'oldCode'
   | 'oldResponsible'
   | 'legalEntity'
@@ -31,6 +32,7 @@ const GUESS: [Field, RegExp, RegExp?][] = [
   ['oldCode', /ძველი\s*კოდ|old\s*code/i],
   ['oldResponsible', /ძველი\s*პასუხ|old\s*(owner|respons)/i],
   ['internalNo', /შიდა\s*№|შიდა\s*ნომ|იზიბოქს|internal/i],
+  ['accountingNo', /ბუღალტ|accounting|бух/i],
   ['invNo', /არტიკ|ეტიკეტის\s*კოდ/i, /ბუღალტ/i],
   ['invNo', /(საინვ|ინვენტ|ინვ\.?\s*№|ინვ\.|inv|инвент|tag|asset\s*(no|id))/i, /ბუღალტ/i],
   ['name', /(დასახ|სახელ|name|наимен|название|აღწერ)/i],
@@ -60,6 +62,7 @@ const LABELS: Record<Field, string> = {
   value: 'ღირებულება',
   acquiredOn: 'შეძენის თარიღი',
   internalNo: 'კომპანიის შიდა №',
+  accountingNo: 'ბუღალტრული საინვენტარო №',
   oldCode: 'ძველი კოდი',
   oldResponsible: 'ძველი პასუხისმგებელი',
   legalEntity: 'იურიდიული პირი',
@@ -165,6 +168,7 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
     qty: cell(r, 'qty') ? num(cell(r, 'qty')) : null,
     acquiredOn: isoDate(cell(r, 'acquiredOn')),
     internalNo: cell(r, 'internalNo'),
+    accountingNo: cell(r, 'accountingNo'),
     oldCode: cell(r, 'oldCode'),
     oldResponsible: cell(r, 'oldResponsible'),
     legalEntity: cell(r, 'legalEntity'),

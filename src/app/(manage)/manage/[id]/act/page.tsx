@@ -7,6 +7,7 @@ import { stockActData } from '@/lib/stock-act';
 import PrintButton from './print-button';
 import AssetsActView from './assets-act-view';
 import BalanceTable from '../balance-table';
+import ActSignatures from './act-signatures';
 
 const money = (n: number) =>
   n.toLocaleString('ka-GE', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
@@ -160,6 +161,7 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
             <b className="text-[#c53030]">{money(t.minusSum)} ₾</b>
           </p>
         )}
+        <ActSignatures supabase={supabase} st={st} />
       </article>
     </div>
   );
