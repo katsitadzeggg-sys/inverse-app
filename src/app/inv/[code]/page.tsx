@@ -43,7 +43,7 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
     supabase
       .from('asset_register')
       .select(
-        'inv_no, name, room, responsible, serial, value, qty, brand, model, group_name, acquired_on, legal_entity, accounting_no',
+        'inv_no, name, room, responsible, serial, value, qty, brand, model, group_name, acquired_on, legal_entity, accounting_no, extra',
       )
       .eq('company_id', company.id)
       .in('inv_no', codes)
@@ -114,6 +114,10 @@ export default async function AssetCardPage({ params }: PageProps<'/inv/[code]'>
     ['ჯგუფი', r?.group_name],
     ['შეძენის თარიღი', r?.acquired_on ? date(r.acquired_on) : null],
     ['იურიდიული პირი', r?.legal_entity],
+    // The register's own extra columns (warranty, supplier, …), as they were named.
+    ...Object.entries((r?.extra ?? {}) as Record<string, unknown>).map(
+      ([k, v]) => [k, String(v ?? '')] as [string, string],
+    ),
   ];
   const condTone: Record<string, string> = {
     new: 'bg-[#0f766e]/10 text-[#0f766e]',

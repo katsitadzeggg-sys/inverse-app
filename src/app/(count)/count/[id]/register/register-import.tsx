@@ -155,6 +155,19 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
   const header = table?.[headerRow] ?? [];
   const body = table ? table.slice(headerRow + 1).filter((r) => r.some((c) => c !== '')) : [];
   const cell = (r: string[], f: Field) => (map[f] >= 0 ? (r[map[f]] ?? '').trim() : '');
+  // Columns no field took: kept as extra fields (warranty, supplier, …).
+  const used = new Set(Object.values(map).filter((i) => i >= 0));
+  const extraCols = header
+    .map((h, i) => ({ h: String(h ?? '').trim(), i }))
+    .filter((c) => c.h && !used.has(c.i) && !/^get-wmiobject|^wmic/i.test(c.h));
+  const extraOf = (r: string[]) => {
+    const o: Record<string, string> = {};
+    for (const c of extraCols) {
+      const v = String(r[c.i] ?? '').trim();
+      if (v) o[c.h.slice(0, 60)] = v.slice(0, 300);
+    }
+    return o;
+  };
   const preview: RegisterRow[] = body.map((r) => ({
     invNo: cell(r, 'invNo'),
     name: cell(r, 'name'),
@@ -173,6 +186,7 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
     oldResponsible: cell(r, 'oldResponsible'),
     legalEntity: cell(r, 'legalEntity'),
     note: cell(r, 'note'),
+    extra: extraOf(r),
   }));
   const valid = preview.filter((r) => r.invNo);
 
@@ -217,6 +231,11 @@ export default function RegisterImport({ stocktakeId }: { stocktakeId: string })
                 </select>
               </label>
             ))}
+            {extraCols.length > 0 && (
+              <p className="text-sm text-ink-soft">
+                ➕ დამატებით ველებად შეინახება: {extraCols.map((c) => c.h).join(', ')}
+              </p>
+            )}
           </div>
 
           <div className="overflow-x-auto rounded-control border border-rule/70">

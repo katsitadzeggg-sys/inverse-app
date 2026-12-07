@@ -28,6 +28,8 @@ export type RegisterRow = {
   /** YYYY-MM-DD */
   acquiredOn?: string;
   note?: string;
+  /** Columns beyond ours: name → value (0087). */
+  extra?: Record<string, string>;
 };
 
 export type AssetHit = {
@@ -101,6 +103,11 @@ export async function importRegister(stocktakeId: string, rows: RegisterRow[]): 
       legal_entity: t(r.legalEntity, 150) ?? client,
       acquired_on: /^\d{4}-\d{2}-\d{2}$/.test(r.acquiredOn ?? '') ? r.acquiredOn : null,
       note: t(r.note, 1000),
+      extra: Object.fromEntries(
+        Object.entries(r.extra ?? {})
+          .slice(0, 20)
+          .map(([k, v]) => [String(k).slice(0, 60), String(v).slice(0, 300)]),
+      ),
     });
   }
   if (!lines.length) return { error: 'ფაილში ხაზი ვერ ვიპოვე: საჭიროა საინვენტარო ნომერი.' };
