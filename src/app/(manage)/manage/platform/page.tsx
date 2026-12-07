@@ -34,6 +34,14 @@ type Month = {
   active_companies: number;
 };
 
+type Retention = {
+  company_id: string;
+  weeks: number[];
+  weeks_active: number;
+  last_login: string | null;
+  users_7d: number;
+};
+
 const n = (v: number | string) => Number(v).toLocaleString('ka-GE');
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('ka-GE') : '—');
 const MONTHS = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
@@ -48,11 +56,13 @@ export default async function PlatformPage() {
   const supabase = await createClient();
   const { data: admin } = await supabase.rpc('is_platform_admin');
   if (!admin) redirect('/manage');
-  const [{ data: a }, { data: m }, { data: members }] = await Promise.all([
+  const [{ data: a }, { data: m }, { data: members }, { data: r }] = await Promise.all([
     supabase.rpc('platform_analytics'),
     supabase.rpc('platform_monthly'),
     supabase.rpc('platform_members'),
+    supabase.rpc('platform_retention'),
   ]);
+  const retention = new Map(((r ?? []) as Retention[]).map((x) => [x.company_id, x]));
   const clients = (a ?? []) as Client[];
   const months = (m ?? []) as Month[];
   const orphans = (
@@ -192,6 +202,13 @@ export default async function PlatformPage() {
                   <th className="px-2 text-right">ხაზი</th>
                   <th className="px-2 text-right">ძ.ს.</th>
                   <th className="px-2 text-right">📷</th>
+                  <th
+                    className="px-2"
+                    title="რომელ კვირებში იმუშავეს — მარცხნიდან 7 კვირის წინ, მარჯვნივ ეს კვირა"
+                  >
+                    8 კვირა
+                  </th>
+                  <th className="px-2">შესვლა</th>
                   <th className="px-5">ბოლო</th>
                 </tr>
               </thead>
@@ -235,6 +252,25 @@ export default async function PlatformPage() {
                     <td className="px-2 py-2.5 text-right tabular-nums">{n(c.lines)}</td>
                     <td className="px-2 py-2.5 text-right tabular-nums">{n(c.assets_checked)}</td>
                     <td className="px-2 py-2.5 text-right tabular-nums">{n(c.media)}</td>
+                    <td className="px-2 py-2.5">
+                      <div className="flex gap-0.5">
+                        {[7, 6, 5, 4, 3, 2, 1, 0].map((w) => (
+                          <span
+                            key={w}
+                            className={`h-3 w-2 rounded-[2px] ${retention.get(c.company_id)?.weeks.includes(w) ? 'bg-match' : 'bg-rule'}`}
+                          />
+                        ))}
+                      </div>
+                      <span className="block text-xs text-ink-faint">
+                        {retention.get(c.company_id)?.weeks_active ?? 0}/8
+                      </span>
+                    </td>
+                    <td className="px-2 py-2.5 whitespace-nowrap">
+                      {day(retention.get(c.company_id)?.last_login ?? null)}
+                      <span className="block text-xs text-ink-faint">
+                        7 დღეში: {retention.get(c.company_id)?.users_7d ?? 0}
+                      </span>
+                    </td>
                     <td className="px-5 py-2.5 whitespace-nowrap">
                       <span
                         className={`mr-1 inline-block h-2 w-2 rounded-full ${c.active_30d ? 'bg-match' : 'bg-rule-strong'}`}
