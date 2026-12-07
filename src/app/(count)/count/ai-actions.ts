@@ -354,6 +354,9 @@ export type AssetGuess = {
   brand: string;
   model: string;
   serial: string;
+  /** A suggestion only; the counter picks the condition. */
+  condition?: 'new' | 'good' | 'damaged' | 'writeoff';
+  damage?: string;
   error?: string;
 };
 
@@ -377,6 +380,8 @@ export async function readAssetByPhoto(photo: string): Promise<AssetGuess> {
       brand: r.brand.trim(),
       model: r.model.trim(),
       serial: r.serial.trim(),
+      condition: r.condition === 'unknown' ? undefined : r.condition,
+      damage: r.damage.trim(),
     };
   } catch (e) {
     return { ...empty, error: e instanceof Error ? e.message : 'ფოტო ვერ წავიკითხე.' };

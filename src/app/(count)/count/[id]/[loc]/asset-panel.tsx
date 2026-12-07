@@ -555,6 +555,10 @@ export default function AssetPanel({
                   brand={brand}
                   model={model}
                   serial={serial}
+                  onCondition={(c, why) => {
+                    setCondition(c);
+                    if (why && !note.trim()) setNote(why);
+                  }}
                   onFill={(f) => {
                     if (f.brand) setBrand(f.brand);
                     if (f.model) setModel(f.model);

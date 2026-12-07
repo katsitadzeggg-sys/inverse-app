@@ -16,6 +16,16 @@ export const AssetReadSchema = z.object({
   serial: z
     .string()
     .describe('Serial number or VIN exactly as printed (S/N, SN, VIN). Empty if not visible.'),
+  condition: z
+    .enum(['new', 'good', 'damaged', 'writeoff', 'unknown'])
+    .describe(
+      'Visible state of the item itself: new (packaging, film, unused), good (normal wear), ' +
+        'damaged (cracks, broken parts, tears, heavy stains, dents), writeoff (broken beyond use). ' +
+        'unknown when the photo shows only a label / plate or the item is not clearly visible.',
+    ),
+  damage: z
+    .string()
+    .describe('If damaged or writeoff: what is wrong, in Georgian, a few words. Otherwise empty.'),
 });
 export type AssetRead = z.infer<typeof AssetReadSchema>;
 
@@ -39,7 +49,8 @@ export async function readAssetPhoto({
     system:
       'You read a phone photo of a company fixed asset (furniture, equipment, a vehicle, its label or rating plate) for an asset count. ' +
       'Copy brand, model and serial exactly as printed; never invent characters you cannot read. ' +
-      'Leave a field empty when it is not visible or you are unsure.',
+      'Leave a field empty when it is not visible or you are unsure. ' +
+      'Judge condition only from what is visible; when in doubt between two states, choose the better one.',
     output_config: { format: zodOutputFormat(AssetReadSchema) },
     messages: [
       {

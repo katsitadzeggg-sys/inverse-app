@@ -14,7 +14,14 @@ async function toJpeg(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
+type Condition = 'new' | 'good' | 'damaged' | 'writeoff';
 type Fill = { brand?: string; model?: string; serial?: string };
+const COND: Record<Condition, string> = {
+  new: 'ახალი',
+  good: 'კარგი',
+  damaged: 'დაზიანებული',
+  writeoff: 'ჩამოსაწერი',
+};
 
 /**
  * Two helpers on the asset card: read maker / model / serial from a photo of
@@ -26,12 +33,16 @@ export default function AssetAutoFill({
   model,
   serial,
   onFill,
+  onCondition,
 }: {
   brand: string;
   model: string;
   serial: string;
   onFill: (f: Fill) => void;
+  /** AI's view of the item's state: offered, the counter decides. */
+  onCondition?: (c: Condition, note: string) => void;
 }) {
+  const [suggested, setSuggested] = useState<{ c: Condition; note: string } | null>(null);
   const [pending, start] = useTransition();
   const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const vin = serial.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -67,6 +78,7 @@ export default function AssetAutoFill({
                 const r = await readAssetByPhoto(await toJpeg(f));
                 if (r.error) return setNote({ tone: 'error', text: r.error });
                 fill(r);
+                setSuggested(r.condition ? { c: r.condition, note: r.damage ?? '' } : null);
                 const got = [r.kind, r.brand, r.model, r.serial && `S/N ${r.serial}`]
                   .filter(Boolean)
                   .join(' · ');
@@ -102,6 +114,27 @@ export default function AssetAutoFill({
         )}
       </div>
       {pending && <p className="text-sm text-ink-soft">ვკითხულობ…</p>}
+      {suggested && onCondition && (
+        <div className="flex flex-wrap items-center gap-2 rounded-control border border-rule px-3 py-2 text-sm">
+          <span>
+            🤖 მდგომარეობა ფოტოდან: <b>{COND[suggested.c]}</b>
+            {suggested.note && ` — ${suggested.note}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              onCondition(suggested.c, suggested.note);
+              setSuggested(null);
+            }}
+            className="rounded-control border border-rule-strong px-2.5 py-1 font-semibold"
+          >
+            მიღება
+          </button>
+          <button type="button" onClick={() => setSuggested(null)} className="px-1 text-ink-faint">
+            ✕
+          </button>
+        </div>
+      )}
       {note && (
         <p className={`text-sm ${note.tone === 'error' ? 'text-mismatch' : 'text-ink-soft'}`}>
           {note.text}
