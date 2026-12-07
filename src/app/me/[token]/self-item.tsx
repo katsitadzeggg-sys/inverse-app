@@ -99,11 +99,10 @@ export default function SelfItem({ token, item }: { token: string; item: Item })
           ✓ ჩემთანაა
         </button>
         <label className="cursor-pointer rounded-control border border-rule-strong bg-white px-4 py-2 text-base">
-          📷 ფოტოთი
+          📷 ფოტო (გადაღება ან გალერეა)
           <input
             type="file"
             accept="image/*"
-            capture="environment"
             className="hidden"
             onChange={async (e) => {
               const f = e.target.files?.[0];

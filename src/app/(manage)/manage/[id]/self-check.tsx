@@ -28,7 +28,7 @@ export default async function SelfCheck({
       .is('revoked_at', null),
     supabase
       .from('asset_self_checks')
-      .select('link_id, register_id, answer, note')
+      .select('link_id, register_id, answer, note, photo, answered_at')
       .eq('stocktake_id', stocktakeId),
   ]);
   const register = (reg ?? []) as {
@@ -52,6 +52,8 @@ export default async function SelfCheck({
     register_id: string;
     answer: 'here' | 'not_here';
     note: string | null;
+    photo: string | null;
+    answered_at: string;
   }[];
   const appUrl = appUrlFrom(await headers());
   const linkBy = new Map(
@@ -67,6 +69,7 @@ export default async function SelfCheck({
   );
   const byId = new Map(register.map((r) => [r.id, r]));
   const missing = ans.filter((a) => a.answer === 'not_here');
+  const photos = ans.filter((a) => a.photo);
 
   return (
     <details className="rounded-xl border border-rule bg-white px-4 py-3 text-sm">
@@ -113,6 +116,35 @@ export default async function SelfCheck({
                   {r?.inv_no} {r?.name}
                   {r?.room && ` (${r.room})`} — {r?.responsible}
                   {a.note && <span className="text-ink-soft"> · „{a.note}“</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {photos.length > 0 && (
+        <div className="mt-3">
+          <p className="font-semibold">📷 გამოგზავნილი ფოტოები ({photos.length})</p>
+          <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+            {photos.map((a) => {
+              const r = byId.get(a.register_id);
+              return (
+                <li key={`p-${a.link_id}-${a.register_id}`} className="grid gap-1">
+                  <a href={a.photo!} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={a.photo!}
+                      alt={r?.name ?? ''}
+                      loading="lazy"
+                      className="aspect-square w-full rounded-md object-cover"
+                    />
+                  </a>
+                  <span className="text-xs">
+                    <b>{r?.inv_no}</b> {r?.name}
+                    <span className="block text-ink-faint">
+                      {r?.responsible} · {new Date(a.answered_at).toLocaleDateString('ka-GE')}
+                    </span>
+                  </span>
                 </li>
               );
             })}
