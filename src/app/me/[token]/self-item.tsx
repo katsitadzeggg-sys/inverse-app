@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { answerSelfCheck } from './actions';
 
 type Item = {
@@ -41,6 +42,8 @@ export default function SelfItem({ token, item }: { token: string; item: Item })
   const [askNote, setAskNote] = useState(false);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
+  const [saved, setSaved] = useState(false);
+  const router = useRouter();
 
   const send = (a: 'here' | 'not_here', p: string | null = photo) => {
     setError('');
@@ -52,6 +55,9 @@ export default function SelfItem({ token, item }: { token: string; item: Item })
         if (p) setHasPhoto(true);
         setPhoto(null);
         setAskNote(false);
+        setSaved(true);
+        setTimeout(() => setSaved(false), 4000);
+        router.refresh();
       }
     });
   };
@@ -73,7 +79,9 @@ export default function SelfItem({ token, item }: { token: string; item: Item })
           {item.detail && ` · ${item.detail}`}
         </p>
         {answer && (
-          <p className="text-sm font-medium">
+          <p
+            className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-sm font-semibold text-white ${answer === 'here' ? 'bg-match' : 'bg-mismatch'}`}
+          >
             {answer === 'here' ? '✓ ჩემთანაა' : '✗ ჩემთან არ არის'}
             {hasPhoto && ' · 📷'}
           </p>
@@ -89,6 +97,17 @@ export default function SelfItem({ token, item }: { token: string; item: Item })
         />
       )}
       {error && <p className="text-sm text-mismatch">{error}</p>}
+      {pending && (
+        <p className="rounded-md bg-paper-sunk px-3 py-2 text-base font-medium">
+          ⏳ ინახება… {photo && 'ფოტო იგზავნება, დაელოდეთ'}
+        </p>
+      )}
+      {saved && !pending && (
+        <p className="rounded-md bg-match px-3 py-2 text-base font-semibold text-white">
+          ✓ შენახულია — {answer === 'here' ? 'ჩემთანაა' : 'ჩემთან არ არის'}
+          {hasPhoto && ' · ფოტოთი'}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -98,7 +117,9 @@ export default function SelfItem({ token, item }: { token: string; item: Item })
         >
           ✓ ჩემთანაა
         </button>
-        <label className="cursor-pointer rounded-control border border-rule-strong bg-white px-4 py-2 text-base">
+        <label
+          className={`cursor-pointer rounded-control ${pending ? 'pointer-events-none opacity-50' : ''} border border-rule-strong bg-white px-4 py-2 text-base`}
+        >
           📷 ფოტო (გადაღება ან გალერეა)
           <input
             type="file"
