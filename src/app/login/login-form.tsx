@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import PasswordInput from '@/components/password-input';
 import { requestReset, signIn, signUp, type AuthState } from './actions';
@@ -65,8 +65,26 @@ function Form({
   linkError: string | null;
 }) {
   const [state, action, pending] = useActionState(ACTION[mode], EMPTY);
+  const form = useRef<HTMLFormElement>(null);
+  // Signed in: hand the password to the browser's password manager, then go on.
+  useEffect(() => {
+    if (!state.next) return;
+    const go = () => window.location.assign(state.next!);
+    const f = form.current;
+    const C = (window as unknown as { PasswordCredential?: new (f: HTMLFormElement) => Credential })
+      .PasswordCredential;
+    if (f && C && navigator.credentials?.store) {
+      try {
+        navigator.credentials.store(new C(f)).finally(go);
+        return;
+      } catch {
+        /* fall through */
+      }
+    }
+    go();
+  }, [state.next]);
   return (
-    <form action={action} className="mt-8 space-y-6">
+    <form ref={form} action={action} method="post" className="mt-8 space-y-6">
       <input type="hidden" name="next" value={next} />
 
       {mode === 'reset' && (
@@ -123,7 +141,7 @@ function Form({
       {state.notice && <p className="text-sm text-ink-soft">{state.notice}</p>}
 
       <button type="submit" disabled={pending} className="btn btn-solid w-full disabled:opacity-50">
-        {pending ? 'მიმდინარეობს…' : BUTTON[mode]}
+        {pending || state.next ? 'მიმდინარეობს…' : BUTTON[mode]}
       </button>
 
       {mode === 'signin' && (

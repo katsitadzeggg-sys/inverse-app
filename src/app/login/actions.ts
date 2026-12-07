@@ -6,7 +6,8 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/env';
 
-export type AuthState = { error?: string; notice?: string };
+/** `next`: signed in — the page offers the password for saving, then goes there. */
+export type AuthState = { error?: string; notice?: string; next?: string };
 
 /** The link in an email comes back to this deployment, not the project's default Site URL. */
 async function originOf() {
@@ -45,9 +46,13 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
 
   if (error) return { error: ka(error.message) };
 
-  const next = String(formData.get('next') ?? '') || '/count';
+  const raw = String(formData.get('next') ?? '');
+  // Only a path in this app: never an outside address.
+  const next = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/count';
   revalidatePath('/', 'layout');
-  redirect(next);
+  // No server redirect: the browser first sees a successful sign-in, offers to
+  // save the password (iPhone, Chrome), then the page moves on itself.
+  return { next };
 }
 
 export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
