@@ -270,6 +270,9 @@ export default function AssetPanel({
       }
       if (res.error) return setMessage({ tone: 'error', text: res.error });
       navigator.vibrate?.([40, 40, 40]);
+      // A new name ("ოფისი") is offered on the next asset straight away.
+      const who = responsible.trim();
+      if (who) setPeople((p) => (p.includes(who) ? p : [...p, who]));
       setSavedId(res.id ?? null);
       setEditing(false);
       setMessage(null);
@@ -587,6 +590,7 @@ export default function AssetPanel({
                   value={responsible}
                   onChange={setResponsible}
                   options={people}
+                  selectOnFocus
                   placeholder="პასუხისმგებელი პირი — აირჩიე ან ჩაწერე"
                 />
                 <SerialField value={serial} onChange={setSerial} />

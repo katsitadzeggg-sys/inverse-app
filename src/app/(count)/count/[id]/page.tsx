@@ -65,9 +65,13 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       .eq('stocktake_id', id)
       .not('room', 'is', null)
       .limit(5000);
-    rooms = [...new Set((reg ?? []).map((r) => String(r.room).trim()).filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-      .slice(0, 40);
+    // Rooms already opened in this count come first: a closed one can be
+    // picked again and counted further (Giorgi, 07.12).
+    const opened = (zones ?? []).map((z) => z.locations?.code?.trim() ?? '').filter(Boolean);
+    const fromRegister = [
+      ...new Set((reg ?? []).map((r) => String(r.room).trim()).filter(Boolean)),
+    ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    rooms = [...new Set([...opened, ...fromRegister])].slice(0, 80);
   }
   // Stock: the company's shelves to pick from while typing (not the rooms of fixed-asset counts).
   let shelves: string[] = [];
@@ -267,7 +271,11 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
                 >
                   <span className="font-semibold">{z.locations?.code}</span>
                   <span className={z.status === 'done' ? 'text-match' : 'text-review'}>
-                    {z.status === 'done' ? '✓' : 'ითვლება'}
+                    {z.status === 'done'
+                      ? stocktake.kind === 'assets'
+                        ? '✓ · ↻ ხელახლა გახსნა'
+                        : '✓'
+                      : 'ითვლება'}
                   </span>
                 </Link>
               </li>

@@ -16,18 +16,28 @@ export default function ComboInput({
   options,
   placeholder,
   className = inputClass,
+  selectOnFocus = false,
 }: {
   value: string;
   onChange: (v: string) => void;
   options: string[];
   placeholder?: string;
   className?: string;
+  /** A prefilled value is selected on tap, so the first letter typed replaces it. */
+  selectOnFocus?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const q = value.trim().toLowerCase();
   const k = normKey(value);
+  // Matches that start with what was typed come first ("ო" → ოფისი…), then
+  // a word inside that starts with it, then anywhere in the text.
+  const rank = (o: string) => {
+    const l = o.toLowerCase();
+    return !q ? 0 : l.startsWith(q) ? 0 : l.split(/\s+/).some((w) => w.startsWith(q)) ? 1 : 2;
+  };
   const shown = options
     .filter((o) => (o.toLowerCase().includes(q) || (k && normKey(o).includes(k))) && o !== value)
+    .sort((a, b) => rank(a) - rank(b))
     .slice(0, 50);
 
   return (
@@ -38,7 +48,10 @@ export default function ComboInput({
           onChange(fixDashes(e.target.value));
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => {
+          setOpen(true);
+          if (selectOnFocus) e.currentTarget.select();
+        }}
         // Let a tap on an option land before the list closes.
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder={placeholder}
