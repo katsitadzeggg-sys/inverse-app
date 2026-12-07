@@ -117,6 +117,8 @@ export default function BookImport({
     lines: number;
     created: number;
     shelves: number;
+    renamed?: number;
+    renamedExamples?: { from: string; to: string }[];
     file?: string;
     notice?: string;
     warn?: string;
@@ -619,6 +621,8 @@ export default function BookImport({
                     let lines = 0;
                     let created = 0;
                     let shelves = 0;
+                    let renamed = 0;
+                    const renamedExamples: { from: string; to: string }[] = [];
                     for (let i = 0; i < valid.length; i += PART) {
                       setMsg({
                         tone: 'info',
@@ -635,6 +639,9 @@ export default function BookImport({
                       lines += res.lines ?? 0;
                       created += res.created ?? 0;
                       shelves += res.shelves ?? 0;
+                      renamed += res.renamed ?? 0;
+                      for (const x of res.renamedExamples ?? [])
+                        if (renamedExamples.length < 8) renamedExamples.push(x);
                     }
                     // The same balance to the other open stocktakes of the warehouse.
                     const spread = await spreadBook(stocktakeId, fileName ?? undefined);
@@ -642,7 +649,15 @@ export default function BookImport({
                     // The preview and its button go away: the same file is not loaded twice.
                     setTable(null);
                     setForeign(null);
-                    setDone({ lines, created, shelves, file: fileName ?? undefined, ...spread });
+                    setDone({
+                      lines,
+                      created,
+                      shelves,
+                      renamed,
+                      renamedExamples,
+                      file: fileName ?? undefined,
+                      ...spread,
+                    });
                     router.refresh();
                   })
                 }
@@ -678,6 +693,7 @@ export default function BookImport({
                     ['პოზიცია', done.lines],
                     ['ახალი პროდუქტი', done.created],
                     ['ახალი თარო', done.shelves],
+                    ['სახელი განახლდა', done.renamed ?? 0],
                   ] as [string, number][]
                 ).map(([k, v]) => (
                   <div key={k} className="rounded-lg bg-paper px-3 py-1">
@@ -689,6 +705,21 @@ export default function BookImport({
                 ))}
               </div>
               {done.notice && <p className="basis-full text-sm text-ink-soft">{done.notice}</p>}
+              {!!done.renamedExamples?.length && (
+                <details className="basis-full text-sm text-ink-soft">
+                  <summary className="cursor-pointer">
+                    ფაილის მიხედვით განახლებული სახელები ({done.renamed})
+                  </summary>
+                  <ul className="mt-1 grid gap-0.5">
+                    {done.renamedExamples.map((x, i) => (
+                      <li key={i}>
+                        <s className="text-ink-faint">{x.from}</s> → {x.to}
+                      </li>
+                    ))}
+                    {(done.renamed ?? 0) > done.renamedExamples.length && <li>…</li>}
+                  </ul>
+                </details>
+              )}
               {done.warn && <p className="basis-full text-sm text-review">ℹ {done.warn}</p>}
             </div>
           )}

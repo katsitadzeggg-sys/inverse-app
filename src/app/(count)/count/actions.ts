@@ -980,7 +980,15 @@ export async function importBook(
   stocktakeId: string,
   rows: BookRow[],
   append = false,
-): Promise<FormState & { lines?: number; created?: number; shelves?: number }> {
+): Promise<
+  FormState & {
+    lines?: number;
+    created?: number;
+    shelves?: number;
+    renamed?: number;
+    renamedExamples?: { from: string; to: string }[];
+  }
+> {
   const session = await requireSession();
   if (!isManager(session.profile.role)) return { error: 'ნაშთს მხოლოდ მენეჯერი ტვირთავს.' };
   // The barcode stands in for the code when the file has no article number.
@@ -1096,11 +1104,16 @@ export async function importBook(
 
   // The book file is the accounting's list: its name replaces the product's
   // (a short or temporary name typed while counting, or only the code).
+  // No name column: the accounting name (ნომენკლატურა) stands in. Renamed
+  // products are reported back (count and a few examples, old → new).
+  const renamed: { from: string; to: string }[] = [];
+  let renamedCount = 0;
   {
     const named = new Map<string, string>();
     for (const r of clean) {
       const id = known(r);
-      if (id && r.name && r.name !== r.code && r.name !== r.barcode) named.set(id, r.name);
+      const nm = r.name || (r.altName ?? '').trim();
+      if (id && nm && nm !== r.code && nm !== r.barcode) named.set(id, nm);
     }
     const ids = [...named.keys()];
     for (let i = 0; i < ids.length; i += 300) {
@@ -1109,11 +1122,15 @@ export async function importBook(
         .select('id, name, sku, barcode')
         .in('id', ids.slice(i, i + 300));
       for (const p of data ?? [])
-        if (p.name !== named.get(p.id))
-          await supabase
+        if (p.name !== named.get(p.id)) {
+          const { error } = await supabase
             .from('products')
             .update({ name: named.get(p.id)! })
             .eq('id', p.id);
+          if (error) continue;
+          renamedCount++;
+          if (renamed.length < 8) renamed.push({ from: p.name, to: named.get(p.id)! });
+        }
     }
   }
 
@@ -1406,6 +1423,8 @@ export async function importBook(
     notice: `ჩაიტვირთა ${lines.length} ხაზი. ახალი პროდუქტი: ${missing.length}, ახალი თარო: ${newShelves}.`,
     lines: lines.length,
     created: missing.length,
+    renamed: renamedCount,
+    renamedExamples: renamed,
     shelves: newShelves,
   };
 }
