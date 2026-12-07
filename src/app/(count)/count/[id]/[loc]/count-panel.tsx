@@ -609,6 +609,13 @@ export default function CountPanel({
     setUnknown(null);
     setNewBarcode(null);
     setNewName('');
+    // The new-product form starts empty next time: nothing of a cancelled one is kept.
+    setNewUnit('ცალი');
+    setNewSerial('');
+    setSerialOpen(false);
+    setNewGroup('');
+    setNewNote('');
+    setNewPhotos([]);
     setQuery('');
     setHits(null);
     setPhotoGuess(null);
@@ -1099,10 +1106,20 @@ export default function CountPanel({
             {newBarcode && !product && (
               <div className="grid gap-2">
                 {!cameraOn && (
-                  <>
-                    <p className="text-lg font-semibold text-mismatch">ახალი პროდუქტი</p>
-                    <p className="-mt-2 text-sm text-ink-faint">{newBarcode} · ცალი</p>
-                  </>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-lg font-semibold text-mismatch">ახალი პროდუქტი</p>
+                      <p className="text-sm text-ink-faint">{newBarcode} · ცალი</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={cancel}
+                      disabled={pending}
+                      className="rounded-control border-2 border-rule-strong px-3 py-2 text-base font-semibold disabled:opacity-60"
+                    >
+                      ✕ გაუქმება
+                    </button>
+                  </div>
                 )}
                 <input
                   value={newName}
@@ -1123,7 +1140,7 @@ export default function CountPanel({
                     disabled={pending}
                     className="rounded-control border-2 border-rule-strong px-3 py-2 text-base font-semibold disabled:opacity-60"
                   >
-                    ✕ დახურვა
+                    ✕ გაუქმება
                   </button>
                 </div>
                 <ExistingPicker
@@ -1304,7 +1321,17 @@ export default function CountPanel({
             )}
             {unknown !== null && !product && !newBarcode && !newOpen && (
               <div className="grid gap-2">
-                <p className="text-lg font-semibold text-mismatch">ახალი პროდუქტი</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-lg font-semibold text-mismatch">ახალი პროდუქტი</p>
+                  <button
+                    type="button"
+                    onClick={cancel}
+                    disabled={pending}
+                    className="rounded-control border-2 border-rule-strong px-3 py-2 text-base font-semibold disabled:opacity-60"
+                  >
+                    ✕ გაუქმება
+                  </button>
+                </div>
                 <input
                   value={unknown}
                   onChange={(e) => setUnknown(e.target.value)}
