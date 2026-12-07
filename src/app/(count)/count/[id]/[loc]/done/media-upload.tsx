@@ -2,7 +2,7 @@
 
 import { photoQuality } from '@/lib/photo-quality';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { LIVE_KEY } from './live-camera';
 
@@ -61,6 +61,7 @@ export default function MediaUpload({
   showItems = true,
   onUploaded,
   liveAllowed = false,
+  initialFiles,
 }: {
   stocktakeId: string;
   locationId: string;
@@ -82,6 +83,8 @@ export default function MediaUpload({
   showItems?: boolean;
   /** Called after each file is saved. */
   onUploaded?: () => void;
+  /** Photos taken before the record existed (the serial plate): saved on mount. */
+  initialFiles?: File[];
 }) {
   const router = useRouter();
   // Shown right away from the phone, before the page reloads.
@@ -114,6 +117,14 @@ export default function MediaUpload({
     if (!q.ok) return setWeak({ file, reason: q.reason });
     upload(file, 'photo');
   }
+
+  const sentInitial = useRef(false);
+  useEffect(() => {
+    if (sentInitial.current || !initialFiles?.length) return;
+    sentInitial.current = true;
+    for (const f of initialFiles) void upload(f, 'photo');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function upload(file: File, kind: 'photo' | 'video') {
     setError(null);

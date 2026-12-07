@@ -111,6 +111,8 @@ export default function AssetPanel({
   // At least one photo of every asset before moving on.
   const [shots, setShots] = useState(0);
   const [savedId, setSavedId] = useState<string | null>(null);
+  // The serial plate's photo: saved with the asset's photos once the asset is.
+  const [platePhotos, setPlatePhotos] = useState<File[]>([]);
   // Back from the photo step to the filled-in card.
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
@@ -178,6 +180,7 @@ export default function AssetPanel({
     setQty(String(h.qty ?? 1));
     setNote('');
     setNeedsLabel(false);
+    setPlatePhotos([]);
     setSavedId(h.checkedId);
     setLabelDone(false);
     setShots(0);
@@ -593,7 +596,11 @@ export default function AssetPanel({
                   selectOnFocus
                   placeholder="პასუხისმგებელი პირი — აირჩიე ან ჩაწერე"
                 />
-                <SerialField value={serial} onChange={setSerial} />
+                <SerialField
+                  value={serial}
+                  onChange={setSerial}
+                  onPhoto={(f) => setPlatePhotos((p) => [...p, f])}
+                />
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
@@ -673,6 +680,7 @@ export default function AssetPanel({
                   assetCheckId={savedId}
                   extra={`${card.invNo} · ${card.name}`.slice(0, 80)}
                   compact
+                  initialFiles={platePhotos}
                   onUploaded={() => setShots((n) => n + 1)}
                 />
                 <button

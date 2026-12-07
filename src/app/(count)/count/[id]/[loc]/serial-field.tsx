@@ -39,9 +39,12 @@ export default function SerialField({
   value,
   onChange,
   ocr = true,
+  onPhoto,
 }: {
   value: string;
   onChange: (v: string) => void;
+  /** The plate's photo itself, kept with the asset's photos (Giorgi, 07.12). */
+  onPhoto?: (file: File) => void;
   /** The 📷 read-from-photo button (off in the stock app). */
   ocr?: boolean;
 }) {
@@ -80,6 +83,7 @@ export default function SerialField({
                 const f = e.target.files?.[0];
                 e.target.value = '';
                 if (!f) return;
+                onPhoto?.(f);
                 setNote('ვკითხულობ ფირფიტას…');
                 try {
                   const { serial, text } = await readPlate(f);
