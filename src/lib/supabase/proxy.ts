@@ -3,7 +3,8 @@ import { createServerClient } from '@supabase/ssr';
 import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from '@/lib/env';
 
 // Only the sign-in screens and the health check are open; the rest needs a session.
-const PUBLIC_PATHS = ['/login', '/auth', '/api/keepalive'];
+// /me/{token}: the „ჩემთანაა“ link — the token itself is the access (0086).
+const PUBLIC_PATHS = ['/login', '/auth', '/api/keepalive', '/me'];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

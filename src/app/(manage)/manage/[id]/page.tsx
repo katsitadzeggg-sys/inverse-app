@@ -2,6 +2,7 @@ import { cycleCode, cycleName } from '@/lib/cycles';
 import { loadRegistry } from '@/lib/registry';
 import RegistryList from '@/app/inv/registry-list';
 import { loadDuplicates } from '@/lib/asset-duplicates';
+import SelfCheck from './self-check';
 import Link from 'next/link';
 import TopbarSlot from '@/components/topbar-slot';
 import { notFound } from 'next/navigation';
@@ -276,6 +277,10 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
             🏗 3D რუკა
           </Link>
         </div>
+      )}
+
+      {st.kind === 'assets' && st.status !== 'closed' && (
+        <SelfCheck supabase={supabase} stocktakeId={id} />
       )}
 
       {dups.length > 0 && (
