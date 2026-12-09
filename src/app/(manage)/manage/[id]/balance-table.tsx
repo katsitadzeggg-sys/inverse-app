@@ -64,6 +64,7 @@ export default function BalanceTable({
             <th className={`${th} text-right`}>სხვაობა (რაოდ.)</th>
             {hasCost && <th className={`${th} text-right`}>სხვაობის თანხა</th>}
             <th className={th}>ფოტო</th>
+            <th className={th}>ფოტოთი შემოწმება</th>
             <th className={th}>კომენტარები</th>
           </tr>
         </thead>
@@ -124,6 +125,10 @@ export default function BalanceTable({
               <td className={`${td} text-center`}>
                 {l.photo && <LinePhoto url={l.photo} name={l.name} />}
               </td>
+              {/* What the shelf's photo check saw (last check of each shelf). */}
+              <td className={`${td} whitespace-nowrap`}>
+                {l.photoCheck && <PhotoCheck pc={l.photoCheck} />}
+              </td>
               <td className={`${td} text-[#4a5568]`}>{l.comment}</td>
             </tr>
           ))}
@@ -154,5 +159,17 @@ export default function BalanceTable({
         </tfoot>
       </table>
     </div>
+  );
+}
+
+/** The photo check's word on one line: agrees (green) or how many it saw (amber). */
+function PhotoCheck({ pc }: { pc: NonNullable<ActLine['photoCheck']> }) {
+  if (pc.status === 'match')
+    return <span className="text-[#2f855a]">✓ ემთხვევა ({q4(pc.detected)})</span>;
+  return (
+    <span className="text-[#b7791f]">
+      ⚠ ფოტოზე {q4(pc.detected)}
+      {pc.status === 'unknown' ? ' · გაურკვეველი' : ''}
+    </span>
   );
 }

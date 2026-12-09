@@ -43,6 +43,7 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     'სხვაობა (რაოდ.)',
     ...(hasCost ? ['სხვაობის თანხა'] : []),
     'ფოტო (პოზიცია)',
+    'ფოტოთი შემოწმება',
     'კომენტარები',
   ];
   // Quantities as plain numbers (no Balance-style 0.0000).
@@ -85,6 +86,16 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
       l.photo
         ? { type: 'Formula' as const, value: `HYPERLINK("${l.photo}","🖼 ფოტო")`, color: '#2B6CB0' }
         : null,
+      l.photoCheck
+        ? {
+            type: String,
+            value:
+              l.photoCheck.status === 'match'
+                ? `✓ ემთხვევა (${l.photoCheck.detected})`
+                : `⚠ ფოტოზე ${l.photoCheck.detected}`,
+            color: l.photoCheck.status === 'match' ? '#2F855A' : '#B7791F',
+          }
+        : null,
       txt(l.comment),
     ]),
   ];
@@ -115,6 +126,7 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
       { width: 15 },
       ...(hasCost ? [{ width: 14 }] : []),
       { width: 12 },
+      { width: 18 },
       { width: 18 },
     ],
   });

@@ -32,6 +32,11 @@ export type ActLine = {
   checkedBy?: string | null;
   /** The book has this product without a shelf: its book is the whole warehouse's. */
   wholeWarehouse?: boolean;
+  /**
+   * The photo check of its shelves (last check of each shelf, summed): how
+   * many the photos show and whether that agrees with the count.
+   */
+  photoCheck?: { detected: number; status: 'match' | 'mismatch' | 'partial' | 'unknown' };
 };
 
 export type ActData = {
@@ -185,6 +190,38 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
     else c.photos += 1;
     mediaCount.set(m.location_id, c);
   }
+  // The last photo check of every shelf (Giorgi, 10.12: checked photos go
+  // into the act). Managers read all checks of their own company (RLS).
+  const { data: checks } = await supabase
+    .from('shelf_ai_checks')
+    .select('location_id, result, created_at')
+    .eq('stocktake_id', id)
+    .order('created_at', { ascending: false })
+    .returns<
+      {
+        location_id: string;
+        result: { items?: { product_id?: string; detected?: number; status?: string }[] } | null;
+        created_at: string;
+      }[]
+    >();
+  const rank = { match: 0, partial: 1, unknown: 2, mismatch: 3 } as const;
+  type Pc = NonNullable<ActLine['photoCheck']>;
+  const photoCheckOf = new Map<string, Pc>();
+  const checkedShelves = new Set<string>();
+  for (const c of checks ?? []) {
+    if (checkedShelves.has(c.location_id)) continue; // older check of the same shelf
+    checkedShelves.add(c.location_id);
+    for (const it of c.result?.items ?? []) {
+      if (!it.product_id) continue;
+      const st = (it.status ?? 'unknown') as Pc['status'];
+      const prev = photoCheckOf.get(it.product_id);
+      photoCheckOf.set(it.product_id, {
+        detected: (prev?.detected ?? 0) + Number(it.detected ?? 0),
+        status:
+          prev && rank[prev.status] > (rank[st] ?? 2) ? prev.status : st in rank ? st : 'unknown',
+      });
+    }
+  }
   const shelfList = (ids: Set<string>) =>
     [...ids]
       .map((lid) => {
@@ -293,6 +330,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
         shelves: shelfList(r.shelves),
         photo: photoOf.get(pid) ?? null,
         wholeWarehouse: wholeWarehouse.has(pid) || undefined,
+        photoCheck: photoCheckOf.get(pid),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'ka'));
