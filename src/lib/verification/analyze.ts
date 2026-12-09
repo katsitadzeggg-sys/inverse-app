@@ -107,10 +107,17 @@ export async function analyzeShelfImages({
   images,
   location,
   catalogue,
+  perImage = false,
 }: {
   images: ShelfImage[];
   location: { code: string; name: string };
   catalogue: CatalogueEntry[];
+  /**
+   * Count each image on its own and say what it shows; the total is made in
+   * code (merge.ts), not by the model adding overlapping images. Managers
+   * first, to be tried on real shelves (Giorgi, 10.12).
+   */
+  perImage?: boolean;
 }): Promise<AnalyzeResult> {
   const response = await getClient().messages.parse({
     model: VISION_MODEL,
@@ -141,7 +148,15 @@ export async function analyzeShelfImages({
               `
 
 There are ${images.length} images of this same shelf (photos, and frames taken from videos).
-They overlap: give ONE total per product for the whole shelf, never adding up the same units seen in two images.
+They overlap: give ONE total per product for the whole shelf, never adding up the same units seen in two images.${
+                perImage
+                  ? `
+Also, for every image say in "views" what it shows: "whole" (the whole shelf), "part" (one section of it —
+left, right or one level) or "closeup" (one or a few products up close). And for every product give
+"per_image": how many units THAT image alone shows (only images where the product is visible). Count each
+image on its own, as if it were the only one.`
+                  : ''
+              }
 You are not told how many were counted: count independently, from the images only.
 For each product also give boxes: on every image where it is visible, one tight box around each
 group of its units (at most 6 boxes per product per image), as fractions of that image's width and

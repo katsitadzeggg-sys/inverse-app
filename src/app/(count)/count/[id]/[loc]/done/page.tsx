@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import ShelfSummaryForm from './summary-form';
 import MediaUpload from './media-upload';
+import PhotoTips from './photo-tips';
 import AiCheck from './ai-check';
 import AutoCheck from './auto-check';
 import ReopenButton from './reopen-button';
@@ -207,6 +208,8 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
           📷 გადაიღე თარო — ფოტოს გარეშე შემდეგ თაროს ვერ გახსნი.
         </p>
       )}
+      {/* Managers first: how to shoot a shelf for the photo check (10.12). */}
+      {canEdit && !isAssets && isManager && <PhotoTips open={shelfShots.length === 0} />}
       {canEdit && !isAssets && (
         <MediaUpload
           liveAllowed={profile.role === 'owner' || profile.role === 'admin'}

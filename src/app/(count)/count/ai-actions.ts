@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { analyzeShelfImages, type ShelfImage } from '@/lib/verification/analyze';
+import { mergedQuantity } from '@/lib/verification/merge';
 import type { CatalogueEntry } from '@/lib/verification/prompt';
 import type { Box } from '@/lib/verification/schema';
 import { grade } from '@/lib/verification/grade';
@@ -161,7 +162,9 @@ export async function aiCheckShelf(
   const frameUrls: Record<string, string> = {};
   const run = crypto.randomUUID();
   const kept = await Promise.all(
-    frames.slice(0, 16).map(async (f, n) => {
+    // With three photos or more, two video frames are enough: the same view
+    // repeated six times only confuses the count (managers first, 10.12).
+    frames.slice(0, manager && paths.length >= 3 ? 2 : 16).map(async (f, n) => {
       const b64 = f.replace(/^data:image\/jpeg;base64,/, '');
       if (b64.length <= 20) return null;
       const data = Buffer.from(b64, 'base64');
@@ -191,7 +194,12 @@ export async function aiCheckShelf(
       images,
       location: { code: location.code, name: location.name },
       catalogue,
+      perImage: manager,
     });
+    // Managers: the total of each product from the per-image counts (merge.ts).
+    if (manager)
+      for (const o of analysis.observations)
+        o.detected_quantity = mergedQuantity(o, analysis.views ?? []);
     const items: AiItem[] = [];
     const seen = new Set<string>();
     for (const o of analysis.observations) {

@@ -38,6 +38,17 @@ export const ShelfObservationSchema = z.object({
   notes: z
     .string()
     .describe('Short reason for the count or the ambiguity. Empty string if nothing to add.'),
+  per_image: z
+    .array(
+      z.object({
+        image: z.number().int().min(1).describe('Image number'),
+        count: z.number().int().min(0).describe('Units of this product visible in that image'),
+      }),
+    )
+    .optional()
+    .describe(
+      'How many units of this product each image shows on its own (only images where it is visible)',
+    ),
   boxes: z
     .array(BoxSchema)
     .describe(
@@ -46,6 +57,19 @@ export const ShelfObservationSchema = z.object({
 });
 
 export const ShelfAnalysisSchema = z.object({
+  views: z
+    .array(
+      z.object({
+        image: z.number().int().min(1),
+        view: z
+          .enum(['whole', 'part', 'closeup'])
+          .describe(
+            'whole = the whole shelf; part = one section of it (left/right/one level); closeup = one or a few products up close',
+          ),
+      }),
+    )
+    .optional()
+    .describe('What each image shows'),
   observations: z
     .array(ShelfObservationSchema)
     .describe('One entry per catalogue product you looked for, plus any unknown items'),

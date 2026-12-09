@@ -358,7 +358,9 @@ export default function MediaUpload({
         </p>
       )}
       {showItems && items.length + added.length > 0 && (
-        <div className="grid grid-cols-3 gap-2">
+        // Two per row, the whole photo shown (not cropped to a square), so the
+        // counter sees on the phone what was really taken (Giorgi, 10.12).
+        <div className="grid grid-cols-2 gap-2">
           {[...items, ...added.filter((a) => !items.some((i) => i.path === a.path))].map((m) =>
             m.kind === 'video' ? (
               <video
@@ -368,7 +370,7 @@ export default function MediaUpload({
                 controls
                 playsInline
                 preload="none"
-                className="aspect-square w-full rounded-control bg-black object-cover"
+                className="aspect-[4/3] w-full rounded-control bg-black object-contain"
               />
             ) : (
               <a key={m.id} href={m.url} target="_blank" rel="noreferrer">
@@ -376,7 +378,7 @@ export default function MediaUpload({
                 <img
                   src={m.url}
                   alt=""
-                  className="aspect-square w-full rounded-control object-cover"
+                  className="aspect-[4/3] w-full rounded-control bg-black object-contain"
                 />
               </a>
             ),
