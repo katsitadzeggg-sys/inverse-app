@@ -720,7 +720,11 @@ export default function BookImport({
                   </ul>
                 </details>
               )}
-              {done.warn && <p className="basis-full text-sm text-review">ℹ {done.warn}</p>}
+              {done.warn && (
+                <p className="basis-full rounded-lg border border-[#f6ad55] bg-[#fffaf0] px-3 py-2 text-sm text-[#9c4221]">
+                  ⚠ {done.warn} სხვაობიანი პროდუქტები „გადასამოწმებელში“ გადავა.
+                </p>
+              )}
             </div>
           )}
           {msg && (

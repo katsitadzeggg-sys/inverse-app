@@ -128,6 +128,7 @@ export default async function BookPage({ params, searchParams }: PageProps<'/cou
   );
   const link = 'text-center text-sm text-[#1f7a4d] underline decoration-dotted';
   const skus = new Set(lines.map((l) => l.products?.sku)).size;
+  const shelfCount = shelves.filter(([k]) => k !== 'თაროს გარეშე').length;
 
   return (
     <div data-wide className="grid gap-4">
@@ -151,7 +152,7 @@ export default async function BookPage({ params, searchParams }: PageProps<'/cou
           <div className="flex flex-wrap items-center gap-2">
             {tile('პოზიცია', fmt(count))}
             {tile('ცალი', fmt(Math.round(units)))}
-            {tile('თარო', fmt(shelves.filter(([k]) => k !== 'თაროს გარეშე').length))}
+            {shelfCount > 0 && tile('თარო', fmt(shelfCount))}
             {tile('თანხა, ₾', fmt(Math.round(value)))}
           </div>
         ) : (
@@ -160,49 +161,61 @@ export default async function BookPage({ params, searchParams }: PageProps<'/cou
         {loaded && <span className="ml-auto text-xs text-ink-faint">ჩაიტვირთა {loaded}</span>}
       </div>
 
-      {/* Row 2: three equal cards — upload · photos · the loaded list. */}
+      {/* Row 2 (Giorgi, 10.12): the upload is the main thing — wide on the
+          left; photos and the loaded list small on the right. */}
       <div className="grid items-stretch gap-4 lg:grid-cols-3">
         {open ? (
           <BookImport
             stocktakeId={id}
             expiry={stocktake.kind === 'expiry'}
-            cardClass={card}
+            cardClass={`${card} lg:col-span-2`}
             replace={count > 0}
             place={stocktake.branch ?? stocktake.name}
           >
             {head('ნაშთი', count > 0 ? 'ძველს ჩაანაცვლებს · დათვლილი არ იცვლება' : undefined)}
+            <p className="text-sm text-ink-soft">
+              საკმარისია <b>შტრიხკოდი და რაოდენობა</b>. ცარიელი უჯრა ძველს ტოვებს (ფასი, თარო, მეორე
+              შტრიხკოდი), „0“ ან ტირე — გადაწერს.
+            </p>
           </BookImport>
         ) : (
-          <section className={card}>
+          <section className={`${card} lg:col-span-2`}>
             {head('ნაშთი')}
             <p className="text-sm text-ink-soft">ინვენტარიზაცია დახურულია — ნაშთი აღარ იცვლება.</p>
           </section>
         )}
 
-        <section className={card}>
-          {head('ფოტოები', count > 0 ? `აქვს ${fmt(withPhoto)} / ${fmt(skus)}` : undefined)}
-          <PhotoLinksImport />
-          {count > 0 && withPhoto < skus && (
-            <a href={`/count/${id}/no-photos`} className={link}>
-              ⬇ ფოტოს გარეშე — {fmt(skus - withPhoto)} (Excel)
-            </a>
-          )}
-        </section>
+        <div className="grid content-start gap-4">
+          <section className={card}>
+            {head('ფოტოები', count > 0 ? `აქვს ${fmt(withPhoto)} / ${fmt(skus)}` : undefined)}
+            <PhotoLinksImport />
+            {count > 0 && withPhoto < skus && (
+              <a href={`/count/${id}/no-photos`} className={link}>
+                ⬇ ფოტოს გარეშე — {fmt(skus - withPhoto)} (Excel)
+              </a>
+            )}
+          </section>
 
-        <section className={card}>
-          {head('თაროები', count > 0 ? `${fmt(count)} ხაზი · ${shelves.length} თარო` : undefined)}
-          {count > 0 ? (
-            <Link
-              href={showList ? `/count/${id}/book` : `/count/${id}/book?list=1#book-list`}
-              scroll={false}
-              className="flex items-center justify-center gap-2 rounded-xl border border-rule-strong bg-paper px-4 py-3 text-base font-semibold hover:border-[#2fbf71]"
-            >
-              📋 {showList ? 'სიის დამალვა' : 'ჩატვირთული სიის ნახვა'}
-            </Link>
-          ) : (
-            <p className="text-sm text-ink-soft">ნაშთის ჩატვირთვის მერე აქ თაროებით ჩანს.</p>
-          )}
-        </section>
+          <section className={card}>
+            {head(
+              shelfCount > 0 ? 'თაროები' : 'ჩატვირთული სია',
+              count > 0
+                ? `${fmt(count)} ხაზი${shelfCount > 0 ? ` · ${shelfCount} თარო` : ''}`
+                : undefined,
+            )}
+            {count > 0 ? (
+              <Link
+                href={showList ? `/count/${id}/book` : `/count/${id}/book?list=1#book-list`}
+                scroll={false}
+                className="flex items-center justify-center gap-2 rounded-xl border border-rule-strong bg-paper px-4 py-3 text-base font-semibold hover:border-[#2fbf71]"
+              >
+                📋 {showList ? 'სიის დამალვა' : 'ჩატვირთული სიის ნახვა'}
+              </Link>
+            ) : (
+              <p className="text-sm text-ink-soft">ნაშთის ჩატვირთვის მერე აქ თაროებით ჩანს.</p>
+            )}
+          </section>
+        </div>
       </div>
 
       {showList && count > 0 && (
