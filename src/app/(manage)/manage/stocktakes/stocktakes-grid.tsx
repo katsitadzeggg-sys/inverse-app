@@ -281,7 +281,8 @@ export default function StocktakesGrid({
               headerName: 'თარო · SKU / ერთ.',
               field: 'skus',
               flex: 0.9,
-              minWidth: 105,
+              // Wide enough for "185 თარო · 1949 SKU" so it never runs into the next column.
+              minWidth: 165,
               type: 'numericColumn',
               filter: 'agNumberColumnFilter',
               cellRenderer: (p: ICellRendererParams<StRow>) => {
@@ -307,7 +308,7 @@ export default function StocktakesGrid({
               headerName: 'მეტობა / დანაკლისი',
               field: 'plusSum',
               flex: 1.1,
-              minWidth: 120,
+              minWidth: 150,
               type: 'numericColumn',
               filter: 'agNumberColumnFilter',
               comparator: (a, b, x, y) => a - b || (x.data?.plusQty ?? 0) - (y.data?.plusQty ?? 0),
@@ -315,7 +316,7 @@ export default function StocktakesGrid({
                 const d = p.data;
                 if (!d || d.left) return <span className="text-ink-faint">—</span>;
                 return (
-                  <span className="flex flex-col items-end justify-center leading-tight tabular-nums">
+                  <span className="flex flex-col items-end justify-center whitespace-nowrap leading-tight tabular-nums">
                     <span
                       className="text-[#2563eb]"
                       title={
