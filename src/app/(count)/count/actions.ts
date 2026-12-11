@@ -1154,16 +1154,25 @@ export async function importBook(
         .from('products')
         .select('id, name, sku, barcode')
         .in('id', ids.slice(i, i + 300));
-      for (const p of data ?? [])
-        if (p.name !== named.get(p.id)) {
-          const { error } = await supabase
-            .from('products')
-            .update({ name: named.get(p.id)! })
-            .eq('id', p.id);
-          if (error) continue;
+      // 25 at a time, not one after another (a first upload can rename thousands).
+      const todo = (data ?? []).filter((p) => p.name !== named.get(p.id));
+      for (let j = 0; j < todo.length; j += 25) {
+        const part = todo.slice(j, j + 25);
+        const done = await Promise.all(
+          part.map((p) =>
+            supabase
+              .from('products')
+              .update({ name: named.get(p.id)! })
+              .eq('id', p.id)
+              .eq('company_id', company),
+          ),
+        );
+        done.forEach(({ error }, k) => {
+          if (error) return;
           renamedCount++;
-          if (renamed.length < 8) renamed.push({ from: p.name, to: named.get(p.id)! });
-        }
+          if (renamed.length < 8) renamed.push({ from: part[k].name, to: named.get(part[k].id)! });
+        });
+      }
     }
   }
 

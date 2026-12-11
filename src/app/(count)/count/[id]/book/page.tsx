@@ -33,19 +33,26 @@ export default async function BookPage({ params, searchParams }: PageProps<'/cou
       image_url: string | null;
     } | null;
   };
-  const lines: Line[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data } = await supabase
-      .from('stocktake_book')
-      .select(
-        'book_qty, unit_cost, created_at, locations (code), products (name, sku, barcode, image_url)',
-      )
-      .eq('stocktake_id', id)
-      .range(from, from + 999)
-      .returns<Line[]>();
-    lines.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
-  }
+  // All pages at once (a 7,000-line book was 8 requests one after another),
+  // in a fixed order so no line is read twice or skipped between pages.
+  const { count: total } = await supabase
+    .from('stocktake_book')
+    .select('id', { count: 'exact', head: true })
+    .eq('stocktake_id', id);
+  const pages = await Promise.all(
+    Array.from({ length: Math.max(1, Math.ceil((total ?? 0) / 1000)) }, (_, n) =>
+      supabase
+        .from('stocktake_book')
+        .select(
+          'book_qty, unit_cost, created_at, locations (code), products (name, sku, barcode, image_url)',
+        )
+        .eq('stocktake_id', id)
+        .order('id')
+        .range(n * 1000, n * 1000 + 999)
+        .returns<Line[]>(),
+    ),
+  );
+  const lines: Line[] = pages.flatMap((p) => p.data ?? []);
   const count = lines.length;
   // The balance's shelves vs the shelves counted: none in common = a wrong
   // shelf column (every counted item would show as surplus).
