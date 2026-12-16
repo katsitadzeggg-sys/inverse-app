@@ -6,6 +6,8 @@ import type { ColDef } from 'ag-grid-community';
 import readXlsxFile, { readSheetNames } from 'read-excel-file';
 import writeXlsxFile from 'write-excel-file';
 import DataGrid from '@/components/data-grid';
+import { TONE_FILL, daysTo, isOutlet, summarize, tone } from '@/lib/expiry-tone';
+import ExpiryAnalytics from './expiry-analytics';
 import { Alert } from '@/components/ui';
 import { fmtDate } from '@/lib/expiry';
 import {
@@ -72,13 +74,6 @@ type Loaded = {
 type View = 'final' | 'all' | 'check' | 'store';
 
 /** Fill of an expiry cell, as the workbook colours it (3 / 90 / 180 days). */
-const BAND_FILL: Partial<Record<Band, string>> = {
-  expired: '#f4b6b6',
-  urgent: '#f8d0d0',
-  soon: '#fde0bd',
-  watch: '#fff1b8',
-};
-
 /** A row of the "final" table: product fields + `<loc>|<column>` values. */
 type Flat = Record<string, string | number | null> & { _row: number };
 
@@ -90,7 +85,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  * branches checked and stock on hand → batches by expiry date, value at
  * risk, what to check, Excel.
  */
-export default function ForecastView() {
+export default function ForecastView({ manager = false }: { manager?: boolean }) {
   const [sheets, setSheets] = useState<Loaded[]>([]);
   const [data, setData] = useState<Map<string, Sheet>>(new Map());
   const [busy, setBusy] = useState<string | null>(null);
@@ -110,6 +105,8 @@ export default function ForecastView() {
   const [bandFilter, setBandFilter] = useState<Band | null>(null);
   const [locFilter, setLocFilter] = useState<string | null>(null);
   const [view, setView] = useState<View>('final');
+  // The outlet apart, with its own rule (Giorgi, 17.12).
+  const [scope, setScope] = useState<'main' | 'outlet'>('main');
   const fileStore = useRef(new Map<string, File>());
   // On-site expiry checks counted in the app (⏳): which ones feed the forecast, and where.
   const [checks, setChecks] = useState<ExpiryCheck[] | null>(null);
@@ -352,9 +349,16 @@ export default function ForecastView() {
   const finalLocs = useMemo(() => {
     const inResult = new Set((result ?? []).filter((b) => !b.expiredStore).map((b) => b.location));
     const order = [...stockLocs, ...inResult];
-    return [...new Set(order)].filter((l) => inResult.has(l) && (!locFilter || l === locFilter));
+    return [...new Set(order)].filter(
+      (l) =>
+        inResult.has(l) && (!locFilter || l === locFilter) && isOutlet(l) === (scope === 'outlet'),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result, locFilter]);
+  }, [result, locFilter, scope]);
+  const summary = useMemo(() => summarize(result ?? [], on), [result, on]);
+  // The workbook's colour of an expiry cell (outlet: its own rule).
+  const fillOf = (loc: string, expiry: string | null, band: Band | null) =>
+    band ? TONE_FILL[tone(daysTo(expiry, on), band, isOutlet(loc))] : undefined;
   const label = (loc: string) => otherLocs.find((o) => o !== loc && mapped(o) === loc) ?? loc;
   const wide = useMemo(() => pivot(result ?? [], finalLocs), [result, finalLocs]);
   const wideRows = useMemo(
@@ -442,8 +446,9 @@ export default function ForecastView() {
           cellStyle: (p) => {
             const b = p.data?.[`L${finalLocs.indexOf(l)}_b${k}`] as Band | null;
             const v = p.data?.[`L${finalLocs.indexOf(l)}_v${k}`] === 1;
+            const e = p.value && p.value !== '-' && p.value !== 'უვადო' ? String(p.value) : null;
             return {
-              background: (b && BAND_FILL[b]) || 'transparent',
+              background: fillOf(l, e, b) || 'transparent',
               color: v ? '#b42318' : 'inherit',
               fontWeight: v ? 700 : 400,
             };
@@ -463,7 +468,7 @@ export default function ForecastView() {
     }
     return cols;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finalLocs, wide.lots, map]);
+  }, [finalLocs, wide.lots, map, on]);
 
   /** The "final" table as Excel, laid out like the workbook: date and location names on top. */
   async function excelFinal() {
@@ -521,7 +526,7 @@ export default function ForecastView() {
               {
                 value: x.band === 'none' ? 'უვადო' : fmtDate(x.expiry),
                 type: String,
-                backgroundColor: BAND_FILL[x.band],
+                backgroundColor: fillOf(l, x.expiry, x.band),
                 color: x.source === 'verified' ? '#b42318' : undefined,
                 fontWeight: x.source === 'verified' ? ('bold' as const) : undefined,
               },
@@ -532,8 +537,8 @@ export default function ForecastView() {
       }),
     ]);
     await writeXlsxFile([top, head, ...body], {
-      fileName: `vadebi-final-${on}.xlsx`,
-      sheet: 'final',
+      fileName: `vadebi-${scope === 'outlet' ? 'final-outlet' : 'final'}-${on}.xlsx`,
+      sheet: scope === 'outlet' ? 'final outlet' : 'final',
       stickyRowsCount: 2,
     });
   }
@@ -890,8 +895,37 @@ export default function ForecastView() {
 
       {result && (
         <section className="grid gap-3">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ['main', '🏬 ფილიალები და 1P'],
+                ['outlet', '🏷 აუთლეტი'],
+              ] as const
+            ).map(([k, t]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => {
+                  setScope(k);
+                  setLocFilter(null);
+                }}
+                className={`rounded-xl border-2 px-4 py-2 text-base font-semibold ${scope === k ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white' : 'border-rule-strong'}`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          {view === 'final' && (
+            <ExpiryAnalytics
+              summary={summary}
+              outlet={scope === 'outlet'}
+              on={on}
+              label={label}
+              manager={manager}
+            />
+          )}
           <div className="flex flex-wrap gap-2 text-sm">
-            {[null, ...locations].map((l) => (
+            {[null, ...locations.filter((l) => isOutlet(l) === (scope === 'outlet'))].map((l) => (
               <button
                 key={l ?? 'all'}
                 type="button"
@@ -988,7 +1022,7 @@ export default function ForecastView() {
               </>
             )}
           </div>
-          {(view === 'all' || view === 'final') && (
+          {view === 'all' && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
               {sums.map((s) => (
                 <button

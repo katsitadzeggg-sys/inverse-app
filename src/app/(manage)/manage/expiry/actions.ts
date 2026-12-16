@@ -189,3 +189,90 @@ export async function expiryCheckCounts(
       })),
   };
 }
+
+export type SnapshotRow = {
+  location: string;
+  outlet: boolean;
+  tone: 'red' | 'green' | 'yellow' | 'ok' | 'unknown' | 'none';
+  qty: number;
+  value: number;
+  lines: number;
+};
+export type Snapshot = {
+  id: string;
+  forecastOn: string;
+  createdAt: string;
+  rows: SnapshotRow[];
+};
+
+/**
+ * Keeps the forecast's totals (per location and colour) so past weeks can be
+ * compared (Giorgi, 17.12). Managers only; this company only (RLS). Needs 0090.
+ */
+export async function saveExpirySnapshot(
+  forecastOn: string,
+  rows: SnapshotRow[],
+): Promise<{ error?: string; id?: string }> {
+  const session = await requireSession();
+  if (!isManager(session.profile.role)) return { error: 'შენახვა მხოლოდ მენეჯერს შეუძლია.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(forecastOn) || !rows.length)
+    return { error: 'შესანახი არაფერია.' };
+  const supabase = await createClient();
+  const id = crypto.randomUUID();
+  const { error } = await supabase.from('expiry_snapshots').insert(
+    rows.slice(0, 500).map((r) => ({
+      company_id: session.company.id,
+      snapshot_id: id,
+      forecast_on: forecastOn,
+      location: r.location.slice(0, 200),
+      outlet: r.outlet,
+      tone: r.tone,
+      qty: r.qty,
+      value: r.value,
+      lines: r.lines,
+    })),
+  );
+  if (error)
+    return {
+      error: /expiry_snapshots/.test(error.message)
+        ? 'ისტორიის შენახვა ჯერ არ არის ჩართული (მიგრაცია 0090).'
+        : 'ვერ შეინახა — სცადე თავიდან.',
+    };
+  return { id };
+}
+
+/** Saved forecasts, newest first (at most 26 — half a year of weeks). */
+export async function listExpirySnapshots(): Promise<{ error?: string; snapshots: Snapshot[] }> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('expiry_snapshots')
+    .select('snapshot_id, forecast_on, created_at, location, outlet, tone, qty, value, lines')
+    .eq('company_id', session.company.id)
+    .order('created_at', { ascending: false })
+    .limit(26 * 60);
+  if (error) return { error: 'ისტორია ჯერ არ არის ჩართული (მიგრაცია 0090).', snapshots: [] };
+  const m = new Map<string, Snapshot>();
+  for (const r of data ?? []) {
+    let s = m.get(r.snapshot_id as string);
+    if (!s)
+      m.set(
+        r.snapshot_id as string,
+        (s = {
+          id: r.snapshot_id as string,
+          forecastOn: r.forecast_on as string,
+          createdAt: r.created_at as string,
+          rows: [],
+        }),
+      );
+    s.rows.push({
+      location: r.location as string,
+      outlet: r.outlet as boolean,
+      tone: r.tone as SnapshotRow['tone'],
+      qty: Number(r.qty),
+      value: Number(r.value),
+      lines: Number(r.lines),
+    });
+  }
+  return { snapshots: [...m.values()].slice(0, 26) };
+}

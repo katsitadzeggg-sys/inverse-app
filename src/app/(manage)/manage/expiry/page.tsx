@@ -9,11 +9,11 @@ export const metadata = { title: 'ვადების პროგნოზი
  * Worked out in the browser; the files never reach the server.
  */
 export default async function ExpiryForecastPage() {
-  await requireSession();
+  const { profile } = await requireSession();
   return (
     <div className="grid gap-3">
       <h1 className="text-2xl font-semibold tracking-tight">⏳ ვადების პროგნოზი</h1>
-      <ForecastView />
+      <ForecastView manager={profile.role === 'owner' || profile.role === 'admin'} />
     </div>
   );
 }
