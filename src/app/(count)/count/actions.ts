@@ -1469,9 +1469,11 @@ export async function importBook(
   {
     const pairs = new Map<string, string>();
     for (const r of clean) {
-      const b2 = (r.barcode2 ?? '').trim();
       const id = known(r);
-      if (id && b2.length >= 3 && b2 !== r.barcode && b2 !== r.code) pairs.set(b2, id);
+      if (!id) continue;
+      // Several other barcodes in one cell, separated by commas or ";" (16.12).
+      for (const b2 of (r.barcode2 ?? '').split(/[,;]+/).map((x) => x.trim()))
+        if (b2.length >= 3 && b2 !== r.barcode && b2 !== r.code) pairs.set(b2, id);
     }
     const codes2 = [...pairs.keys()];
     for (let i = 0; i < codes2.length; i += 500) {
