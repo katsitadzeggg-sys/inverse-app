@@ -17,8 +17,11 @@ import ShelfHud from './done/shelf-hud';
  * on screen to be recounted; “recount” checks again and drops the ones that now
  * match; “close the shelf” ends it. Then the shelf summary page.
  */
-export default async function ZonePage({ params }: PageProps<'/count/[id]/[loc]'>) {
+export default async function ZonePage({ params, searchParams }: PageProps<'/count/[id]/[loc]'>) {
   const { id, loc } = await params;
+  // A difference tapped on the closed shelf's page: open that product to correct.
+  const editParam = (await searchParams).edit;
+  const editCode = typeof editParam === 'string' ? editParam : undefined;
   const { userId, profile, company } = await requireSession();
   const supabase = await createClient();
 
@@ -333,6 +336,7 @@ export default async function ZonePage({ params }: PageProps<'/count/[id]/[loc]'
           <CountPanel
             stocktakeId={id}
             locationId={loc}
+            editCode={editCode}
             companyId={company.id}
             expiry={stocktake.kind === 'expiry'}
             countDate={stocktake.count_date}

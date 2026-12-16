@@ -2159,6 +2159,8 @@ export async function reopenShelf(
   stocktakeId: string,
   locationId: string,
   back?: string,
+  /** A difference tapped on the shelf page: open this product (code) for correction. */
+  edit?: string,
 ): Promise<FormState> {
   const session = await requireSession();
   const supabase = await createClient();
@@ -2209,7 +2211,10 @@ export async function reopenShelf(
     revalidatePath(back);
     redirect(back, RedirectType.replace);
   }
-  redirect(`/count/${stocktakeId}/${locationId}`, RedirectType.replace);
+  redirect(
+    `/count/${stocktakeId}/${locationId}${edit ? `?edit=${encodeURIComponent(edit)}` : ''}`,
+    RedirectType.replace,
+  );
 }
 
 /** A photo for a recount row: where to look, and the product's place on it. */

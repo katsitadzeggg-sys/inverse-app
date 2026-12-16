@@ -5,6 +5,7 @@ import PhotoTips from './photo-tips';
 import AiCheck from './ai-check';
 import AutoCheck from './auto-check';
 import ReopenButton from './reopen-button';
+import DiffList from './diff-list';
 import { loadShelf, shortHome } from './load';
 import { createClient } from '@/lib/supabase/server';
 import { CONDITION, CONDITION_TONE } from '@/lib/assets-result';
@@ -173,31 +174,12 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
         <>
           <section className="grid gap-2 rounded-control border-2 border-mismatch/50 p-3">
             <p className="text-lg font-semibold">სხვაობები: {diffs.length}</p>
-            <ul className="grid gap-1.5">
-              {diffs.map((d, i) => (
-                <li
-                  key={i}
-                  className="flex items-center justify-between gap-3 border-t border-rule/60 pt-1.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-base font-medium leading-tight">{d.name}</p>
-                    <p className="text-xs text-ink-faint">{d.code}</p>
-                  </div>
-                  <p
-                    className={`max-w-[45%] shrink-0 text-right text-xl font-semibold tabular-nums ${d.diff > 0 ? 'text-review' : 'text-mismatch'}`}
-                  >
-                    {d.diff > 0 ? `+${d.diff}` : d.diff}
-                    <span className="block break-words text-xs font-normal">
-                      {d.diff > 0
-                        ? d.home
-                          ? `${shortHome(d.home)}-დან გადმოსატანი`
-                          : 'მეტობა'
-                        : 'დანაკლისი'}
-                    </span>
-                  </p>
-                </li>
-              ))}
-            </ul>
+            <DiffList
+              diffs={diffs}
+              stocktakeId={id}
+              locationId={loc}
+              canFix={canEdit && st.status === 'open'}
+            />
           </section>
           <MovedList moved={moved} />
         </>

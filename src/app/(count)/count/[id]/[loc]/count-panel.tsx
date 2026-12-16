@@ -87,7 +87,10 @@ export default function CountPanel({
   countDate,
   companyId,
   footer = null,
+  editCode,
 }: {
+  /** Open this product (barcode or code) for correction once the lists load. */
+  editCode?: string;
   stocktakeId: string;
   locationId: string;
   companyId: string;
@@ -144,6 +147,7 @@ export default function CountPanel({
   const [extraLines, setExtraLines] = useState<{ key: string; name: string; qty: number }[]>([]);
   // Products kept on the phone, so a scan is recognised with no connection.
   const [catalog, setCatalog] = useState<ProductHit[]>([]);
+  const [countedReady, setCountedReady] = useState(false);
   // Shelf codes of the company: a shelf label read by the camera is ignored.
   const [shelfCodes, setShelfCodes] = useState<Set<string>>(new Set());
   // Where each product is booked (shelf codes) — to catch items on the wrong shelf.
@@ -168,6 +172,7 @@ export default function CountPanel({
         if (j.input.productId)
           sum[j.input.productId] = (sum[j.input.productId] ?? 0) + j.input.quantity;
       setCounted(sum);
+      setCountedReady(true);
     });
     shelfCodeList()
       .then((c) => setShelfCodes(new Set(c.map((x) => x.toUpperCase()))))
@@ -533,6 +538,17 @@ export default function CountPanel({
     openedBy.current = null;
     focusQty();
   }
+
+  // Came from a tapped difference: open that product's correction once.
+  const editDone = useRef(false);
+  useEffect(() => {
+    if (editDone.current || !editCode || !countedReady || !catalog.length) return;
+    editDone.current = true;
+    const c = editCode.trim();
+    const p = catalog.find((x) => x.barcode === c || x.sku === c || x.codes?.includes(c));
+    if (p) startEdit(p);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editCode, countedReady, catalog]);
 
   // "← Back" at the top of the page: one step back on the screen before leaving it.
   const backRef = useRef<() => boolean>(() => false);
