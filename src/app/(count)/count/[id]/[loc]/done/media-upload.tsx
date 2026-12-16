@@ -106,6 +106,27 @@ export default function MediaUpload({
     window.dispatchEvent(new Event(LIVE_KEY));
   }
   const [error, setError] = useState<string | null>(null);
+  // The last saved shot: a green frame and a line confirm it (Giorgi, 16.12).
+  const [saved, setSaved] = useState<{
+    path: string;
+    kind: 'photo' | 'video';
+    queued: boolean;
+  } | null>(null);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function confirmSaved(path: string, kind: 'photo' | 'video', queued: boolean) {
+    setSaved({ path, kind, queued });
+    try {
+      navigator.vibrate?.(60);
+    } catch {}
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSaved(null), 4000);
+  }
+  useEffect(
+    () => () => {
+      if (savedTimer.current) clearTimeout(savedTimer.current);
+    },
+    [],
+  );
   // A photo that looks too blurred / dark: retake, or keep it anyway.
   const [weak, setWeak] = useState<{ file: File; reason: string } | null>(null);
 
@@ -197,6 +218,7 @@ export default function MediaUpload({
           ...a,
           { id: path, path, kind, url: URL.createObjectURL(preview), poster: null },
         ]);
+        confirmSaved(path, kind, true);
         onUploaded?.();
       };
 
@@ -233,6 +255,7 @@ export default function MediaUpload({
             ...a,
             { id: path, path, kind, url: URL.createObjectURL(preview), poster: null },
           ]);
+          confirmSaved(path, kind, false);
           onUploaded?.();
         } catch (e) {
           if (!isOffline(e)) throw e;
@@ -351,6 +374,15 @@ export default function MediaUpload({
         </p>
       )}
       {error && <p className="text-sm text-mismatch">{error}</p>}
+      {saved && (
+        <p
+          role="status"
+          className="rounded-control border-2 border-match bg-match/10 px-3 py-2 text-center font-semibold text-match"
+        >
+          ✓ {saved.kind === 'video' ? 'ვიდეო' : 'ფოტო'}{' '}
+          {saved.queued ? 'შენახულია ტელეფონზე — ატვირთება კავშირისას' : 'შენახულია'}
+        </p>
+      )}
       {!showItems && compact && items.length + added.length > 0 && (
         <p className="text-center text-sm text-match">
           ✓ ატვირთულია:{' '}
@@ -370,7 +402,7 @@ export default function MediaUpload({
                 controls
                 playsInline
                 preload="none"
-                className="aspect-[4/3] w-full rounded-control bg-black object-contain"
+                className={`aspect-[4/3] w-full rounded-control bg-black object-contain ${saved?.path === m.path ? 'ring-4 ring-match' : ''}`}
               />
             ) : (
               <a key={m.id} href={m.url} target="_blank" rel="noreferrer">
@@ -378,7 +410,7 @@ export default function MediaUpload({
                 <img
                   src={m.url}
                   alt=""
-                  className="aspect-[4/3] w-full rounded-control bg-black object-contain"
+                  className={`aspect-[4/3] w-full rounded-control bg-black object-contain ${saved?.path === m.path ? 'ring-4 ring-match' : ''}`}
                 />
               </a>
             ),
