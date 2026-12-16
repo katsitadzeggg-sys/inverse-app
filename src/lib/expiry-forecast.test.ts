@@ -233,3 +233,32 @@ test('a move between shops does not send goods already out of date', () => {
     ],
   );
 });
+
+test('transfer between branches: sender gives its soonest batch, receiver gets that expiry', () => {
+  const out = forecast(
+    [
+      { location: 'ყაზბეგი', barcode: 'X', qty: 10, expiry: '2027-01-01', received: '2026-12-01' },
+      { location: 'ყაზბეგი', barcode: 'X', qty: 10, expiry: '2027-03-01', received: '2026-12-10' },
+    ],
+    [
+      { location: 'ყაზბეგი', barcode: 'X', qty: 12 },
+      { location: 'მელიქიშვილი', barcode: 'X', qty: 5 },
+    ],
+    '2026-12-17',
+    undefined,
+    [{ from: 'ყაზბეგი', to: 'მელიქიშვილი', barcode: 'X', qty: 5, date: '2026-12-15' }],
+  );
+  const at = (loc: string) =>
+    out
+      .filter((b) => b.location === loc)
+      .map((b) => [b.qty, b.expiry])
+      .sort();
+  assert.deepEqual(
+    at('ყაზბეგი'),
+    [
+      [10, '2027-03-01'],
+      [2, '2027-01-01'],
+    ].sort(),
+  );
+  assert.deepEqual(at('მელიქიშვილი'), [[5, '2027-01-01']]);
+});

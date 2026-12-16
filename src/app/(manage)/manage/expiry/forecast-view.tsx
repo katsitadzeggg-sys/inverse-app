@@ -107,6 +107,9 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [on, setOn] = useState(today());
+  // The day the stock file was taken: purchases and transfers after it are not
+  // in that stock yet, so they are left out (daily files vs a stock 1–2× a week).
+  const [stockOn, setStockOn] = useState(today());
   const [t, setT] = useState<Thresholds>(DEFAULT_THRESHOLDS);
   // Read once; it only shows after files are read, so no server/browser mismatch.
   const [map, setMap] = useState<Record<string, string>>(() => {
@@ -133,6 +136,7 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
   const [pending, start] = useTransition();
   // The daily files kept in the app (0091): used by "გამოთვლა" unless unticked.
   const [stored, setStored] = useState<Stored | null>(null);
+  const [late, setLate] = useState(0);
   const [useStored, setUseStored] = useState(true);
   const loadStored = useCallback(() => {
     loadDailyMovements().then(setStored);
@@ -297,6 +301,18 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
         ...s,
         unitCost: s.unitCost ?? prices.get(s.barcode) ?? prices.get(s.name ?? '') ?? null,
       }));
+    // After the stock day: not in this stock yet.
+    const after = (d: string | null) => !!d && d > stockOn;
+    const lateR = receipts.filter((r) => !r.verified && after(r.received)).length;
+    const lateT = transfers.filter((m) => after(m.date)).length;
+    if (lateR)
+      receipts.splice(
+        0,
+        receipts.length,
+        ...receipts.filter((r) => r.verified || !after(r.received)),
+      );
+    if (lateT) transfers.splice(0, transfers.length, ...transfers.filter((m) => !after(m.date)));
+    setLate(lateR + lateT);
     if (!receipts.length || !stock.length) {
       setError('საჭიროა ორივე: შესყიდვები (ვადებით) და ნაშთი.');
       return;
@@ -963,7 +979,16 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-1">
-              თარიღი
+              ნაშთის თარიღი
+              <input
+                type="date"
+                className={input}
+                value={stockOn}
+                onChange={(e) => setStockOn(e.target.value)}
+              />
+            </label>
+            <label className="flex items-center gap-1">
+              პროგნოზის თარიღი
               <input
                 type="date"
                 className={input}
@@ -1002,6 +1027,12 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
             >
               2. გამოთვლა
             </button>
+            {late > 0 && result && (
+              <span className="text-ink-soft">
+                ნაშთის თარიღის შემდეგ შემოსული/გადატანილი {late} სტრიქონი ამ ნაშთში ჯერ არ არის — არ
+                ჩაითვალა.
+              </span>
+            )}
           </div>
         </section>
       )}
