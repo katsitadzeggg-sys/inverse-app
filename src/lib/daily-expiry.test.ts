@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromFileName, readDailyStock } from './daily-expiry.ts';
+import { fromFileName, readDailyStock, transferFromFileName } from './daily-expiry.ts';
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 
@@ -53,4 +53,13 @@ test('not a daily stock sheet', () => {
     ]),
     null,
   );
+});
+
+test('transfer file name → from, to, date', () => {
+  assert.deepEqual(transferFromFileName('ყაზბეგი-მელიქიშვილი_15.12.2026.xlsx'), {
+    from: 'ყაზბეგი',
+    to: 'მელიქიშვილი',
+    date: '2026-12-15',
+  });
+  assert.equal(transferFromFileName('16.12.26_მელიქიშვილი.xlsx'), null);
 });

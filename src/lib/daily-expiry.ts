@@ -116,3 +116,23 @@ export function readDailyStock(rows: Cell[][], fileName = ''): DailyStock | null
   }
   return { location: named.location || 'ფილიალი', date, lines, skipped };
 }
+
+/**
+ * A Balance transfer export has no from/to/date columns; they are in the file
+ * name: "ყაზბეგი-მელიქიშვილი_15.12.2026.xlsx" → from ყაზბეგი, to მელიქიშვილი,
+ * 15.12.2026. Null when the name does not look like that.
+ */
+export function transferFromFileName(
+  file: string,
+): { from: string; to: string; date: string | null } | null {
+  const base = file.replace(/\.[a-z0-9]+$/i, '').trim();
+  const m = base.match(/^(.+?)\s*[-–—>]+\s*(.+?)(?:[\s_]+(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}))?$/);
+  if (!m) return null;
+  const from = m[1].replace(/_/g, ' ').trim();
+  const to = m[2].replace(/_/g, ' ').trim();
+  if (!from || !to || /^\d/.test(from)) return null;
+  const date = m[3]
+    ? parseDate(m[3].replace(/(\d{1,2})[./-](\d{1,2})[./-](\d{2})$/, '$1.$2.20$3'))
+    : null;
+  return { from, to, date };
+}

@@ -10,7 +10,7 @@ import { TONE_FILL, daysTo, isOutlet, summarize, tone } from '@/lib/expiry-tone'
 import ExpiryAnalytics from './expiry-analytics';
 import { Alert } from '@/components/ui';
 import { fmtDate } from '@/lib/expiry';
-import { fromFileName } from '@/lib/daily-expiry';
+import { fromFileName, transferFromFileName } from '@/lib/daily-expiry';
 import {
   BAND_LABEL,
   DEFAULT_THRESHOLDS,
@@ -86,6 +86,11 @@ const today = () => new Date().toISOString().slice(0, 10);
  * location column land on that branch (Giorgi's daily purchases, 17.12).
  */
 const GENERIC_SHEET = /^(tdsheet|sheet\s*\d*|лист\s*\d*|ფურცელი\s*\d*)$/i;
+/** A transfer's from/to/date as the file name gives them ("ყაზბეგი-მელიქიშვილი_15.12.2026"). */
+const docFromName = (file: string) => {
+  const t = transferFromFileName(file);
+  return { from: t?.from ?? '', to: t?.to ?? '', date: t?.date ?? today() };
+};
 const sheetName = (l: { file: string; sheet: string }) =>
   GENERIC_SHEET.test(l.sheet.trim()) ? fromFileName(l.file).location || l.sheet : l.sheet;
 
@@ -184,7 +189,7 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
         ...l,
         info,
         kind: l.kind ?? info.kind,
-        doc: l.doc ?? { from: '', to: '', date: today() },
+        doc: l.doc ?? docFromName(l.file),
       });
     }
     setBusy(null);
