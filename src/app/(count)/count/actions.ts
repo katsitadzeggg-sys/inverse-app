@@ -771,6 +771,29 @@ export async function addEntry(
   return { notice: 'ჩაიწერა' };
 }
 
+/**
+ * A counter's "the name does not match the item" (Giorgi, 16.12): one open
+ * flag per product, listed for managers at /manage/names. Needs 0089.
+ */
+export async function flagProductName(
+  productId: string,
+  stocktakeId?: string,
+  locationId?: string,
+): Promise<FormState> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  const { error } = await supabase.from('product_name_flags').insert({
+    company_id: session.company.id,
+    product_id: productId,
+    stocktake_id: stocktakeId ?? null,
+    location_id: locationId ?? null,
+    flagged_by: session.userId,
+  });
+  // Already flagged (one open flag per product) is fine.
+  if (error && error.code !== '23505') return { error: 'ვერ გაიგზავნა — სცადე მოგვიანებით.' };
+  return {};
+}
+
 /** The product's photo (taken when it was added), for "🖼 photo" while counting. */
 export async function productPhoto(productId: string): Promise<string | null> {
   await requireSession();
@@ -1009,10 +1032,189 @@ function normUnit(u: string): string {
  * Loads a book file. Large files come in parts (the browser sends ~1 000 rows
  * at a time): the first part replaces the old book, the rest are appended.
  */
+type Sb = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * The file's codes → product ids: by article (SKU), then barcode, then a
+ * product's other barcodes. Codes found only among other barcodes are
+ * returned apart: such a match is enough for the quantity, but it must not
+ * rename the product (16.12: in-house codes reused in Balance renamed
+ * Zedazeni lemonades to cups and salami).
+ */
+async function matchBookCodes(supabase: Sb, company: string, codes: string[]) {
+  const products = new Map<string, string>();
+  const viaAlt = new Set<string>();
+  for (let i = 0; i < codes.length; i += 500) {
+    const chunk = codes.slice(i, i + 500);
+    const [{ data: bySku }, { data: byBarcode }, { data: alt }] = await Promise.all([
+      supabase.from('products').select('id, sku').eq('company_id', company).in('sku', chunk),
+      supabase
+        .from('products')
+        .select('id, barcode')
+        .eq('company_id', company)
+        .in('barcode', chunk),
+      supabase
+        .from('product_barcodes')
+        .select('product_id, barcode')
+        .eq('company_id', company)
+        .in('barcode', chunk),
+    ]);
+    for (const p of byBarcode ?? []) if (p.barcode) products.set(p.barcode, p.id);
+    for (const p of bySku ?? []) products.set(p.sku, p.id);
+    for (const a of alt ?? [])
+      if (!products.has(a.barcode as string)) {
+        products.set(a.barcode as string, a.product_id as string);
+        viaAlt.add(a.barcode as string);
+      }
+  }
+  return { products, viaAlt };
+}
+
+/** Words of a name, for telling a re-spelling from a different product. */
+function nameWords(n: string) {
+  return new Set(
+    n
+      .toLowerCase()
+      .replace(/["'„“”«»/\\()*,.;:!?]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !/^[\d.,%]+[a-zა-ჰ]*$/.test(w)),
+  );
+}
+
+/** True when the new name shares no real word with the old one. */
+function isOtherProduct(from: string, to: string) {
+  const a = nameWords(from);
+  const b = nameWords(to);
+  if (!a.size || !b.size) return false;
+  for (const w of a) if (b.has(w)) return false;
+  // "ლიმონათი" vs "ლიმონათის": a shared stem counts as the same word.
+  for (const w of a)
+    for (const x of b) if (w.slice(0, 5) === x.slice(0, 5) && w.length >= 5) return false;
+  return true;
+}
+
+export type NameChange = { code: string; from: string; to: string; other: boolean };
+
+/**
+ * Before a book upload (Giorgi, 16.12): which product names and suppliers
+ * the file would change. Names that look like another product altogether are
+ * marked; the manager chooses to update the names or load quantities only.
+ */
+export async function previewBookNames(
+  rows: Pick<BookRow, 'code' | 'barcode' | 'name' | 'altName' | 'supplier'>[],
+): Promise<{
+  error?: string;
+  renames: number;
+  others: number;
+  suppliers: number;
+  examples: NameChange[];
+}> {
+  const session = await requireSession();
+  const none = { renames: 0, others: 0, suppliers: 0, examples: [] };
+  if (!isManager(session.profile.role)) return { ...none, error: 'მხოლოდ მენეჯერი.' };
+  const supabase = await createClient();
+  const company = session.company.id;
+  const clean = rows
+    .map((r) => ({
+      barcode: r.barcode.trim(),
+      code: r.code.trim() || r.barcode.trim(),
+      name: r.name.trim() || (r.altName ?? '').trim(),
+      supplier: (r.supplier ?? '').trim(),
+    }))
+    .filter((r) => r.code);
+  const codes = [...new Set(clean.flatMap((r) => [r.code, r.barcode]).filter(Boolean))];
+  const { products, viaAlt } = await matchBookCodes(supabase, company, codes);
+  const want = new Map<string, { code: string; name: string; supplier: string }>();
+  for (const r of clean) {
+    const key = products.has(r.code) ? r.code : r.barcode;
+    const id = products.get(key);
+    if (!id || viaAlt.has(key)) continue;
+    if (r.name && r.name !== r.code && r.name !== r.barcode)
+      want.set(id, { code: r.barcode || r.code, name: r.name, supplier: r.supplier });
+    else if (r.supplier)
+      want.set(id, { code: r.barcode || r.code, name: '', supplier: r.supplier });
+  }
+  const ids = [...want.keys()];
+  let renames = 0;
+  let others = 0;
+  let suppliers = 0;
+  const examples: NameChange[] = [];
+  const small: NameChange[] = [];
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data } = await supabase
+      .from('products')
+      .select('id, name, supplier')
+      .eq('company_id', company)
+      .in('id', ids.slice(i, i + 300));
+    for (const p of (data ?? []) as { id: string; name: string; supplier: string | null }[]) {
+      const w = want.get(p.id)!;
+      if (w.supplier && p.supplier && w.supplier !== p.supplier) suppliers++;
+      if (!w.name || w.name === p.name) continue;
+      renames++;
+      const other = isOtherProduct(p.name, w.name);
+      if (other) {
+        others++;
+        if (examples.length < 30) examples.push({ code: w.code, from: p.name, to: w.name, other });
+      } else if (small.length < 10) small.push({ code: w.code, from: p.name, to: w.name, other });
+    }
+  }
+  return { renames, others, suppliers, examples: [...examples, ...small].slice(0, 40) };
+}
+
+/** A whole upload's names back (Giorgi, 16.12). Needs migration 0089. */
+export async function revertNameUpload(
+  uploadId: string,
+): Promise<FormState & { reverted?: number }> {
+  const session = await requireSession();
+  if (!isManager(session.profile.role)) return { error: 'მხოლოდ მენეჯერი.' };
+  const supabase = await createClient();
+  const company = session.company.id;
+  const { data, error } = await supabase
+    .from('product_name_log')
+    .select('id, product_id, old_name, new_name')
+    .eq('company_id', company)
+    .eq('upload_id', uploadId)
+    .is('reverted_at', null);
+  if (error) return { error: 'სახელების ისტორია ჯერ არ არის ჩართული (მიგრაცია 0089).' };
+  let reverted = 0;
+  const rows = (data ?? []) as {
+    id: string;
+    product_id: string;
+    old_name: string;
+    new_name: string;
+  }[];
+  for (let j = 0; j < rows.length; j += 25)
+    await Promise.all(
+      rows.slice(j, j + 25).map(async (x) => {
+        // Only if nobody renamed it again since.
+        const { data: upd } = await supabase
+          .from('products')
+          .update({ name: x.old_name })
+          .eq('id', x.product_id)
+          .eq('company_id', company)
+          .eq('name', x.new_name)
+          .select('id');
+        if (upd?.length) {
+          reverted++;
+          await supabase
+            .from('product_name_log')
+            .update({ reverted_at: new Date().toISOString() })
+            .eq('id', x.id);
+        }
+      }),
+    );
+  revalidatePath('/manage/names');
+  return { notice: `დაბრუნდა ${reverted} სახელი`, reverted };
+}
+
 export async function importBook(
   stocktakeId: string,
   rows: BookRow[],
   append = false,
+  /** 'keep': quantities only, names and suppliers stay (16.12). */
+  names: 'update' | 'keep' = 'update',
+  /** One id for all parts of one upload: its renames can be put back together. */
+  uploadId?: string,
 ): Promise<
   FormState & {
     lines?: number;
@@ -1060,31 +1262,13 @@ export async function importBook(
 
   // Products: match by SKU, then by barcode; create the rest.
   const codes = [...new Set(clean.flatMap((r) => [r.code, r.barcode]).filter(Boolean))];
-  const products = new Map<string, string>();
-  for (let i = 0; i < codes.length; i += 500) {
-    const chunk = codes.slice(i, i + 500);
-    const [{ data: bySku }, { data: byBarcode }] = await Promise.all([
-      supabase.from('products').select('id, sku').eq('company_id', company).in('sku', chunk),
-      supabase
-        .from('products')
-        .select('id, barcode')
-        .eq('company_id', company)
-        .in('barcode', chunk),
-    ]);
-    for (const p of byBarcode ?? []) if (p.barcode) products.set(p.barcode, p.id);
-    for (const p of bySku ?? []) products.set(p.sku, p.id);
-    // A product's other barcodes (attached while counting) find it too.
-    const { data: alt } = await supabase
-      .from('product_barcodes')
-      .select('product_id, barcode')
-      .eq('company_id', company)
-      .in('barcode', chunk);
-    for (const a of alt ?? [])
-      if (!products.has(a.barcode as string))
-        products.set(a.barcode as string, a.product_id as string);
-  }
+  const { products, viaAlt } = await matchBookCodes(supabase, company, codes);
   const known = (r: { code: string; barcode: string }) =>
     products.get(r.code) ?? (r.barcode ? products.get(r.barcode) : undefined);
+  // Matched only by another barcode: the quantity counts, the names do not.
+  const byAltOnly = (r: { code: string; barcode: string }) =>
+    products.has(r.code) ? viaAlt.has(r.code) : !!r.barcode && viaAlt.has(r.barcode);
+  const keepNames = names === 'keep';
   const firstByCode = new Map<string, (typeof clean)[number]>();
   for (const r of clean) if (!known(r) && !firstByCode.has(r.code)) firstByCode.set(r.code, r);
   const missing = [...firstByCode.values()];
@@ -1141,13 +1325,16 @@ export async function importBook(
   // products are reported back (count and a few examples, old → new).
   const renamed: { from: string; to: string }[] = [];
   let renamedCount = 0;
+  const log: { product_id: string; old_name: string; new_name: string }[] = [];
   {
     const named = new Map<string, string>();
-    for (const r of clean) {
-      const id = known(r);
-      const nm = r.name || (r.altName ?? '').trim();
-      if (id && nm && nm !== r.code && nm !== r.barcode) named.set(id, nm);
-    }
+    if (!keepNames)
+      for (const r of clean) {
+        const id = known(r);
+        const nm = r.name || (r.altName ?? '').trim();
+        if (id && !byAltOnly(r) && nm && nm !== r.code && nm !== r.barcode) named.set(id, nm);
+      }
+
     const ids = [...named.keys()];
     for (let i = 0; i < ids.length; i += 300) {
       const { data } = await supabase
@@ -1170,11 +1357,28 @@ export async function importBook(
         done.forEach(({ error }, k) => {
           if (error) return;
           renamedCount++;
+          log.push({
+            product_id: part[k].id,
+            old_name: part[k].name,
+            new_name: named.get(part[k].id)!,
+          });
           if (renamed.length < 8) renamed.push({ from: part[k].name, to: named.get(part[k].id)! });
         });
       }
     }
   }
+
+  // Every rename is kept, so an upload's names can be put back (0089).
+  if (log.length)
+    for (let i = 0; i < log.length; i += 500)
+      await supabase.from('product_name_log').insert(
+        log.slice(i, i + 500).map((x) => ({
+          ...x,
+          company_id: company,
+          stocktake_id: stocktakeId,
+          upload_id: uploadId ?? null,
+        })),
+      ); // before migration 0089 this fails quietly
 
   // The accounting name and the maker: kept on the product, shown and searched
   // while counting. Only what the file gives; an empty cell leaves it.
@@ -1182,7 +1386,7 @@ export async function importBook(
     const extra = new Map<string, { alt_name?: string; brand?: string }>();
     for (const r of clean) {
       const id = known(r);
-      if (!id) continue;
+      if (!id || keepNames || byAltOnly(r)) continue;
       const alt = (r.altName ?? '').trim();
       const brand = (r.brand ?? '').trim();
       const v: { alt_name?: string; brand?: string } = {};
@@ -1225,7 +1429,7 @@ export async function importBook(
     for (const r of clean) {
       const id = known(r);
       const v = (r.supplier ?? '').trim();
-      if (id && v) sup.set(id, v);
+      if (id && v && !keepNames && !byAltOnly(r)) sup.set(id, v);
     }
     const ids = [...sup.keys()];
     const now = new Date().toISOString();

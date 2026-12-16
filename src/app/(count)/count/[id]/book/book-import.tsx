@@ -7,7 +7,14 @@ import readXlsxFile, { readSheetNames } from 'read-excel-file';
 import { classify, guessLocation, readPrices, type Sheet } from '@/lib/expiry-sheets';
 import { Alert } from '@/components/ui';
 import { parseDate } from '@/lib/expiry';
-import { bookOverlap, importBook, spreadBook, type BookRow } from '../../actions';
+import {
+  bookOverlap,
+  importBook,
+  previewBookNames,
+  spreadBook,
+  type BookRow,
+  type NameChange,
+} from '../../actions';
 
 type Field =
   | 'barcode'
@@ -136,11 +143,20 @@ export default function BookImport({
   const [prices, setPrices] = useState<{ sheet: string; map: Map<string, number> } | null>(null);
   // Few products in common with this warehouse: asked once before loading.
   const [foreign, setForeign] = useState<{ common: number; total: number } | null>(null);
+  // Names the file would change (16.12): shown before loading; the manager
+  // chooses names too, or quantities only.
+  const [names, setNames] = useState<{
+    renames: number;
+    others: number;
+    suppliers: number;
+    examples: NameChange[];
+  } | null>(null);
 
   async function load(file: File, sheetName?: string) {
     setMsg(null);
     setDone(null);
     setForeign(null);
+    setNames(null);
     setFileName(file.name);
     let rows: string[][];
     if (/\.xls$/i.test(file.name)) {
@@ -423,6 +439,101 @@ export default function BookImport({
 
   // The card holds the button; what the file holds opens full width below
   // the row of cards (the parent grid gives it all columns).
+  function run(mode?: 'update' | 'keep') {
+    start(async () => {
+      // Another warehouse's file? Compare with what this one knows.
+      if (!foreign) {
+        const codes = valid.map((r) => r.barcode.trim() || r.code.trim()).slice(0, 3000);
+        const o = await bookOverlap(stocktakeId, codes);
+        const total = new Set(codes).size;
+        if (o.known > 20 && total > 20 && o.common / total < 0.3) {
+          setForeign({ common: o.common, total });
+          return;
+        }
+      }
+      // Names it would change: asked once, before anything is loaded.
+      if (!mode) {
+        const agg = { renames: 0, others: 0, suppliers: 0, examples: [] as NameChange[] };
+        for (let i = 0; i < valid.length; i += 2000) {
+          setMsg({
+            tone: 'info',
+            text: `სახელებს ვადარებ… ${Math.min(i + 2000, valid.length)} / ${valid.length}`,
+          });
+          const p = await previewBookNames(
+            valid.slice(i, i + 2000).map((r) => ({
+              code: r.code,
+              barcode: r.barcode,
+              name: r.name,
+              altName: r.altName,
+              supplier: r.supplier,
+            })),
+          );
+          if (p.error) break;
+          agg.renames += p.renames;
+          agg.others += p.others;
+          agg.suppliers += p.suppliers;
+          for (const x of p.examples) if (agg.examples.length < 40) agg.examples.push(x);
+        }
+        setMsg(null);
+        if (agg.others > 0) {
+          setNames(agg);
+          return;
+        }
+      }
+      const uploadId = crypto.randomUUID();
+      // Sent in parts of 1 000 rows: a big file does not fit in one request.
+      const PART = 1000;
+      let lines = 0;
+      let created = 0;
+      let shelves = 0;
+      let renamed = 0;
+      const renamedExamples: { from: string; to: string }[] = [];
+      for (let i = 0; i < valid.length; i += PART) {
+        setMsg({
+          tone: 'info',
+          text: `იტვირთება… ${Math.min(i + PART, valid.length)} / ${valid.length}`,
+        });
+        const res = await importBook(
+          stocktakeId,
+          valid.slice(i, i + PART),
+          i > 0,
+          mode ?? 'update',
+          uploadId,
+        );
+        if (res.error) {
+          setMsg({
+            tone: 'error',
+            text: `${res.error} (ჩაიტვირთა ${i} ხაზი ${valid.length}-დან — ფაილი თავიდან ატვირთე)`,
+          });
+          return;
+        }
+        lines += res.lines ?? 0;
+        created += res.created ?? 0;
+        shelves += res.shelves ?? 0;
+        renamed += res.renamed ?? 0;
+        for (const x of res.renamedExamples ?? [])
+          if (renamedExamples.length < 8) renamedExamples.push(x);
+      }
+      // The same balance to the other open stocktakes of the warehouse.
+      const spread = await spreadBook(stocktakeId, fileName ?? undefined);
+      setMsg(null);
+      // The preview and its button go away: the same file is not loaded twice.
+      setTable(null);
+      setForeign(null);
+      setNames(null);
+      setDone({
+        lines,
+        created,
+        shelves,
+        renamed,
+        renamedExamples,
+        file: fileName ?? undefined,
+        ...spread,
+      });
+      router.refresh();
+    });
+  }
+
   return (
     <>
       <section className={cardClass}>
@@ -602,65 +713,7 @@ export default function BookImport({
               <button
                 type="button"
                 disabled={pending || !valid.length || clashes.length > 0}
-                onClick={() =>
-                  start(async () => {
-                    // Another warehouse's file? Compare with what this one knows.
-                    if (!foreign) {
-                      const codes = valid
-                        .map((r) => r.barcode.trim() || r.code.trim())
-                        .slice(0, 3000);
-                      const o = await bookOverlap(stocktakeId, codes);
-                      const total = new Set(codes).size;
-                      if (o.known > 20 && total > 20 && o.common / total < 0.3) {
-                        setForeign({ common: o.common, total });
-                        return;
-                      }
-                    }
-                    // Sent in parts of 1 000 rows: a big file does not fit in one request.
-                    const PART = 1000;
-                    let lines = 0;
-                    let created = 0;
-                    let shelves = 0;
-                    let renamed = 0;
-                    const renamedExamples: { from: string; to: string }[] = [];
-                    for (let i = 0; i < valid.length; i += PART) {
-                      setMsg({
-                        tone: 'info',
-                        text: `იტვირთება… ${Math.min(i + PART, valid.length)} / ${valid.length}`,
-                      });
-                      const res = await importBook(stocktakeId, valid.slice(i, i + PART), i > 0);
-                      if (res.error) {
-                        setMsg({
-                          tone: 'error',
-                          text: `${res.error} (ჩაიტვირთა ${i} ხაზი ${valid.length}-დან — ფაილი თავიდან ატვირთე)`,
-                        });
-                        return;
-                      }
-                      lines += res.lines ?? 0;
-                      created += res.created ?? 0;
-                      shelves += res.shelves ?? 0;
-                      renamed += res.renamed ?? 0;
-                      for (const x of res.renamedExamples ?? [])
-                        if (renamedExamples.length < 8) renamedExamples.push(x);
-                    }
-                    // The same balance to the other open stocktakes of the warehouse.
-                    const spread = await spreadBook(stocktakeId, fileName ?? undefined);
-                    setMsg(null);
-                    // The preview and its button go away: the same file is not loaded twice.
-                    setTable(null);
-                    setForeign(null);
-                    setDone({
-                      lines,
-                      created,
-                      shelves,
-                      renamed,
-                      renamedExamples,
-                      file: fileName ?? undefined,
-                      ...spread,
-                    });
-                    router.refresh();
-                  })
-                }
+                onClick={() => run()}
                 className="rounded-xl bg-[#1f7a4d] px-4 py-3 text-base font-semibold text-white hover:bg-[#155c39] disabled:opacity-50"
               >
                 {pending
@@ -675,6 +728,73 @@ export default function BookImport({
                   მხოლოდ {foreign.common} გვხვდება (ნაშთში ან დათვლილში). შეამოწმე ფაილი — თუ
                   სწორია, დააჭირე „მაინც ჩატვირთე“.
                 </Alert>
+              )}
+              {names && (
+                <div className="grid gap-3 rounded-xl border-2 border-mismatch/60 bg-mismatch/5 p-4">
+                  <p className="text-base font-semibold text-mismatch">
+                    ⚠ ფაილი {names.renames} პროდუქტს სახელს შეუცვლის — {names.others} მათგანი სულ
+                    სხვა პროდუქტს ჰგავს
+                    {names.suppliers > 0 && `, ${names.suppliers}-ს მომწოდებელიც ეცვლება`}.
+                  </p>
+                  <p className="text-sm text-ink-soft">
+                    შეამოწმე: შეიძლება ფაილში შტრიხკოდი სხვა პროდუქტს ეკუთვნის. თუ არ ხარ
+                    დარწმუნებული, აირჩიე „მხოლოდ რაოდენობები“ — სახელები და მომწოდებლები არ
+                    შეიცვლება.
+                  </p>
+                  <div className="max-h-72 overflow-auto rounded-lg border border-rule">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 bg-paper-sunk text-left text-xs text-ink-faint">
+                        <tr>
+                          <th className="px-2 py-1">შტრიხკოდი</th>
+                          <th className="px-2 py-1">ახლა</th>
+                          <th className="px-2 py-1">ფაილში</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {names.examples.map((x) => (
+                          <tr
+                            key={x.code + x.to}
+                            className={`border-t border-rule/60 ${x.other ? 'bg-mismatch/10' : ''}`}
+                          >
+                            <td className="px-2 py-1 tabular-nums text-ink-faint">{x.code}</td>
+                            <td className="px-2 py-1">{x.from}</td>
+                            <td
+                              className={`px-2 py-1 ${x.other ? 'font-semibold text-mismatch' : ''}`}
+                            >
+                              {x.to}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => run('keep')}
+                      className="rounded-xl bg-[#1f7a4d] px-4 py-3 text-base font-semibold text-white disabled:opacity-50"
+                    >
+                      მხოლოდ რაოდენობები
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => run('update')}
+                      className="rounded-xl border border-mismatch px-4 py-3 text-base font-semibold text-mismatch disabled:opacity-50"
+                    >
+                      სახელებიც განახლდეს
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => setNames(null)}
+                      className="rounded-xl border border-rule-strong px-4 py-3 text-base"
+                    >
+                      გაუქმება
+                    </button>
+                  </div>
+                </div>
               )}
             </>
           )}

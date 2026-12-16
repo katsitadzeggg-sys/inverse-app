@@ -101,6 +101,12 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       active: pathname.startsWith('/manage/labels'),
     },
     {
+      href: '/manage/names',
+      label: 'სახელები შესამოწმებლად',
+      icon: 'tag',
+      active: pathname.startsWith('/manage/names'),
+    },
+    {
       href: '/manage/barcodes',
       label: 'მეორე ბარკოდები',
       icon: 'tag',

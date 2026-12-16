@@ -1185,7 +1185,14 @@ export default function CountPanel({
                 className={`${inputClass} text-base`}
               />
             )}
-            {product && <ProductPhoto key={product.id} productId={product.id} />}
+            {product && (
+              <ProductPhoto
+                key={product.id}
+                productId={product.id}
+                stocktakeId={stocktakeId}
+                locationId={locationId}
+              />
+            )}
             {newBarcode && !product && (
               <div className="grid gap-2">
                 {!cameraOn && (

@@ -144,6 +144,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
       counter: z.user_profiles?.full_name ?? '',
       email: z.user_profiles?.email ?? '',
       done: z.status === 'done',
+      atMs: new Date(z.done_at ?? z.started_at).getTime(),
       at: new Date(z.done_at ?? z.started_at).toLocaleString('ka-GE', {
         day: '2-digit',
         month: '2-digit',

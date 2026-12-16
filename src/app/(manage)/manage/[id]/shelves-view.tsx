@@ -13,6 +13,8 @@ export type ShelfRow = {
   email: string;
   done: boolean;
   at: string;
+  /** When the shelf was closed (or started), for sorting by date. */
+  atMs: number;
   entries: number;
   qty: number;
   diffs: number;
@@ -45,6 +47,42 @@ export default function ShelvesView({
 }) {
   const [mode, setMode] = useState<'shelves' | 'all'>('shelves');
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // Newest first by default; a header click sorts by it, a second click reverses (16.12).
+  type SortKey = 'at' | 'code' | 'counter' | 'entries' | 'qty' | 'diffs';
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'at', desc: true });
+  const sorted = useMemo(() => {
+    const v = (s: ShelfRow): number | string =>
+      sort.key === 'at'
+        ? s.atMs
+        : sort.key === 'code'
+          ? s.code
+          : sort.key === 'counter'
+            ? s.counter
+            : s[sort.key];
+    return [...shelves].sort((a, b) => {
+      const x = v(a);
+      const y = v(b);
+      const c =
+        typeof x === 'number' && typeof y === 'number'
+          ? x - y
+          : String(x).localeCompare(String(y), 'ka', { numeric: true });
+      return sort.desc ? -c : c;
+    });
+  }, [shelves, sort]);
+  const head = (key: SortKey, label: string, right = false) => (
+    <button
+      type="button"
+      onClick={() =>
+        setSort((s) =>
+          s.key === key ? { key, desc: !s.desc } : { key, desc: key === 'at' || key === 'diffs' },
+        )
+      }
+      className={`${right ? 'text-right' : 'text-left'} hover:text-ink ${sort.key === key ? 'font-semibold text-ink' : ''}`}
+    >
+      {label}
+      {sort.key === key ? (sort.desc ? ' ↓' : ' ↑') : ''}
+    </button>
+  );
 
   const byShelf = useMemo(() => {
     const m = new Map<string, ActLine[]>();
@@ -125,16 +163,16 @@ export default function ShelvesView({
         <div className="overflow-hidden rounded-control border border-rule/70">
           <div className="grid grid-cols-[1.5rem_5rem_1fr_7rem_4rem_5rem_4rem_4.5rem_3rem] gap-2 bg-paper-sunk px-3 py-2 text-xs text-ink-faint max-md:hidden">
             <span />
-            <span>თარო</span>
-            <span>თანამშრომელი</span>
-            <span>სტატუსი</span>
-            <span className="text-right">პოზ.</span>
-            <span className="text-right">რაოდ.</span>
-            <span className="text-right">სხვაობა</span>
+            {head('code', 'თარო')}
+            {head('counter', 'თანამშრომელი')}
+            {head('at', 'სტატუსი / დრო')}
+            {head('entries', 'პოზ.', true)}
+            {head('qty', 'რაოდ.', true)}
+            {head('diffs', 'სხვაობა', true)}
             <span className="text-right">AI %</span>
             <span className="text-right">📷</span>
           </div>
-          {shelves.map((s) => {
+          {sorted.map((s) => {
             const ls = byShelf.m.get(s.locationId) ?? [];
             const a = aiOf(ls);
             const isOpen = open.has(s.locationId);
