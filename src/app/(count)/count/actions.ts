@@ -1035,6 +1035,24 @@ function normUnit(u: string): string {
 type Sb = Awaited<ReturnType<typeof createClient>>;
 
 /**
+ * Many products changed in one request each 500 (upsert on id), not one
+ * request per product (16.12: a 6 700-line book took 1–2 minutes). Every row
+ * carries id, company_id, sku and name, so the upsert is only ever an update.
+ */
+async function updateProducts(
+  supabase: Sb,
+  rows: ({ id: string; company_id: string; sku: string; name: string } & Record<string, unknown>)[],
+): Promise<Set<string>> {
+  const ok = new Set<string>();
+  for (let i = 0; i < rows.length; i += 500) {
+    const part = rows.slice(i, i + 500);
+    const { error } = await supabase.from('products').upsert(part, { onConflict: 'id' });
+    if (!error) for (const x of part) ok.add(x.id);
+  }
+  return ok;
+}
+
+/**
  * The file's codes → product ids: by article (SKU), then barcode, then a
  * product's other barcodes. Codes found only among other barcodes are
  * returned apart: such a match is enough for the quantity, but it must not
@@ -1343,27 +1361,15 @@ export async function importBook(
         .in('id', ids.slice(i, i + 300));
       // 25 at a time, not one after another (a first upload can rename thousands).
       const todo = (data ?? []).filter((p) => p.name !== named.get(p.id));
-      for (let j = 0; j < todo.length; j += 25) {
-        const part = todo.slice(j, j + 25);
-        const done = await Promise.all(
-          part.map((p) =>
-            supabase
-              .from('products')
-              .update({ name: named.get(p.id)! })
-              .eq('id', p.id)
-              .eq('company_id', company),
-          ),
-        );
-        done.forEach(({ error }, k) => {
-          if (error) return;
-          renamedCount++;
-          log.push({
-            product_id: part[k].id,
-            old_name: part[k].name,
-            new_name: named.get(part[k].id)!,
-          });
-          if (renamed.length < 8) renamed.push({ from: part[k].name, to: named.get(part[k].id)! });
-        });
+      const ok = await updateProducts(
+        supabase,
+        todo.map((p) => ({ id: p.id, company_id: company, sku: p.sku, name: named.get(p.id)! })),
+      );
+      for (const p of todo) {
+        if (!ok.has(p.id)) continue;
+        renamedCount++;
+        log.push({ product_id: p.id, old_name: p.name, new_name: named.get(p.id)! });
+        if (renamed.length < 8) renamed.push({ from: p.name, to: named.get(p.id)! });
       }
     }
   }
@@ -1399,7 +1405,7 @@ export async function importBook(
       const part = ids.slice(i, i + 300);
       const { data, error } = await supabase
         .from('products')
-        .select('id, alt_name, brand')
+        .select('id, sku, name, alt_name, brand')
         .in('id', part);
       if (error) break; // before migration 0079
       const todo = (data ?? []).filter((p) => {
@@ -1409,16 +1415,18 @@ export async function importBook(
           (v.brand !== undefined && v.brand !== p.brand)
         );
       });
-      for (let j = 0; j < todo.length; j += 25)
-        await Promise.all(
-          todo.slice(j, j + 25).map((p) =>
-            supabase
-              .from('products')
-              .update(extra.get(p.id as string)!)
-              .eq('id', p.id as string)
-              .eq('company_id', company),
-          ),
-        );
+      await updateProducts(
+        supabase,
+        todo.map((p) => ({
+          id: p.id as string,
+          company_id: company,
+          sku: p.sku as string,
+          name: p.name as string,
+          alt_name: p.alt_name ?? null,
+          brand: p.brand ?? null,
+          ...extra.get(p.id as string)!,
+        })),
+      );
     }
   }
 
@@ -1437,21 +1445,21 @@ export async function importBook(
       const part = ids.slice(i, i + 300);
       const { data, error } = await supabase
         .from('products')
-        .select('id, supplier')
+        .select('id, sku, name, supplier')
         .in('id', part)
         .eq('company_id', company);
       if (error) break; // before migration 0080
       const changed = (data ?? []).filter((p) => p.supplier !== sup.get(p.id as string));
-      for (let j = 0; j < changed.length; j += 25)
-        await Promise.all(
-          changed.slice(j, j + 25).map((p) =>
-            supabase
-              .from('products')
-              .update({ supplier: sup.get(p.id as string)! })
-              .eq('id', p.id as string)
-              .eq('company_id', company),
-          ),
-        );
+      await updateProducts(
+        supabase,
+        changed.map((p) => ({
+          id: p.id as string,
+          company_id: company,
+          sku: p.sku as string,
+          name: p.name as string,
+          supplier: sup.get(p.id as string)!,
+        })),
+      );
       await supabase.from('product_supplier_log').upsert(
         part.map((id) => ({
           company_id: company,
