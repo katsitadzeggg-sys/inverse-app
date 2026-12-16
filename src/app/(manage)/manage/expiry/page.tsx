@@ -1,5 +1,5 @@
 import { requireSession } from '@/lib/session';
-import ForecastView from './forecast-view';
+import ExpiryTabs from './expiry-tabs';
 
 export const metadata = { title: 'ვადების პროგნოზი' };
 
@@ -12,8 +12,8 @@ export default async function ExpiryForecastPage() {
   const { profile } = await requireSession();
   return (
     <div className="grid gap-3">
-      <h1 className="text-2xl font-semibold tracking-tight">⏳ ვადების პროგნოზი</h1>
-      <ForecastView manager={profile.role === 'owner' || profile.role === 'admin'} />
+      <h1 className="text-2xl font-semibold tracking-tight">⏳ ვადები</h1>
+      <ExpiryTabs manager={profile.role === 'owner' || profile.role === 'admin'} />
     </div>
   );
 }

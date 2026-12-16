@@ -16,6 +16,10 @@ import {
   type SnapshotRow,
 } from './actions';
 
+/** Saved daily-file locations carry this mark, so they are kept apart from the weekly forecast. */
+export const DAILY_MARK = ' · დღიური';
+export const isDaily = (location: string) => location.endsWith(DAILY_MARK);
+
 const SHOWN: Tone[] = ['red', 'green', 'yellow', 'ok', 'unknown'];
 const OUTLET_SHOWN: Tone[] = ['red', 'ok', 'unknown'];
 
@@ -34,6 +38,7 @@ export default function ExpiryAnalytics({
   on,
   label,
   manager,
+  history: keep = (loc) => !isDaily(loc),
 }: {
   summary: LocationSummary[];
   /** The outlet tab: its own single rule (red under 15 days). */
@@ -41,6 +46,8 @@ export default function ExpiryAnalytics({
   on: string;
   label: (loc: string) => string;
   manager: boolean;
+  /** Which saved locations this table's history shows (daily files apart). */
+  history?: (location: string) => boolean;
 }) {
   const tones = outlet ? OUTLET_SHOWN : SHOWN;
   const rows = summary.filter((s) => s.outlet === outlet);
@@ -88,7 +95,7 @@ export default function ExpiryAnalytics({
   // History, for this tab: per save, the colours summed over its locations.
   const past = (history ?? [])
     .map((s) => {
-      const mine = s.rows.filter((r) => r.outlet === outlet);
+      const mine = s.rows.filter((r) => r.outlet === outlet && keep(r.location));
       const by = Object.fromEntries(
         tones.map((t) => [
           t,
