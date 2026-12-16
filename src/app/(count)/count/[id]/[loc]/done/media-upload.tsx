@@ -24,6 +24,8 @@ function subscribeLive(cb: () => void) {
 
 // Loaded only when opened: the model is heavy.
 const LiveCamera = dynamic(() => import('./live-camera'), { ssr: false });
+// The counter's camera with a green aiming frame (16.12).
+const GuideCamera = dynamic(() => import('./guide-camera'), { ssr: false });
 import { createClient } from '@/lib/supabase/client';
 import { currentPosition } from '@/lib/geo';
 import { captionLines, captionPhoto, videoPoster } from '@/lib/caption';
@@ -99,6 +101,8 @@ export default function MediaUpload({
   const liveOn = useSyncExternalStore(subscribeLive, readLive, () => false);
   const live = liveAllowed && liveOn;
   const [liveOpen, setLiveOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const phoneCam = useRef<HTMLInputElement>(null);
   function toggleLive() {
     try {
       localStorage.setItem(LIVE_KEY, live ? '0' : '1');
@@ -290,21 +294,23 @@ export default function MediaUpload({
             🟩 ფოტო
           </button>
         ) : (
-          <label className={button}>
+          <button type="button" className={button} onClick={() => setGuideOpen(true)}>
             📷 ფოტო
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) takePhoto(f);
-              }}
-            />
-          </label>
+          </button>
         )}
+        {/* The phone's own camera: when the in-app one cannot open. */}
+        <input
+          ref={phoneCam}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) takePhoto(f);
+          }}
+        />
         <label className={button}>
           🎥 ვიდეო
           <input
@@ -330,6 +336,17 @@ export default function MediaUpload({
             ? '🟩 ცოცხალი კამერა ჩართულია · გამორთვა'
             : 'ცოცხალი კამერის ჩართვა (ჩარჩოები ეკრანზე)'}
         </button>
+      )}
+      {guideOpen && (
+        <GuideCamera
+          asset={!!assetCheckId}
+          onShot={(f) => upload(f, 'photo')}
+          onClose={() => setGuideOpen(false)}
+          onFallback={() => {
+            setGuideOpen(false);
+            phoneCam.current?.click();
+          }}
+        />
       )}
       {liveOpen && (
         <LiveCamera onShot={(f) => upload(f, 'photo')} onClose={() => setLiveOpen(false)} />
