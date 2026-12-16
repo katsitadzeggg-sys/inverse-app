@@ -713,9 +713,7 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
                     )
                   }
                 />
-                <span className="font-medium">
-                  {sheetName(l) === l.sheet ? l.sheet : `${sheetName(l)} (${l.file})`}
-                </span>
+                <span className="font-medium">{sheetName(l)}</span>
                 <span className="text-ink-soft">
                   {l.file}
                   {l.info && ` · ${l.info.rows} სტრ.`}
