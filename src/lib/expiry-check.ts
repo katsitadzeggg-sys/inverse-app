@@ -7,14 +7,16 @@
  *    comes back as checked expiry dates, which override the books from that day.
  */
 import type { Band, Batch, Receipt } from './expiry-forecast.ts';
+import { fifoAlerts } from './expiry-fifo.ts';
 
 /** Why a product is on the list, in the order they matter. */
-export type CheckReason = 'expired' | 'urgent' | 'soon' | 'unknown' | 'conflict';
+export type CheckReason = 'expired' | 'urgent' | 'soon' | 'fifo' | 'unknown' | 'conflict';
 
 export const CHECK_REASON_LABEL: Record<CheckReason, string> = {
   expired: 'ვადაგასული',
   urgent: 'სასწრაფო',
   soon: 'ახლო ვადა',
+  fifo: 'FIFO — ძველი და ახალი პარტია ადგილს გაუცვალე',
   unknown: 'ვადა უცნობია',
   conflict: 'ერთგან ვადა, მეორეგან უვადო',
 };
@@ -48,12 +50,17 @@ export type CheckLine = {
 export function checkLines(batches: Batch[], location: string): CheckLine[] {
   const mine = batches.filter((b) => b.location === location && !b.expiredStore);
   const why = new Map<string, CheckReason>();
-  const order: CheckReason[] = ['expired', 'urgent', 'soon', 'unknown', 'conflict'];
+  const order: CheckReason[] = ['expired', 'urgent', 'soon', 'fifo', 'unknown', 'conflict'];
   for (const b of mine) {
     const r = b.conflict ? 'conflict' : REASON_OF[b.band];
     if (!r) continue;
     const had = why.get(b.barcode);
     if (!had || order.indexOf(r) < order.indexOf(had)) why.set(b.barcode, r);
+  }
+  // Two batches on the shelf that expire out of arrival order (FIFO).
+  for (const f of fifoAlerts(mine)) {
+    const had = why.get(f.barcode);
+    if (!had || order.indexOf('fifo') < order.indexOf(had)) why.set(f.barcode, 'fifo');
   }
   const out: CheckLine[] = [];
   for (const b of mine) {

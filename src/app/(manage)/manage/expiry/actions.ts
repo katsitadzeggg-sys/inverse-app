@@ -197,6 +197,7 @@ export type SnapshotRow = {
   qty: number;
   value: number;
   lines: number;
+  skus: number;
 };
 export type Snapshot = {
   id: string;
@@ -230,6 +231,7 @@ export async function saveExpirySnapshot(
       qty: r.qty,
       value: r.value,
       lines: r.lines,
+      skus: r.skus,
     })),
   );
   if (error)
@@ -247,7 +249,7 @@ export async function listExpirySnapshots(): Promise<{ error?: string; snapshots
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('expiry_snapshots')
-    .select('snapshot_id, forecast_on, created_at, location, outlet, tone, qty, value, lines')
+    .select('snapshot_id, forecast_on, created_at, location, outlet, tone, qty, value, lines, skus')
     .eq('company_id', session.company.id)
     .order('created_at', { ascending: false })
     .limit(26 * 60);
@@ -272,7 +274,237 @@ export async function listExpirySnapshots(): Promise<{ error?: string; snapshots
       qty: Number(r.qty),
       value: Number(r.value),
       lines: Number(r.lines),
+      skus: Number(r.skus ?? 0),
     });
   }
   return { snapshots: [...m.values()].slice(0, 26) };
+}
+
+// ── Daily files kept in the app (0091) ──────────────────────────────────────
+
+export type DailyKind = 'receipts' | 'transfers';
+export type DailyLineIn = {
+  location?: string;
+  from?: string;
+  to?: string;
+  barcode: string;
+  qty: number;
+  expiry: string | null;
+  noExpiry?: boolean;
+  date: string | null;
+};
+export type DailyUpload = {
+  id: string;
+  kind: DailyKind;
+  fileName: string;
+  lines: number;
+  movedOn: string | null;
+  location: string | null;
+  from: string | null;
+  to: string | null;
+  createdAt: string;
+};
+
+const NOT_READY = 'დღის ფაილების შენახვა ჯერ არ არის ჩართული (მიგრაცია 0091).';
+const iso = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
+
+/**
+ * Keeps one daily file (purchases or transfers). The same content again is
+ * not added twice; a file with the same name replaces the earlier upload.
+ * Managers only; this company only (company filter + RLS).
+ */
+export async function saveDailyUpload(input: {
+  kind: DailyKind;
+  fileName: string;
+  hash: string;
+  lines: DailyLineIn[];
+}): Promise<{ error?: string; status?: 'added' | 'replaced' | 'same'; lines?: number }> {
+  const session = await requireSession();
+  if (!isManager(session.profile.role)) return { error: 'ატვირთვა მხოლოდ მენეჯერს შეუძლია.' };
+  const lines = input.lines.filter((l) => l.barcode && Number.isFinite(l.qty)).slice(0, 50000);
+  if (!lines.length) return { error: `${input.fileName}: შესანახი სტრიქონი არ არის.` };
+  const company = session.company.id;
+  const supabase = await createClient();
+
+  const { data: same, error: e0 } = await supabase
+    .from('expiry_uploads')
+    .select('id')
+    .eq('company_id', company)
+    .eq('content_hash', input.hash)
+    .maybeSingle();
+  if (e0) return { error: /expiry_uploads/.test(e0.message) ? NOT_READY : e0.message };
+  if (same) return { status: 'same', lines: lines.length };
+
+  const { data: older } = await supabase
+    .from('expiry_uploads')
+    .select('id')
+    .eq('company_id', company)
+    .eq('kind', input.kind)
+    .eq('file_name', input.fileName.slice(0, 300));
+  const first = lines[0];
+  const dates = lines.map((l) => iso(l.date)).filter(Boolean) as string[];
+  const { data: up, error: e1 } = await supabase
+    .from('expiry_uploads')
+    .insert({
+      company_id: company,
+      kind: input.kind,
+      file_name: input.fileName.slice(0, 300),
+      content_hash: input.hash.slice(0, 128),
+      lines: lines.length,
+      moved_on: dates.sort().at(-1) ?? null,
+      location: input.kind === 'receipts' ? (first.location ?? '').slice(0, 200) : null,
+      from_loc: input.kind === 'transfers' ? (first.from ?? '').slice(0, 200) : null,
+      to_loc: input.kind === 'transfers' ? (first.to ?? '').slice(0, 200) : null,
+    })
+    .select('id')
+    .single<{ id: string }>();
+  if (e1 || !up) return { error: `ვერ შეინახა: ${e1?.message ?? ''}` };
+
+  const rows = lines.map((l) => ({
+    company_id: company,
+    upload_id: up.id,
+    kind: input.kind,
+    location: l.location?.slice(0, 200) ?? null,
+    from_loc: l.from?.slice(0, 200) ?? null,
+    to_loc: l.to?.slice(0, 200) ?? null,
+    barcode: l.barcode.slice(0, 64),
+    qty: l.qty,
+    expiry: iso(l.expiry),
+    no_expiry: !!l.noExpiry,
+    moved_on: iso(l.date),
+  }));
+  for (let i = 0; i < rows.length; i += 1000) {
+    const { error } = await supabase.from('expiry_movements').insert(rows.slice(i, i + 1000));
+    if (error) {
+      await supabase.from('expiry_uploads').delete().eq('id', up.id).eq('company_id', company);
+      return { error: `სტრიქონები ვერ შეინახა: ${error.message}` };
+    }
+  }
+  const old = (older ?? []).map((o) => o.id as string);
+  if (old.length)
+    await supabase.from('expiry_uploads').delete().eq('company_id', company).in('id', old);
+  return { status: old.length ? 'replaced' : 'added', lines: rows.length };
+}
+
+/** Kept daily files, newest first. */
+export async function listDailyUploads(): Promise<{ error?: string; uploads: DailyUpload[] }> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('expiry_uploads')
+    .select('id, kind, file_name, lines, moved_on, location, from_loc, to_loc, created_at')
+    .eq('company_id', session.company.id)
+    .order('moved_on', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(400);
+  if (error) return { error: NOT_READY, uploads: [] };
+  return {
+    uploads: (data ?? []).map((u) => ({
+      id: u.id as string,
+      kind: u.kind as DailyKind,
+      fileName: u.file_name as string,
+      lines: Number(u.lines),
+      movedOn: (u.moved_on as string) ?? null,
+      location: (u.location as string) ?? null,
+      from: (u.from_loc as string) ?? null,
+      to: (u.to_loc as string) ?? null,
+      createdAt: u.created_at as string,
+    })),
+  };
+}
+
+/** Removes one kept file (a wrong upload) with its lines. Managers only. */
+export async function deleteDailyUpload(id: string): Promise<{ error?: string }> {
+  const session = await requireSession();
+  if (!isManager(session.profile.role)) return { error: 'მხოლოდ მენეჯერს შეუძლია.' };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('expiry_uploads')
+    .delete()
+    .eq('company_id', session.company.id)
+    .eq('id', id);
+  return error ? { error: error.message } : {};
+}
+
+/** The kept lines of the last `days` days, for the forecast. */
+export async function loadDailyMovements(days = 365): Promise<{
+  error?: string;
+  receipts: {
+    location: string;
+    barcode: string;
+    qty: number;
+    expiry: string | null;
+    noExpiry: boolean;
+    received: string | null;
+  }[];
+  transfers: { from: string; to: string; barcode: string; qty: number; date: string | null }[];
+}> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  const receipts: Awaited<ReturnType<typeof loadDailyMovements>>['receipts'] = [];
+  const transfers: Awaited<ReturnType<typeof loadDailyMovements>>['transfers'] = [];
+  for (let from = 0; from < 500000; from += 1000) {
+    const { data, error } = await supabase
+      .from('expiry_movements')
+      .select('kind, location, from_loc, to_loc, barcode, qty, expiry, no_expiry, moved_on')
+      .eq('company_id', session.company.id)
+      .or(`moved_on.gte.${since},moved_on.is.null`)
+      .order('id')
+      .range(from, from + 999);
+    if (error) return { error: NOT_READY, receipts: [], transfers: [] };
+    for (const m of data ?? []) {
+      if (m.kind === 'receipts')
+        receipts.push({
+          location: (m.location as string) ?? '',
+          barcode: m.barcode as string,
+          qty: Number(m.qty),
+          expiry: (m.expiry as string) ?? null,
+          noExpiry: !!m.no_expiry,
+          received: (m.moved_on as string) ?? null,
+        });
+      else
+        transfers.push({
+          from: (m.from_loc as string) ?? '',
+          to: (m.to_loc as string) ?? '',
+          barcode: m.barcode as string,
+          qty: Number(m.qty),
+          date: (m.moved_on as string) ?? null,
+        });
+    }
+    if ((data ?? []).length < 1000) break;
+  }
+  return { receipts, transfers };
+}
+
+/** One branch under two names, shared by the company. */
+export async function listLocationAliases(): Promise<Record<string, string>> {
+  const session = await requireSession();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('expiry_location_aliases')
+    .select('name, same_as')
+    .eq('company_id', session.company.id);
+  return Object.fromEntries((data ?? []).map((a) => [a.name as string, a.same_as as string]));
+}
+
+export async function setLocationAlias(name: string, sameAs: string): Promise<{ error?: string }> {
+  const session = await requireSession();
+  if (!isManager(session.profile.role)) return {};
+  const supabase = await createClient();
+  const n = name.trim().slice(0, 200);
+  if (!n) return {};
+  const { error } = sameAs.trim()
+    ? await supabase.from('expiry_location_aliases').upsert({
+        company_id: session.company.id,
+        name: n,
+        same_as: sameAs.trim().slice(0, 200),
+        updated_at: new Date().toISOString(),
+      })
+    : await supabase
+        .from('expiry_location_aliases')
+        .delete()
+        .eq('company_id', session.company.id)
+        .eq('name', n);
+  return error ? { error: error.message } : {};
 }

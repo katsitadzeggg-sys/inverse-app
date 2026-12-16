@@ -136,3 +136,19 @@ export function transferFromFileName(
     : null;
   return { from, to, date };
 }
+
+const GENERIC_SHEET = /^(tdsheet|sheet\s*\d*|лист\s*\d*|ფურცელი\s*\d*)$/i;
+
+/**
+ * A Balance export's sheet is "TDSheet" (or "Sheet1"): then the branch is in
+ * the file name ("16.12.26_მელიქიშვილი.xlsx" → მელიქიშვილი).
+ */
+export function sheetLabel(file: string, sheet: string): string {
+  return GENERIC_SHEET.test(sheet.trim()) ? fromFileName(file).location || sheet : sheet;
+}
+
+/** A transfer's from/to/date as the file name gives them; empty when it does not. */
+export function transferDoc(file: string, today: string) {
+  const t = transferFromFileName(file);
+  return { from: t?.from ?? '', to: t?.to ?? '', date: t?.date ?? today };
+}

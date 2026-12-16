@@ -68,11 +68,17 @@ export const TONE_SHORT: Record<Tone, string> = {
   unknown: 'ვადა უცნობია',
 };
 
-export type ToneSum = { qty: number; value: number; lines: number };
+export type ToneSum = {
+  qty: number;
+  value: number;
+  lines: number;
+  /** Different products (SKU) in this colour. */
+  skus: number;
+};
 export type LocationSummary = { location: string; outlet: boolean; tones: Record<Tone, ToneSum> };
 
 const empty = (): Record<Tone, ToneSum> =>
-  Object.fromEntries(TONES.map((t) => [t, { qty: 0, value: 0, lines: 0 }])) as Record<
+  Object.fromEntries(TONES.map((t) => [t, { qty: 0, value: 0, lines: 0, skus: 0 }])) as Record<
     Tone,
     ToneSum
   >;
@@ -80,6 +86,7 @@ const empty = (): Record<Tone, ToneSum> =>
 /** Quantity, value and batches per colour, per location (expired-goods stores left out). */
 export function summarize(batches: Batch[], on: string): LocationSummary[] {
   const m = new Map<string, LocationSummary>();
+  const seen = new Set<string>();
   for (const b of batches) {
     if (b.expiredStore) continue;
     let s = m.get(b.location);
@@ -93,6 +100,11 @@ export function summarize(batches: Batch[], on: string): LocationSummary[] {
     x.qty = Math.round((x.qty + b.qty) * 1000) / 1000;
     x.value = Math.round((x.value + (b.value ?? 0)) * 100) / 100;
     x.lines += 1;
+    const k = `${b.location}|${t}|${b.barcode}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      x.skus += 1;
+    }
   }
   return [...m.values()];
 }

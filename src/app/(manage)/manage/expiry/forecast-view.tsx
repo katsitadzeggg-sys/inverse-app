@@ -1,16 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import type { ColDef } from 'ag-grid-community';
 import readXlsxFile, { readSheetNames } from 'read-excel-file';
 import writeXlsxFile from 'write-excel-file';
 import DataGrid from '@/components/data-grid';
 import { TONE_FILL, daysTo, isOutlet, summarize, tone } from '@/lib/expiry-tone';
 import ExpiryAnalytics from './expiry-analytics';
+import DailyFiles from './daily-files';
+import { FIFO_LABEL, fifoAlerts, type FifoAlert } from '@/lib/expiry-fifo';
 import { Alert } from '@/components/ui';
 import { fmtDate } from '@/lib/expiry';
-import { fromFileName, transferFromFileName } from '@/lib/daily-expiry';
+import { sheetLabel, transferDoc } from '@/lib/daily-expiry';
 import {
   BAND_LABEL,
   DEFAULT_THRESHOLDS,
@@ -45,7 +47,15 @@ import {
   verifiedFromCheck,
   type CheckedCount,
 } from '@/lib/expiry-check';
-import { expiryCheckCounts, listExpiryChecks, openExpiryCheck, type ExpiryCheck } from './actions';
+import {
+  expiryCheckCounts,
+  listExpiryChecks,
+  listLocationAliases,
+  loadDailyMovements,
+  openExpiryCheck,
+  setLocationAlias,
+  type ExpiryCheck,
+} from './actions';
 
 const BAND_COLOR: Record<Band, string> = {
   expired: '#b42318',
@@ -72,7 +82,9 @@ type Loaded = {
   doc?: { from: string; to: string; date: string };
 };
 
-type View = 'final' | 'all' | 'check' | 'store';
+type View = 'final' | 'all' | 'check' | 'store' | 'fifo';
+
+type Stored = Awaited<ReturnType<typeof loadDailyMovements>>;
 
 /** Fill of an expiry cell, as the workbook colours it (3 / 90 / 180 days). */
 /** A row of the "final" table: product fields + `<loc>|<column>` values. */
@@ -80,19 +92,8 @@ type Flat = Record<string, string | number | null> & { _row: number };
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/**
- * A Balance export's sheet is "TDSheet": then the branch is in the file name
- * ("16.12.26_მელიქიშვილი.xlsx" → მელიქიშვილი), so receipts without a
- * location column land on that branch (Giorgi's daily purchases, 17.12).
- */
-const GENERIC_SHEET = /^(tdsheet|sheet\s*\d*|лист\s*\d*|ფურცელი\s*\d*)$/i;
-/** A transfer's from/to/date as the file name gives them ("ყაზბეგი-მელიქიშვილი_15.12.2026"). */
-const docFromName = (file: string) => {
-  const t = transferFromFileName(file);
-  return { from: t?.from ?? '', to: t?.to ?? '', date: t?.date ?? today() };
-};
-const sheetName = (l: { file: string; sheet: string }) =>
-  GENERIC_SHEET.test(l.sheet.trim()) ? fromFileName(l.file).location || l.sheet : l.sheet;
+const docFromName = (file: string) => transferDoc(file, today());
+const sheetName = (l: { file: string; sheet: string }) => sheetLabel(l.file, l.sheet);
 
 /**
  * Expiry forecast from files, worked out in the browser: nothing is uploaded
@@ -130,6 +131,19 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
   const [checkBranch, setCheckBranch] = useState('');
   const [opened, setOpened] = useState<{ id: string; lines: number } | null>(null);
   const [pending, start] = useTransition();
+  // The daily files kept in the app (0091): used by "გამოთვლა" unless unticked.
+  const [stored, setStored] = useState<Stored | null>(null);
+  const [useStored, setUseStored] = useState(true);
+  const loadStored = useCallback(() => {
+    loadDailyMovements().then(setStored);
+  }, []);
+  useEffect(() => {
+    loadStored();
+    // One branch under two names, shared by the company: overrides this browser's memory.
+    listLocationAliases().then((a) => {
+      if (Object.keys(a).length) setMap((m) => ({ ...m, ...a }));
+    });
+  }, [loadStored]);
   const id = (l: { file: string; sheet: string }) => `${l.file}\u0000${l.sheet}`;
 
   const setMapping = (loc: string, col: string) =>
@@ -140,6 +154,7 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
       } catch {
         // Not remembered; works for this visit.
       }
+      if (manager) setLocationAlias(loc, col);
       return next;
     });
 
@@ -214,9 +229,14 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
       if (l.kind === 'transfers')
         readTransfers(s, l.doc).forEach((m) => (set.add(m.from), set.add(m.to)));
     }
+    if (useStored && stored) {
+      stored.receipts.forEach((r) => set.add(r.location));
+      stored.transfers.forEach((m) => (set.add(m.from), set.add(m.to)));
+    }
+    set.delete('');
     return [...set].filter((x) => !stockLocs.includes(x));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheets, data, on]);
+  }, [sheets, data, on, stored, useStored]);
   const mapped = (loc: string) =>
     stockLocs.includes(loc)
       ? loc
@@ -235,9 +255,24 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
       const c = checks?.find((x) => x.id === cid);
       if (c && p.loc) receipts.push(...verifiedFromCheck(p.counts, p.loc, c.date || on));
     }
-    const transfers: Transfer[] = of('transfers')
-      .flatMap((l) => readTransfers(sheetOf(l), l.doc))
-      .map((m) => ({ ...m, from: mapped(m.from), to: mapped(m.to) }));
+    const fileTransfers = of('transfers').flatMap((l) => readTransfers(sheetOf(l), l.doc));
+    // Kept daily files; a line also given in a file chosen here is taken once.
+    if (useStored && stored) {
+      const rk = (r: Receipt) => `${r.location}|${r.barcode}|${r.qty}|${r.expiry}|${r.received}`;
+      const have = new Set(receipts.map(rk));
+      for (const r of stored.receipts) {
+        const x = { ...r, location: mapped(r.location) };
+        if (!have.has(rk(x))) receipts.push(x);
+      }
+      const tk = (m: Transfer) => `${m.from}|${m.to}|${m.barcode}|${m.qty}|${m.date}`;
+      const seen = new Set(fileTransfers.map(tk));
+      for (const m of stored.transfers) if (!seen.has(tk(m))) fileTransfers.push(m);
+    }
+    const transfers: Transfer[] = fileTransfers.map((m) => ({
+      ...m,
+      from: mapped(m.from),
+      to: mapped(m.to),
+    }));
     const missing = of('transfers').filter(
       (l) => needsDirection(sheetOf(l)) && (!l.doc?.from || !l.doc?.to),
     );
@@ -360,6 +395,50 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
     [],
   );
 
+  const fifoCols = useMemo<ColDef<FifoAlert & { id: string }>[]>(
+    () => [
+      { field: 'location', headerName: 'ფილიალი', width: 140 },
+      {
+        field: 'kind',
+        headerName: 'რა ვქნათ',
+        width: 300,
+        valueFormatter: (p) => FIFO_LABEL[p.value as FifoAlert['kind']],
+        cellStyle: (p) => ({
+          color: p.value === 'shorter' ? '#b42318' : '#9C5700',
+          fontWeight: 600,
+        }),
+      },
+      { field: 'barcode', headerName: 'შტრიხკოდი', width: 140 },
+      { field: 'name', headerName: 'დასახელება', flex: 2, minWidth: 220 },
+      {
+        colId: 'old',
+        headerName: 'ძველი: ვადა · რაოდ.',
+        width: 170,
+        valueGetter: (p) => `${fmtDate(p.data?.older.expiry ?? null)} · ${p.data?.older.qty ?? ''}`,
+      },
+      {
+        colId: 'oldIn',
+        headerName: 'ძველი შემოვიდა',
+        width: 130,
+        valueGetter: (p) => fmtDate(p.data?.older.received ?? null),
+      },
+      {
+        colId: 'new',
+        headerName: 'ახალი: ვადა · რაოდ.',
+        width: 170,
+        valueGetter: (p) => `${fmtDate(p.data?.newer.expiry ?? null)} · ${p.data?.newer.qty ?? ''}`,
+      },
+      {
+        colId: 'newIn',
+        headerName: 'ახალი შემოვიდა',
+        width: 130,
+        valueGetter: (p) => fmtDate(p.data?.newer.received ?? null),
+      },
+      { field: 'gap', headerName: 'სხვაობა, დღე', width: 120, type: 'numericColumn' },
+    ],
+    [],
+  );
+
   // The "final" table: one row per product, per location stock + batches.
   const finalLocs = useMemo(() => {
     const inResult = new Set((result ?? []).filter((b) => !b.expiredStore).map((b) => b.location));
@@ -371,6 +450,15 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, locFilter, scope]);
   const summary = useMemo(() => summarize(result ?? [], on), [result, on]);
+  // Two batches on a shelf that expire out of arrival order (FIFO).
+  const fifo = useMemo(
+    () =>
+      fifoAlerts(result ?? []).filter(
+        (f) =>
+          (!locFilter || f.location === locFilter) && isOutlet(f.location) === (scope === 'outlet'),
+      ),
+    [result, locFilter, scope],
+  );
   // The workbook's colour of an expiry cell (outlet: its own rule).
   const fillOf = (loc: string, expiry: string | null, band: Band | null) =>
     band ? TONE_FILL[tone(daysTo(expiry, on), band, isOutlet(loc))] : undefined;
@@ -688,6 +776,7 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
 
   return (
     <div className="grid gap-4">
+      <DailyFiles manager={manager} onChange={loadStored} />
       <section className="grid gap-3 rounded-2xl bg-paper-sunk p-4">
         <p className="text-sm text-ink-soft">
           ატვირთეთ: ნაშთი, შესყიდვები (ვადებით), გადაადგილებები და ფილიალების შემოწმებული ვადები.
@@ -895,6 +984,17 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
                 დღე
               </label>
             ))}
+            {stored && stored.receipts.length + stored.transfers.length > 0 && (
+              <label className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={useStored}
+                  onChange={(e) => setUseStored(e.target.checked)}
+                />
+                📥 შენახული დღის ფაილები ({stored.receipts.length} შესყიდვის და{' '}
+                {stored.transfers.length} გადაადგილების სტრიქონი)
+              </label>
+            )}
             <button
               type="button"
               onClick={run}
@@ -969,6 +1069,9 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
             >
               🔎 გადასამოწმებელი ({checkCount})
             </button>
+            <button type="button" onClick={() => setView('fifo')} className={chip(view === 'fifo')}>
+              🔄 FIFO ({fifo.length})
+            </button>
             <button
               type="button"
               onClick={() => setView('store')}
@@ -993,7 +1096,7 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
               <>
                 <span className="text-ink-soft">
                   {new Set(onSite.map((l) => l.barcode)).size} პროდუქტი (
-                  {(['expired', 'urgent', 'soon', 'unknown', 'conflict'] as const)
+                  {(['expired', 'urgent', 'soon', 'fifo', 'unknown', 'conflict'] as const)
                     .map(
                       (r) =>
                         [
@@ -1060,7 +1163,24 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
               ))}
             </div>
           )}
-          {view === 'final' ? (
+          {view === 'fifo' ? (
+            <div className="grid gap-2">
+              <p className="text-sm text-ink-soft">
+                ფილიალში ერთი პროდუქტის ორი პარტიაა და ვადები შემოსვლის რიგს არ მიჰყვება.
+                <b> ძველი წინ</b> — ახალს უფრო გრძელი ვადა აქვს, ძველი წინ დადგეს და პირველი
+                გაიყიდოს.
+                <b> ახალი წინ</b> — ახალს უფრო მოკლე ვადა აქვს. ფილიალი ამ სიას „📲 ადგილზე
+                შემოწმებაში“ მიიღებს (FIFO).
+              </p>
+              <DataGrid<FifoAlert & { id: string }>
+                rows={fifo.map((f, i) => ({ ...f, id: String(i) }))}
+                columns={fifoCols}
+                height="max(22rem, calc(100dvh - 26rem))"
+                fileName={`fifo-${on}`}
+                rowId={(r) => r.id}
+              />
+            </div>
+          ) : view === 'final' ? (
             <DataGrid<Flat>
               rows={flat}
               columns={finalCols}

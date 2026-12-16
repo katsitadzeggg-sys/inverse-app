@@ -16,6 +16,8 @@ import {
   type SnapshotRow,
 } from './actions';
 
+type Sum = { qty: number; value: number; skus: number };
+
 const SHOWN: Tone[] = ['red', 'green', 'yellow', 'ok', 'unknown'];
 const OUTLET_SHOWN: Tone[] = ['red', 'ok', 'unknown'];
 
@@ -47,12 +49,16 @@ export default function ExpiryAnalytics({
   const total = Object.fromEntries(
     tones.map((t) => [
       t,
-      rows.reduce((a, s) => ({ qty: a.qty + s.tones[t].qty, value: a.value + s.tones[t].value }), {
-        qty: 0,
-        value: 0,
-      }),
+      rows.reduce(
+        (a, s) => ({
+          qty: a.qty + s.tones[t].qty,
+          value: a.value + s.tones[t].value,
+          skus: a.skus + s.tones[t].skus,
+        }),
+        { qty: 0, value: 0, skus: 0 },
+      ),
     ]),
-  ) as Record<Tone, { qty: number; value: number }>;
+  ) as Record<Tone, Sum>;
 
   const [history, setHistory] = useState<Snapshot[] | null>(null);
   const [histErr, setHistErr] = useState<string | null>(null);
@@ -74,6 +80,7 @@ export default function ExpiryAnalytics({
         qty: s.tones[t].qty,
         value: s.tones[t].value,
         lines: s.tones[t].lines,
+        skus: s.tones[t].skus,
       })),
     );
     start(async () => {
@@ -94,24 +101,26 @@ export default function ExpiryAnalytics({
           t,
           mine
             .filter((r) => r.tone === t)
-            .reduce((a, r) => ({ qty: a.qty + r.qty, value: a.value + r.value }), {
-              qty: 0,
-              value: 0,
-            }),
+            .reduce(
+              (a, r) => ({ qty: a.qty + r.qty, value: a.value + r.value, skus: a.skus + r.skus }),
+              { qty: 0, value: 0, skus: 0 },
+            ),
         ]),
-      ) as Record<Tone, { qty: number; value: number }>;
+      ) as Record<Tone, Sum>;
       return { s, by, has: mine.length > 0 };
     })
     .filter((x) => x.has);
 
-  const cell = (t: Tone, v: { qty: number; value: number }, strong = false) => (
+  const cell = (t: Tone, v: Sum, strong = false) => (
     <td
       key={t}
       className="px-3 py-2 text-right tabular-nums"
       style={{ background: TONE_FILL[t], color: TONE_TEXT[t], fontWeight: strong ? 700 : 500 }}
     >
       <div>{gel(v.value)}</div>
-      <div className="text-xs opacity-80">{pcs(v.qty)}</div>
+      <div className="text-xs opacity-80">
+        {pcs(v.qty)} · {v.skus.toLocaleString('ka-GE')} SKU
+      </div>
     </td>
   );
 
@@ -211,6 +220,7 @@ export default function ExpiryAnalytics({
                             {gel(x.by[t].value)}
                             <span className="block text-xs text-ink-faint">
                               {pcs(x.by[t].qty)}
+                              {x.by[t].skus > 0 && ` · ${x.by[t].skus} SKU`}
                               {prev && Math.abs(d) >= 1 && (
                                 <span className={d > 0 ? 'ml-1 text-mismatch' : 'ml-1 text-match'}>
                                   {d > 0 ? '▲' : '▼'} {gel(Math.abs(d))}
