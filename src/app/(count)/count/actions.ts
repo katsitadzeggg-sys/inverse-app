@@ -2184,6 +2184,20 @@ export async function reopenShelf(
     .eq('id', stocktakeId)
     .maybeSingle<{ status: string; kind: string }>();
   if (st?.status !== 'open') return { error: 'ინვენტარიზაცია დახურულია.' };
+  // The differences are readable only while the shelf is closed: carry them
+  // to the open shelf, where only they are listed for correction (16.12).
+  let fix = '';
+  if (zone.status === 'done' && !back) {
+    const { data: d } = await supabase.rpc('shelf_differences_v2', {
+      p_stocktake: stocktakeId,
+      p_location: locationId,
+    });
+    fix = ((d ?? []) as { code: string; diff: number }[])
+      .filter((r) => r.code && Number(r.diff) !== 0)
+      .slice(0, 40)
+      .map((r) => `${r.code}:${Math.round(Number(r.diff) * 1000) / 1000}`)
+      .join(',');
+  }
   if (zone.status === 'done') {
     const { error } = await supabase
       .from('stocktake_zones')
@@ -2211,10 +2225,10 @@ export async function reopenShelf(
     revalidatePath(back);
     redirect(back, RedirectType.replace);
   }
-  redirect(
-    `/count/${stocktakeId}/${locationId}${edit ? `?edit=${encodeURIComponent(edit)}` : ''}`,
-    RedirectType.replace,
-  );
+  const q = new URLSearchParams();
+  if (fix) q.set('fix', fix);
+  if (edit) q.set('edit', edit);
+  redirect(`/count/${stocktakeId}/${locationId}${q.size ? `?${q}` : ''}`, RedirectType.replace);
 }
 
 /** A photo for a recount row: where to look, and the product's place on it. */

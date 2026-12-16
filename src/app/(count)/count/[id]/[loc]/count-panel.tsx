@@ -80,6 +80,15 @@ const noName = (p: ProductHit) =>
  * product's unit (pieces unless the book file said otherwise). A barcode that
  * is not on the list is counted anyway as a new product.
  */
+/** A difference carried to the reopened shelf, listed for correction. */
+export type FixItem = {
+  code: string;
+  diff: number;
+  productId: string | null;
+  name: string;
+  image: string | null;
+};
+
 export default function CountPanel({
   stocktakeId,
   locationId,
@@ -88,9 +97,12 @@ export default function CountPanel({
   companyId,
   footer = null,
   editCode,
+  fixList = [],
 }: {
   /** Open this product (barcode or code) for correction once the lists load. */
   editCode?: string;
+  /** Reopened for correction: only these differences are listed (Giorgi, 16.12). */
+  fixList?: FixItem[];
   stocktakeId: string;
   locationId: string;
   companyId: string;
@@ -539,6 +551,12 @@ export default function CountPanel({
     focusQty();
   }
 
+  // Counts when the shelf was reopened: a difference whose count changed is ✓.
+  const fixStart = useRef<Record<string, number> | null>(null);
+  useEffect(() => {
+    if (countedReady && fixStart.current == null) fixStart.current = { ...counted };
+  }, [countedReady, counted]);
+
   // Came from a tapped difference: open that product's correction once.
   const editDone = useRef(false);
   useEffect(() => {
@@ -962,7 +980,56 @@ export default function CountPanel({
             )}
           </button>
         )}
-        {(Object.keys(counted).length > 0 || extraLines.length > 0) && (
+        {fixList.length > 0 && (
+          <section className="grid min-w-0 gap-1.5 rounded-control border-2 border-mismatch/50 p-2">
+            <p className="px-1 text-sm font-semibold">✏ სხვაობები — დააჭირე და ჩაასწორე</p>
+            <ul className="grid gap-1.5">
+              {fixList.map((f) => {
+                const p = f.productId ? catalog.find((x) => x.id === f.productId) : undefined;
+                const fixed =
+                  !!f.productId &&
+                  fixStart.current != null &&
+                  (counted[f.productId] ?? 0) !== (fixStart.current[f.productId] ?? 0);
+                return (
+                  <li key={f.code}>
+                    <button
+                      type="button"
+                      disabled={!p}
+                      onClick={() => p && startEdit(p)}
+                      className={`flex w-full items-center gap-2 rounded-control border px-2 py-1.5 text-left ${fixed ? 'border-match bg-match/10' : 'border-rule/70'}`}
+                    >
+                      {f.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={f.image}
+                          alt=""
+                          loading="lazy"
+                          className="h-12 w-12 shrink-0 rounded bg-paper-sunk object-contain"
+                        />
+                      ) : (
+                        <span className="grid h-12 w-12 shrink-0 place-items-center rounded bg-paper-sunk text-lg">
+                          📦
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium leading-tight">
+                          {f.name}
+                        </span>
+                        <span className="block text-xs text-ink-faint tabular-nums">{f.code}</span>
+                      </span>
+                      <span
+                        className={`shrink-0 text-right text-base font-semibold tabular-nums ${fixed ? 'text-match' : f.diff > 0 ? 'text-review' : 'text-mismatch'}`}
+                      >
+                        {fixed ? '✓' : f.diff > 0 ? `+${f.diff}` : f.diff}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+        {fixList.length === 0 && (Object.keys(counted).length > 0 || extraLines.length > 0) && (
           // Everything counted on this shelf, each line can be corrected.
           <details className="min-w-0 rounded-control border border-accent/50 bg-accent/5 px-3 py-2">
             <summary className="cursor-pointer text-sm font-semibold text-accent">

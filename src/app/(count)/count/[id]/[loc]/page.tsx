@@ -4,7 +4,7 @@ import { notFound, redirect, RedirectType } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake, StocktakeZone } from '@/types/database';
-import CountPanel from './count-panel';
+import CountPanel, { type FixItem } from './count-panel';
 import AssetPanel from './asset-panel';
 import RecountList from './recount-list';
 import { closeZone, finishRoom, finishSecondZone, finishZone } from '../../actions';
@@ -20,10 +20,57 @@ import ShelfHud from './done/shelf-hud';
 export default async function ZonePage({ params, searchParams }: PageProps<'/count/[id]/[loc]'>) {
   const { id, loc } = await params;
   // A difference tapped on the closed shelf's page: open that product to correct.
-  const editParam = (await searchParams).edit;
-  const editCode = typeof editParam === 'string' ? editParam : undefined;
+  const sp = await searchParams;
+  const editCode = typeof sp.edit === 'string' ? sp.edit : undefined;
+  // The shelf's differences, carried over when it was reopened for correction.
+  const fixPairs = (typeof sp.fix === 'string' ? sp.fix : '')
+    .split(',')
+    .map((x) => {
+      const i = x.lastIndexOf(':');
+      return { code: x.slice(0, i).trim(), diff: Number(x.slice(i + 1)) };
+    })
+    .filter((x) => x.code && Number.isFinite(x.diff) && x.diff !== 0)
+    .slice(0, 40);
   const { userId, profile, company } = await requireSession();
   const supabase = await createClient();
+
+  // Names, ids and small pictures for the differences to correct (RLS: own company).
+  let fixList: FixItem[] = [];
+  if (fixPairs.length) {
+    const sb = await createClient();
+    const codes = fixPairs.map((x) => x.code);
+    const [{ data: byBar }, { data: bySku }] = await Promise.all([
+      sb.from('products').select('id, name, sku, barcode, image_url').in('barcode', codes),
+      sb.from('products').select('id, name, sku, barcode, image_url').in('sku', codes),
+    ]);
+    type P = {
+      id: string;
+      name: string;
+      sku: string;
+      barcode: string | null;
+      image_url: string | null;
+    };
+    const prods = [...((byBar ?? []) as P[]), ...((bySku ?? []) as P[])];
+    const paths = prods
+      .map((p) => p.image_url)
+      .filter((u): u is string => !!u && !/^https?:\/\//.test(u));
+    const signed = new Map<string, string>();
+    if (paths.length) {
+      const { data } = await sb.storage.from('stocktake-media').createSignedUrls(paths, 60 * 60);
+      for (const x of data ?? []) if (x.path && x.signedUrl) signed.set(x.path, x.signedUrl);
+    }
+    fixList = fixPairs.map((f) => {
+      const p = prods.find((x) => x.barcode === f.code) ?? prods.find((x) => x.sku === f.code);
+      const img = p?.image_url ?? null;
+      return {
+        code: f.code,
+        diff: f.diff,
+        productId: p?.id ?? null,
+        name: p?.name ?? f.code,
+        image: img ? (/^https?:\/\//.test(img) ? img : (signed.get(img) ?? null)) : null,
+      };
+    });
+  }
 
   const [{ data: stocktake }, { data: location }, { data: zone }] = await Promise.all([
     supabase.from('stocktakes').select('*').eq('id', id).maybeSingle<Stocktake>(),
@@ -337,6 +384,7 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
             stocktakeId={id}
             locationId={loc}
             editCode={editCode}
+            fixList={fixList}
             companyId={company.id}
             expiry={stocktake.kind === 'expiry'}
             countDate={stocktake.count_date}
