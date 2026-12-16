@@ -68,3 +68,45 @@ test('a close-up sharpens but is not added to the whole shelf', () => {
 test('no per-image counts: the model total stays', () => {
   assert.equal(mergedQuantity(obs([], 6), []), 6);
 });
+
+test('overlapping "parts" (each shows all units) are not added', () => {
+  const views = [
+    { image: 0, view: 'part' as const },
+    { image: 2, view: 'part' as const },
+    { image: 3, view: 'part' as const },
+  ];
+  assert.equal(
+    mergedQuantity(
+      obs(
+        [
+          { image: 0, count: 3 },
+          { image: 2, count: 3 },
+          { image: 3, count: 3 },
+        ],
+        3,
+      ),
+      views,
+    ),
+    3,
+  );
+});
+
+test('real sections still add up when no image shows the total', () => {
+  const views = [
+    { image: 1, view: 'part' as const },
+    { image: 2, view: 'part' as const },
+  ];
+  assert.equal(
+    mergedQuantity(
+      obs(
+        [
+          { image: 1, count: 2 },
+          { image: 2, count: 3 },
+        ],
+        5,
+      ),
+      views,
+    ),
+    5,
+  );
+});

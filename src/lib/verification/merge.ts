@@ -10,7 +10,9 @@ import type { ShelfAnalysis, ShelfObservation } from './schema';
  * - parts of the shelf (left / right / one level) are different units: add them;
  * - a close-up only sharpens its own product: take the largest one.
  * The total is the largest of the three. Without per-image counts the
- * model's own total stays.
+ * model's own total stays. Parts that add up to more than the model's own
+ * total while one image alone already shows it are overlapping shots, not
+ * sections: then the largest single image counts.
  */
 export function mergedQuantity(
   o: ShelfObservation,
@@ -31,5 +33,10 @@ export function mergedQuantity(
     else if (v === 'closeup') close = Math.max(close, p.count);
     else whole = Math.max(whole, p.count);
   }
+  // "Parts" that each already show the model's own total are the same units
+  // photographed again (Giorgi, 16.12: 3 boxes in three shots became 9).
+  const most = Math.max(0, ...per.map((p) => p.count));
+  if (parts > o.detected_quantity && most >= o.detected_quantity)
+    return Math.max(whole, most, close);
   return Math.max(whole, parts, close);
 }
