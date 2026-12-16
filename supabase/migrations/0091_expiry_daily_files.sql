@@ -10,7 +10,6 @@
 --    Deleted with their upload (on delete cascade).
 --  - expiry_location_aliases: one branch under two names (ვერა = მელიქიშვილი),
 --    shared by everyone in the company instead of each browser's own memory.
---  - expiry_snapshots.skus: how many different products (SKU) per colour.
 --
 -- Per company (RLS on auth_company_id()); everyone in the company reads,
 -- owners/admins write and delete.
@@ -60,8 +59,6 @@ create table if not exists public.expiry_location_aliases (
   updated_at timestamptz not null default now(),
   primary key (company_id, name)
 );
-
-alter table public.expiry_snapshots add column if not exists skus integer not null default 0;
 
 alter table public.expiry_uploads enable row level security;
 alter table public.expiry_movements enable row level security;

@@ -80,7 +80,6 @@ export default function ExpiryAnalytics({
         qty: s.tones[t].qty,
         value: s.tones[t].value,
         lines: s.tones[t].lines,
-        skus: s.tones[t].skus,
       })),
     );
     start(async () => {
@@ -101,10 +100,11 @@ export default function ExpiryAnalytics({
           t,
           mine
             .filter((r) => r.tone === t)
-            .reduce(
-              (a, r) => ({ qty: a.qty + r.qty, value: a.value + r.value, skus: a.skus + r.skus }),
-              { qty: 0, value: 0, skus: 0 },
-            ),
+            .reduce((a, r) => ({ qty: a.qty + r.qty, value: a.value + r.value, skus: 0 }), {
+              qty: 0,
+              value: 0,
+              skus: 0,
+            }),
         ]),
       ) as Record<Tone, Sum>;
       return { s, by, has: mine.length > 0 };
@@ -220,7 +220,6 @@ export default function ExpiryAnalytics({
                             {gel(x.by[t].value)}
                             <span className="block text-xs text-ink-faint">
                               {pcs(x.by[t].qty)}
-                              {x.by[t].skus > 0 && ` · ${x.by[t].skus} SKU`}
                               {prev && Math.abs(d) >= 1 && (
                                 <span className={d > 0 ? 'ml-1 text-mismatch' : 'ml-1 text-match'}>
                                   {d > 0 ? '▲' : '▼'} {gel(Math.abs(d))}

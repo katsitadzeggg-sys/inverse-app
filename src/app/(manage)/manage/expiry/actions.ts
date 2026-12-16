@@ -197,7 +197,6 @@ export type SnapshotRow = {
   qty: number;
   value: number;
   lines: number;
-  skus: number;
 };
 export type Snapshot = {
   id: string;
@@ -231,7 +230,6 @@ export async function saveExpirySnapshot(
       qty: r.qty,
       value: r.value,
       lines: r.lines,
-      skus: r.skus,
     })),
   );
   if (error)
@@ -249,7 +247,7 @@ export async function listExpirySnapshots(): Promise<{ error?: string; snapshots
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('expiry_snapshots')
-    .select('snapshot_id, forecast_on, created_at, location, outlet, tone, qty, value, lines, skus')
+    .select('snapshot_id, forecast_on, created_at, location, outlet, tone, qty, value, lines')
     .eq('company_id', session.company.id)
     .order('created_at', { ascending: false })
     .limit(26 * 60);
@@ -274,7 +272,6 @@ export async function listExpirySnapshots(): Promise<{ error?: string; snapshots
       qty: Number(r.qty),
       value: Number(r.value),
       lines: Number(r.lines),
-      skus: Number(r.skus ?? 0),
     });
   }
   return { snapshots: [...m.values()].slice(0, 26) };
