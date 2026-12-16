@@ -10,6 +10,7 @@ import { TONE_FILL, daysTo, isOutlet, summarize, tone } from '@/lib/expiry-tone'
 import ExpiryAnalytics from './expiry-analytics';
 import { Alert } from '@/components/ui';
 import { fmtDate } from '@/lib/expiry';
+import { fromFileName } from '@/lib/daily-expiry';
 import {
   BAND_LABEL,
   DEFAULT_THRESHOLDS,
@@ -78,6 +79,15 @@ type View = 'final' | 'all' | 'check' | 'store';
 type Flat = Record<string, string | number | null> & { _row: number };
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * A Balance export's sheet is "TDSheet": then the branch is in the file name
+ * ("16.12.26_მელიქიშვილი.xlsx" → მელიქიშვილი), so receipts without a
+ * location column land on that branch (Giorgi's daily purchases, 17.12).
+ */
+const GENERIC_SHEET = /^(tdsheet|sheet\s*\d*|лист\s*\d*|ფურცელი\s*\d*)$/i;
+const sheetName = (l: { file: string; sheet: string }) =>
+  GENERIC_SHEET.test(l.sheet.trim()) ? fromFileName(l.file).location || l.sheet : l.sheet;
 
 /**
  * Expiry forecast from files, worked out in the browser: nothing is uploaded
@@ -162,7 +172,7 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
           const rows = (await readXlsxFile(fileStore.current.get(l.file)!, {
             sheet: l.sheet,
           })) as Sheet['rows'];
-          next.set(id(l), { name: l.sheet, rows });
+          next.set(id(l), { name: sheetName(l), rows });
         } catch {
           setError(`ფურცელი „${l.sheet}“ ვერ წავიკითხე.`);
           out.push(l);
@@ -703,7 +713,9 @@ export default function ForecastView({ manager = false }: { manager?: boolean })
                     )
                   }
                 />
-                <span className="font-medium">{l.sheet}</span>
+                <span className="font-medium">
+                  {sheetName(l) === l.sheet ? l.sheet : `${sheetName(l)} (${l.file})`}
+                </span>
                 <span className="text-ink-soft">
                   {l.file}
                   {l.info && ` · ${l.info.rows} სტრ.`}

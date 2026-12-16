@@ -171,7 +171,7 @@ export async function expiryCheckCounts(
   }
   const ids = [...new Set(entries.map((e) => e.product_id).filter(Boolean))] as string[];
   const code = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 100) {
+  for (let i = 0; i < ids.length; i += 300) {
     const { data } = await supabase
       .from('products')
       .select('id, barcode, sku')
@@ -275,39 +275,4 @@ export async function listExpirySnapshots(): Promise<{ error?: string; snapshots
     });
   }
   return { snapshots: [...m.values()].slice(0, 26) };
-}
-
-/**
- * Unit cost per barcode for the daily stock file, which has no prices: the
- * latest cost the company's own books (stocktake_book) carry for that product.
- * This company only (company filter + RLS). Barcodes with no cost are left out.
- */
-export async function costsForBarcodes(barcodes: string[]): Promise<Record<string, number>> {
-  const session = await requireSession();
-  const supabase = await createClient();
-  const codes = [...new Set(barcodes.map((b) => b.trim()).filter(Boolean))].slice(0, 5000);
-  const out: Record<string, number> = {};
-  for (let i = 0; i < codes.length; i += 100) {
-    const part = codes.slice(i, i + 100);
-    const { data: prods } = await supabase
-      .from('products')
-      .select('id, barcode')
-      .eq('company_id', session.company.id)
-      .in('barcode', part);
-    const byId = new Map((prods ?? []).map((p) => [p.id as string, p.barcode as string]));
-    if (!byId.size) continue;
-    const { data: book } = await supabase
-      .from('stocktake_book')
-      .select('product_id, unit_cost, created_at')
-      .eq('company_id', session.company.id)
-      .in('product_id', [...byId.keys()])
-      .not('unit_cost', 'is', null)
-      .gt('unit_cost', 0)
-      .order('created_at', { ascending: false });
-    for (const b of book ?? []) {
-      const code = byId.get(b.product_id as string);
-      if (code && !(code in out)) out[code] = Number(b.unit_cost);
-    }
-  }
-  return out;
 }
