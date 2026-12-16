@@ -65,6 +65,7 @@ export default function BalanceTable({
             {hasCost && <th className={`${th} text-right`}>სხვაობის თანხა</th>}
             <th className={th}>ფოტო</th>
             <th className={th}>ფოტოთი შემოწმება</th>
+            <th className={th}>დათვლის დრო</th>
             <th className={th}>კომენტარები</th>
           </tr>
         </thead>
@@ -129,6 +130,17 @@ export default function BalanceTable({
               <td className={`${td} whitespace-nowrap`}>
                 {l.photoCheck && <PhotoCheck pc={l.photoCheck} />}
               </td>
+              <td className={`${td} whitespace-nowrap tabular-nums text-[#4a5568]`}>
+                {l.countedAt
+                  ? new Date(l.countedAt).toLocaleString('ka-GE', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      timeZone: 'Asia/Tbilisi',
+                    })
+                  : ''}
+              </td>
               <td className={`${td} text-[#4a5568]`}>{l.comment}</td>
             </tr>
           ))}
@@ -142,6 +154,7 @@ export default function BalanceTable({
             <td className={`${td} text-right tabular-nums`}>{q4(t.book)}</td>
             <td className={`${td} text-right tabular-nums`}>{q4(t.diff)}</td>
             {hasCost && <td className={`${td} text-right tabular-nums`}>{money(t.sum)}</td>}
+            <td className={td} />
             <td className={td} />
             <td className={td} />
             <td className={td} />

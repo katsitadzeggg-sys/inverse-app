@@ -30,6 +30,8 @@ export type ActLine = {
   times?: number;
   differ?: boolean;
   checkedBy?: string | null;
+  /** When it was last counted (its latest line, ISO), shown in the act (Giorgi, 08.12). */
+  countedAt?: string | null;
   /** The book has this product without a shelf: its book is the whole warehouse's. */
   wholeWarehouse?: boolean;
   /**
@@ -74,6 +76,7 @@ type Entry = {
   unknown_label: string | null;
   quantity: number;
   location_id: string;
+  updated_at?: string | null;
 };
 
 /** Balance shows units in full words. */
@@ -104,7 +107,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
     pages<Entry>((a, b) =>
       supabase
         .from('stocktake_entries')
-        .select('product_id, unknown_label, quantity, location_id, photo_path')
+        .select('product_id, unknown_label, quantity, location_id, photo_path, updated_at')
         .eq('stocktake_id', id)
         .range(a, b),
     ),
@@ -232,11 +235,11 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
 
   const rows = new Map<
     string,
-    { book: number; counted: number; cost: number | null; shelves: Set<string> }
+    { book: number; counted: number; cost: number | null; shelves: Set<string>; at: string | null }
   >();
   const row = (pid: string) => {
     let r = rows.get(pid);
-    if (!r) rows.set(pid, (r = { book: 0, counted: 0, cost: null, shelves: new Set() }));
+    if (!r) rows.set(pid, (r = { book: 0, counted: 0, cost: null, shelves: new Set(), at: null }));
     return r;
   };
   // A price from any book line (a surplus found on a closed shelf may be
@@ -266,6 +269,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
     r.cost = r.cost ?? price.get(e.product_id) ?? null;
     r.counted += Number(e.quantity);
     if (code) r.shelves.add(code);
+    if (e.updated_at && (!r.at || e.updated_at > r.at)) r.at = e.updated_at;
   }
 
   const ids = [...rows.keys()];
@@ -328,6 +332,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
         comment: '',
         group: p?.category_id ? (catName.get(p.category_id) ?? '') : '',
         shelves: shelfList(r.shelves),
+        countedAt: r.at,
         photo: photoOf.get(pid) ?? null,
         wholeWarehouse: wholeWarehouse.has(pid) || undefined,
         photoCheck: photoCheckOf.get(pid),

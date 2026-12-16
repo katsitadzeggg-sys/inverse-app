@@ -44,8 +44,20 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     ...(hasCost ? ['სხვაობის თანხა'] : []),
     'ფოტო (პოზიცია)',
     'ფოტოთი შემოწმება',
+    'დათვლის დრო',
     'კომენტარები',
   ];
+  const when = (iso?: string | null) =>
+    iso
+      ? new Date(iso).toLocaleString('ka-GE', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'Asia/Tbilisi',
+        })
+      : '';
   // Quantities as plain numbers (no Balance-style 0.0000).
   const num = (v: number, format?: string) => ({
     type: Number,
@@ -96,6 +108,7 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
             color: l.photoCheck.status === 'match' ? '#2F855A' : '#B7791F',
           }
         : null,
+      txt(when(l.countedAt)),
       txt(l.comment),
     ]),
   ];
@@ -127,6 +140,7 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
       ...(hasCost ? [{ width: 14 }] : []),
       { width: 12 },
       { width: 18 },
+      { width: 17 },
       { width: 18 },
     ],
   });
