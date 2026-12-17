@@ -9,6 +9,7 @@ import type { CatalogueEntry } from '@/lib/verification/prompt';
 import type { Box } from '@/lib/verification/schema';
 import { grade } from '@/lib/verification/grade';
 import { identifyProduct, IDENTIFY_MODEL, type Candidate } from '@/lib/verification/identify';
+import { aiUnavailable } from '@/lib/ai-error';
 import { logAiUsage } from '@/lib/ai-usage';
 import { readAssetPhoto } from '@/lib/verification/read-asset';
 import { findProducts, type ProductHit } from './actions';
@@ -39,6 +40,8 @@ export type AiResult = {
 };
 
 const MAX_PHOTOS = 12;
+const NO_KEY = 'ANTHROPIC_API_KEY is not set';
+const isManager = (role: string) => role === 'owner' || role === 'admin';
 
 /** The model's boxes, kept to real images and sane rectangles; image index from 0. */
 function cleanBoxes(boxes: Box[] | undefined, images: number): Box[] {
@@ -71,9 +74,8 @@ export async function aiCheckShelf(
   frameUrls?: Record<string, string>;
 }> {
   const session = await requireSession();
-  const manager = session.profile.role === 'owner' || session.profile.role === 'admin';
-  if (!process.env.ANTHROPIC_API_KEY)
-    return { error: 'AI-ს გასაღები (ANTHROPIC_API_KEY) Vercel-ში ჯერ არ ჩაწერილა.' };
+  const manager = isManager(session.profile.role);
+  if (!process.env.ANTHROPIC_API_KEY) return { error: aiUnavailable('check', NO_KEY, manager) };
   const supabase = await createClient();
   // A counter checks only a shelf they counted (by hand, or on its own when
   // the company has the switch on). They never see the balance: the book is
@@ -259,8 +261,7 @@ export async function aiCheckShelf(
       .filter((i) => i.status === 'mismatch' && (i.counted ?? 0) > 0 && i.code)
       .map((i) => ({ name: i.name, counted: i.counted ?? 0, detected: i.detected }));
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return { error: `შემოწმება ვერ შესრულდა: ${msg.slice(0, 200)}` };
+    return { error: aiUnavailable('check', e, manager) };
   }
   revalidatePath(`/count/${stocktakeId}/${locationId}/done`);
   return { warnings, result, frameUrls };
@@ -286,12 +287,12 @@ export async function identifyByPhoto(
   locationId: string,
   photo: string,
 ): Promise<PhotoMatch> {
-  await requireSession();
+  const manager = isManager((await requireSession()).profile.role);
   if (!process.env.ANTHROPIC_API_KEY)
     return {
       hits: [],
       guess: '',
-      error: 'AI-ს გასაღები (ANTHROPIC_API_KEY) Vercel-ში ჯერ არ ჩაწერილა.',
+      error: aiUnavailable('identify', NO_KEY, manager),
     };
   const b64 = photo.replace(/^data:image\/jpeg;base64,/, '');
   if (b64.length < 100) return { hits: [], guess: '', error: 'ფოტო ვერ წავიკითხე.' };
@@ -352,8 +353,7 @@ export async function identifyByPhoto(
       for (const p of (await findProducts(r.name_guess).catch(() => [])).slice(0, 5)) add(p);
     return { hits: hits.slice(0, 6), guess: r.name_guess.trim() || r.label_text.trim() };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return { hits: [], guess: '', error: `ამოცნობა ვერ მოხერხდა: ${msg.slice(0, 200)}` };
+    return { hits: [], guess: '', error: aiUnavailable('identify', e, manager) };
   }
 }
 
@@ -373,10 +373,10 @@ export type AssetGuess = {
  * Fills the counter's card; the counter checks and corrects it.
  */
 export async function readAssetByPhoto(photo: string): Promise<AssetGuess> {
-  await requireSession();
+  const manager = isManager((await requireSession()).profile.role);
   const empty = { kind: '', brand: '', model: '', serial: '' };
   if (!process.env.ANTHROPIC_API_KEY)
-    return { ...empty, error: 'AI-ს გასაღები (ANTHROPIC_API_KEY) Vercel-ში ჯერ არ ჩაწერილა.' };
+    return { ...empty, error: aiUnavailable('identify', NO_KEY, manager) };
   const b64 = photo.replace(/^data:image\/jpeg;base64,/, '');
   if (b64.length < 100) return { ...empty, error: 'ფოტო ვერ წავიკითხე.' };
   const supabase = await createClient();
@@ -392,7 +392,7 @@ export async function readAssetByPhoto(photo: string): Promise<AssetGuess> {
       damage: r.damage.trim(),
     };
   } catch (e) {
-    return { ...empty, error: e instanceof Error ? e.message : 'ფოტო ვერ წავიკითხე.' };
+    return { ...empty, error: aiUnavailable('identify', e, manager) };
   }
 }
 
@@ -441,9 +441,10 @@ export async function checkAssetPhotos(
   stocktakeId: string,
   checkId: string,
 ): Promise<AssetPhotoCheck> {
-  await requireSession();
+  const manager = isManager((await requireSession()).profile.role);
   const none: AssetPhotoCheck = { verdict: 'unsure', seen: '', reason: '', candidates: [] };
-  if (!process.env.ANTHROPIC_API_KEY) return { ...none, error: 'AI-ს გასაღები არ არის.' };
+  if (!process.env.ANTHROPIC_API_KEY)
+    return { ...none, error: aiUnavailable('check', NO_KEY, manager) };
   const supabase = await createClient();
   const { data: chk } = await supabase
     .from('asset_checks')
@@ -510,7 +511,7 @@ export async function checkAssetPhotos(
   } catch (e) {
     return {
       ...none,
-      error: e instanceof Error ? e.message.slice(0, 200) : 'შემოწმება ვერ მოხერხდა.',
+      error: aiUnavailable('check', e, manager),
     };
   }
 }

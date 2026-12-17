@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { anthropicApiKey } from '@/lib/env';
 import { TOOLS, runTool } from '@/lib/assistant/tools';
+import { aiUnavailable } from '@/lib/ai-error';
 import { logAiUsage } from '@/lib/ai-usage';
 
 export type ChatTurn = { role: 'user' | 'assistant'; text: string };
@@ -26,7 +27,7 @@ export async function askAssistant(
   if (profile.role !== 'owner' && profile.role !== 'admin')
     return { error: 'ასისტენტი მხოლოდ მენეჯერისთვისაა.' };
   if (!process.env.ANTHROPIC_API_KEY)
-    return { error: 'AI-ს გასაღები (ANTHROPIC_API_KEY) Vercel-ში ჯერ არ ჩაწერილა.' };
+    return { error: aiUnavailable('assistant', 'ANTHROPIC_API_KEY is not set', true) };
   const turns = history.filter((t) => t.text.trim()).slice(-20);
   if (!turns.length || turns.at(-1)!.role !== 'user') return { error: 'კითხვა ცარიელია.' };
 
@@ -87,7 +88,6 @@ export async function askAssistant(
     await logAiUsage(db, 'assistant', MODEL, used);
     return { error: 'კითხვა ძალიან რთული აღმოჩნდა — სცადე უფრო კონკრეტულად.' };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return { error: `ასისტენტმა ვერ უპასუხა: ${msg.slice(0, 200)}` };
+    return { error: aiUnavailable('assistant', e, true) };
   }
 }
