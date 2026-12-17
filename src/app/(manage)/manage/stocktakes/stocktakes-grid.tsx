@@ -371,7 +371,7 @@ export default function StocktakesGrid({
               },
             },
             {
-              headerName: 'AI %',
+              headerName: 'ფოტო %',
               colId: 'ai',
               headerTooltip:
                 'ფოტოებით შემოწმება: დამთხვევის საშუალო ალბათობა · ემთხვევა / შემოწმდა',

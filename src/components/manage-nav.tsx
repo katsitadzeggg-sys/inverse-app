@@ -114,7 +114,7 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
     },
     {
       href: '/manage/assistant',
-      label: 'AI ასისტენტი',
+      label: 'Inverse ასისტენტი',
       icon: 'chat',
       active: pathname.startsWith('/manage/assistant'),
     },

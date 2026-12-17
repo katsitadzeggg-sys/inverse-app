@@ -40,7 +40,7 @@ const MANAGER: Node[] = [
   { label: 'არქივი', href: '/manage/archive', state: 'ok' },
   { label: 'ციკლები', href: '/manage/cycles', state: 'ok' },
   { label: 'ეტიკეტები', href: '/manage/labels', state: 'ok' },
-  { label: 'AI ასისტენტი', href: '/manage/assistant', state: 'ok' },
+  { label: 'Inverse ასისტენტი', href: '/manage/assistant', state: 'ok' },
   { label: 'გუნდი და როლები', href: '/manage/team', state: 'ok' },
   {
     label: 'პლატფორმა',
@@ -55,7 +55,7 @@ const COUNTER: Node[] = [
   { label: 'თაროს არჩევა', state: 'ok' },
   { label: 'თაროს დათვლა (სკანერი)', state: 'ok' },
   { label: 'გადათვლის სია (№ რიგით)', state: 'ok' },
-  { label: 'თარო დახურულია: ფოტო, AI', state: 'ok' },
+  { label: 'თარო დახურულია: ფოტო, Inverse შემოწმება', state: 'ok' },
 ];
 
 const TONE: Record<State, string> = {

@@ -220,7 +220,7 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
   const lastAi = ai ? (
     <details className="rounded-control border border-rule/70 p-3">
       <summary className="cursor-pointer font-semibold">
-        🤖 ბოლო AI შემოწმება ·{' '}
+        🤖 ბოლო Inverse შემოწმება ·{' '}
         {new Date(ai.created_at).toLocaleTimeString('ka-GE', {
           hour: '2-digit',
           minute: '2-digit',

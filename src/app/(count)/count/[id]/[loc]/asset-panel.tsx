@@ -708,7 +708,7 @@ export default function AssetPanel({
                   }}
                 />
                 {aiCheck === 'busy' && (
-                  <p className="text-sm text-ink-soft">🤖 AI ადარებს ფოტოს რეესტრს…</p>
+                  <p className="text-sm text-ink-soft">🤖 Inverse ადარებს ფოტოს რეესტრს…</p>
                 )}
                 {aiCheck && aiCheck !== 'busy' && aiCheck.verdict === 'match' && (
                   <p className="text-sm text-match">

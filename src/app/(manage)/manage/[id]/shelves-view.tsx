@@ -169,7 +169,7 @@ export default function ShelvesView({
             {head('entries', 'პოზ.', true)}
             {head('qty', 'რაოდ.', true)}
             {head('diffs', 'სხვაობა', true)}
-            <span className="text-right">AI %</span>
+            <span className="text-right">ფოტო %</span>
             <span className="text-right">📷</span>
           </div>
           {sorted.map((s) => {
@@ -220,7 +220,7 @@ export default function ShelvesView({
                         href={`/manage/${id}/shelf/${s.locationId}`}
                         className="font-semibold underline"
                       >
-                        თაროს გვერდი: ფოტოები და AI შემოწმება →
+                        თაროს გვერდი: ფოტოები და Inverse შემოწმება →
                       </Link>
                       {ls.some((l) => l.shelves.length > 1) && (
                         <span className="text-ink-soft">

@@ -354,7 +354,7 @@ export default function MediaUpload({
       {weak && (
         <div className="grid gap-2 rounded-control border-2 border-review p-3 text-center">
           <p className="font-semibold text-review">
-            ⚠ {weak.reason} — ასეთ ფოტოზე AI პროდუქტს ვერ გაარჩევს.
+            ⚠ {weak.reason} — ასეთ ფოტოზე Inverse პროდუქტს ვერ გაარჩევს.
           </p>
           <div className="grid grid-cols-2 gap-2">
             <label className={`${button} border-review`}>

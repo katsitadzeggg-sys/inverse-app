@@ -19,7 +19,7 @@ export default function AiSwitch({ on }: { on: boolean }) {
         className="h-5 w-5"
       />
       <span>
-        <b>🤖 AI შემოწმება თაროს დახურვისას</b>
+        <b>🤖 Inverse შემოწმება თაროს დახურვისას</b>
       </span>
     </label>
   );

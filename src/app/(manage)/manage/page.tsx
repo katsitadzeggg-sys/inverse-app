@@ -458,7 +458,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
     done: ['bg-[#1f7a4d]', 'დათვლილი'],
     counting: ['bg-[#8fd3ad]', 'ითვლება'],
     recount: ['bg-[#f59e0b]', 'გადათვლა'],
-    alert: ['bg-mismatch', 'AI / სხვაობა'],
+    alert: ['bg-mismatch', 'ფოტო / სხვაობა'],
     todo: ['bg-[#d5dbd8]', 'დაუთვლელი'],
   };
   // Ready to close: every started shelf done, nothing frozen or to recount.
@@ -512,7 +512,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
       href: firstWith(recount) ? `/manage/${firstWith(recount)}` : '/manage/stocktakes',
     },
     {
-      label: 'AI წითელი',
+      label: 'ფოტოთი წითელი',
       n: aiRed.size,
       href: latest ? `/manage/${latest.id}/map` : '/manage/stocktakes',
     },
@@ -662,7 +662,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
           )}
         </Card>
 
-        <Card title="AI კონტროლი · ეს თვე">
+        <Card title="Inverse შემოწმება · ეს თვე">
           {aiMonth.checks === 0 ? (
             <p className="text-sm text-ink-faint">ამ თვეში ფოტოებით შემოწმება არ ყოფილა.</p>
           ) : (
@@ -694,7 +694,8 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
                 <span className="text-mismatch">⚠ არ ემთხვევა {aiMonth.off}</span>
               </p>
               <p className="text-xs text-ink-faint">
-                „არ ემთხვევა“ — სადაც AI-მ ფოტოზე სხვა რაოდენობა დაინახა, ვიდრე მთვლელმა ჩაწერა.
+                „არ ემთხვევა“ — სადაც Inverse-მა ფოტოზე სხვა რაოდენობა დაინახა, ვიდრე მთვლელმა
+                ჩაწერა.
               </p>
             </div>
           )}
@@ -828,7 +829,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
       {/* Details — folded */}
       <details className="rounded-2xl border border-rule/70 bg-paper-sunk">
         <summary className="cursor-pointer px-5 py-4 text-base font-semibold">
-          დეტალები · აქტივობა, საწყობები, ბოლო თაროები, AI ხარჯი
+          დეტალები · აქტივობა, საწყობები, ბოლო თაროები, შემოწმების ხარჯი
         </summary>
         <div className="grid gap-4 px-5 pb-5">
           <div className="grid gap-4 xl:grid-cols-2">
@@ -904,7 +905,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
                   <span className="text-right">დასათვლელი</span>
                   <span className="text-right">მეტობა</span>
                   <span className="text-right">დანაკლისი</span>
-                  <span className="text-right">AI %</span>
+                  <span className="text-right">ფოტო %</span>
                 </div>
                 {pools.map((p) =>
                   p.failed ? (
@@ -971,7 +972,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
           )}
 
           <p className="text-xs text-ink-faint" title="ფასები: სავარაუდო, ტოკენების მიხედვით">
-            AI ხარჯი ამ თვეში ≈ ${(aiMonth.usd + aiMonth.other).toFixed(2)}
+            შემოწმების ხარჯი ამ თვეში ≈ ${(aiMonth.usd + aiMonth.other).toFixed(2)}
             {aiMonth.other > 0 &&
               ` (შემოწმება $${aiMonth.usd.toFixed(2)} · ასისტენტი და ამოცნობა $${aiMonth.other.toFixed(2)})`}
           </p>

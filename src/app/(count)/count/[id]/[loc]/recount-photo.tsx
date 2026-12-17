@@ -100,7 +100,7 @@ export default function RecountPhotoView({
       <figcaption className="text-xs text-ink-faint">
         {photo.source === 'product'
           ? 'პროდუქტის ფოტო'
-          : 'აქ ნახა AI-მ — თაროს ფოტო (შეეხე სრულად სანახავად)'}
+          : 'აქ ნახა Inverse-მა — თაროს ფოტო (შეეხე სრულად სანახავად)'}
       </figcaption>
     </figure>
   );

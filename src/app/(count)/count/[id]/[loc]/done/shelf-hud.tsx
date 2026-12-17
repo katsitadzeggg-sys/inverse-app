@@ -50,7 +50,7 @@ export default function ShelfHud({
   return (
     <div className="grid gap-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-hud text-xs text-ink-soft">AI DETECTION · {shots.length} IMG</p>
+        <p className="font-hud text-xs text-ink-soft">INVERSE · {shots.length} IMG</p>
         <button
           type="button"
           onClick={() => setLabels((v) => !v)}
@@ -153,8 +153,8 @@ export default function ShelfHud({
         ))}
       </div>
       <p className="text-xs text-ink-faint">
-        ჩარჩოები მიახლოებითია: AI აჩვენებს, სად დაინახა პროდუქტი. ჩარჩოზე დაჭერით ქვემოთ ცხრილში მის
-        სტრიქონზე გადახვალ.
+        ჩარჩოები მიახლოებითია: Inverse აჩვენებს, სად დაინახა პროდუქტი. ჩარჩოზე დაჭერით ქვემოთ
+        ცხრილში მის სტრიქონზე გადახვალ.
       </p>
     </div>
   );

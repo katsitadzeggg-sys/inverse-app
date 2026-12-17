@@ -159,7 +159,7 @@ export default function LinesGrid({
           ]
         : []) as ColDef<Row>[]),
       {
-        headerName: 'AI %',
+        headerName: 'ფოტო %',
         field: 'ai',
         headerTooltip: 'ფოტოებით შემოწმება: დამთხვევის ალბათობა (თაროს ბოლო შემოწმება)',
         type: 'numericColumn',
