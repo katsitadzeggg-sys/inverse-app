@@ -10,16 +10,6 @@ export const NEW_PRODUCT_NOTES = [
   'ღია შეფუთვა',
 ];
 
-/** Common notes when closing a shelf. */
-export const SHELF_NOTES = [
-  'თარო სრულად დათვლილია',
-  'ნაწილს ვერ მივწვდი',
-  'ზოგი პროდუქტი სხვა თაროზეა',
-  'დაზიანებული საქონელი',
-  'ვადაგასული საქონელი',
-  'თარო ცარიელია',
-];
-
 /**
  * Ready-made notes as chips above a comment field: a tap adds the note (or
  * takes it out again); the field stays free to type in.
