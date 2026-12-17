@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { allPoolMarks } from './pool-lines';
+import { inTurns } from './pool-stats';
 
 /**
  * The stock count act in the shape of a Balance (1C) "ინვენტარიზაცია"
@@ -95,7 +96,12 @@ async function pages<T>(
   return out;
 }
 
-export async function stockActData(supabase: SupabaseClient, id: string): Promise<ActData> {
+export async function stockActData(
+  supabase: SupabaseClient,
+  id: string,
+  /** false: without "counted twice / re-checked by" (slow, and the dashboard does not show them). */
+  { marks: withMarks = true }: { marks?: boolean } = {},
+): Promise<ActData> {
   const [book, entries, { data: zones }] = await Promise.all([
     pages<Book>((a, b) =>
       supabase
@@ -284,13 +290,15 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
       image_url: string | null;
     }
   >();
-  for (let i = 0; i < ids.length; i += 300) {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 300) chunks.push(ids.slice(i, i + 300));
+  await inTurns(chunks, 3, async (part) => {
     const { data } = await supabase
       .from('products')
       .select('id, name, sku, barcode, unit, category_id, image_url')
-      .in('id', ids.slice(i, i + 300));
+      .in('id', part);
     for (const p of data ?? []) info.set(p.id, p);
-  }
+  });
   // Product photos of counted products, as links that work for a week.
   const photoOf = new Map<string, string>();
   {
@@ -392,7 +400,7 @@ export async function stockActData(supabase: SupabaseClient, id: string): Promis
     ),
   ] as string[];
   // Small marks from the whole cycle: counted more than once, re-checked by.
-  {
+  if (withMarks) {
     const { data: me } = await supabase
       .from('stocktakes')
       .select('cycle_id')

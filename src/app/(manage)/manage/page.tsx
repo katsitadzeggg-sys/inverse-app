@@ -4,6 +4,7 @@ import { requireSession } from '@/lib/session';
 import { Card, Stat } from '@/components/ui';
 import type { Stocktake } from '@/types/database';
 import { stockActData } from '@/lib/stock-act';
+import { inTurns, poolStats } from '@/lib/pool-stats';
 import GlobalSearch from './global-search';
 import StocktakePicker from './stocktake-picker';
 import TopbarSlot from '@/components/topbar-slot';
@@ -165,7 +166,9 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
       .limit(20000)
       .returns<{ model: string; input_tokens: number; output_tokens: number }[]>(),
   );
-  const actP = latest ? stockActData(supabase, latest.id).catch(() => null) : Promise.resolve(null);
+  const actP = latest
+    ? stockActData(supabase, latest.id, { marks: false }).catch(() => null)
+    : Promise.resolve(null);
   const entriesP = Promise.resolve(
     supabase
       .from('stocktake_entries')
@@ -267,42 +270,41 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
       }[]
     ).map((a) => [a.stocktake_id, a]),
   );
+  // Two at a time: four at once starved each other into the 8 s limit (18.12).
   const pools = (
-    await Promise.all(
-      [...groups.values()].map(async (g) => {
-        const [{ data: r }, { count: bookSkus }] = await Promise.all([
-          supabase.rpc('stocktake_pool_stats', { p_ids: g.ids }),
-          // Products in the balance: the newest real stocktake of the warehouse.
-          supabase
-            .from('stocktake_book')
-            .select('product_id', { count: 'exact', head: true })
-            .eq('stocktake_id', g.real[0] ?? g.ids[0])
-            .gt('book_qty', 0),
-        ]);
-        const p = ((r ?? []) as Pool[])[0];
-        const ai = g.ids.map((id) => aiBy.get(id)).filter((a): a is NonNullable<typeof a> => !!a);
-        const checked = ai.reduce((n, a) => n + Number(a.checked), 0);
-        const matched = ai.reduce((n, a) => n + Number(a.matched), 0);
-        const conf = checked
-          ? ai.reduce((n, a) => n + Number(a.confidence) * Number(a.checked), 0) / checked
-          : 0;
-        const book = bookSkus ?? 0;
-        const missed = Number(p?.missed_skus ?? 0);
-        return {
-          ...g,
-          book,
-          missed,
-          missedSum: Number(p?.missed_sum ?? 0),
-          review: Number(p?.review_skus ?? 0),
-          plusQty: Number(p?.plus_qty ?? 0),
-          plusSum: Number(p?.plus_sum ?? 0),
-          minusQty: Number(p?.minus_qty ?? 0),
-          minusSum: Number(p?.minus_sum ?? 0),
-          pct: book ? Math.max(0, Math.round(((book - Math.min(missed, book)) / book) * 100)) : 0,
-          ai: checked ? { checked, matched, pct: Math.round(conf * 100) } : null,
-        };
-      }),
-    )
+    await inTurns([...groups.values()], 2, async (g) => {
+      const [p, { count: bookSkus }] = await Promise.all([
+        poolStats<Pool>(() => supabase.rpc('stocktake_pool_stats', { p_ids: g.ids })),
+        // Products in the balance: the newest real stocktake of the warehouse.
+        supabase
+          .from('stocktake_book')
+          .select('product_id', { count: 'exact', head: true })
+          .eq('stocktake_id', g.real[0] ?? g.ids[0])
+          .gt('book_qty', 0),
+      ]);
+      const ai = g.ids.map((id) => aiBy.get(id)).filter((a): a is NonNullable<typeof a> => !!a);
+      const checked = ai.reduce((n, a) => n + Number(a.checked), 0);
+      const matched = ai.reduce((n, a) => n + Number(a.matched), 0);
+      const conf = checked
+        ? ai.reduce((n, a) => n + Number(a.confidence) * Number(a.checked), 0) / checked
+        : 0;
+      const book = bookSkus ?? 0;
+      const missed = Number(p?.missed_skus ?? 0);
+      return {
+        ...g,
+        book,
+        missed,
+        missedSum: Number(p?.missed_sum ?? 0),
+        review: Number(p?.review_skus ?? 0),
+        plusQty: Number(p?.plus_qty ?? 0),
+        plusSum: Number(p?.plus_sum ?? 0),
+        minusQty: Number(p?.minus_qty ?? 0),
+        minusSum: Number(p?.minus_sum ?? 0),
+        pct: book ? Math.max(0, Math.round(((book - Math.min(missed, book)) / book) * 100)) : 0,
+        ai: checked ? { checked, matched, pct: Math.round(conf * 100) } : null,
+        failed: !p || bookSkus === null,
+      };
+    })
   ).sort((a, b) => a.name.localeCompare(b.name, 'ka'));
   const money = pools.reduce(
     (m, p) => ({ plus: m.plus + p.plusSum, minus: m.minus + p.minusSum }),
@@ -495,6 +497,9 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
     .sort((a, b) => b.n - a.n);
   const closedCount = all.filter((s) => s.status !== 'open').length;
   const net = money.plus - money.minus;
+  // Some warehouse did not load: its zeros would make every total wrong.
+  const partial = pools.some((p) => p.failed);
+  const NOT_LOADED = 'ვერ ჩაიტვირთა — განაახლეთ გვერდი';
   const attention = [
     {
       label: 'გაყინული სხვაობა',
@@ -545,20 +550,28 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
         <Stat
           featured
           label="დათვლილია"
-          value={`${pct}%`}
-          hint={`${countedAll} / ${bookAll} პროდუქტი · ${cellCount('done')}/${cells.length} თარო`}
+          value={partial ? '—' : `${pct}%`}
+          hint={
+            partial
+              ? NOT_LOADED
+              : `${countedAll} / ${bookAll} პროდუქტი · ${cellCount('done')}/${cells.length} თარო`
+          }
         />
         <Stat
           href="/manage/stocktakes?kind=stock"
           label="ნამდვილი სხვაობა"
-          value={gel(net)}
-          tone={net < 0 ? 'mismatch' : 'default'}
-          hint={`მეტობა +${gel(money.plus)} · დანაკლისი −${gel(money.minus)} · მხოლოდ დათვლილზე`}
+          value={partial ? '—' : gel(net)}
+          tone={!partial && net < 0 ? 'mismatch' : 'default'}
+          hint={
+            partial
+              ? NOT_LOADED
+              : `მეტობა +${gel(money.plus)} · დანაკლისი −${gel(money.minus)} · მხოლოდ დათვლილზე`
+          }
         />
         <Stat
           label="დასათვლელი დარჩა"
-          value={gel(missedSum)}
-          hint={`${missedSkus} პროდუქტი ნაშთიდან · ჯერ სხვაობა არ არის`}
+          value={partial ? '—' : gel(missedSum)}
+          hint={partial ? NOT_LOADED : `${missedSkus} პროდუქტი ნაშთიდან · ჯერ სხვაობა არ არის`}
         />
         <Stat
           href="/manage/stocktakes"
@@ -692,7 +705,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
       <div className="grid gap-4 xl:grid-cols-3">
         <Card title={`დანაკლისი${latest ? ` · ${latest.number}` : ''}`}>
           {top.length === 0 ? (
-            <p className="text-sm text-ink-faint">დანაკლისი არ არის.</p>
+            <p className="text-sm text-ink-faint">{act ? 'დანაკლისი არ არის.' : NOT_LOADED}</p>
           ) : (
             <ul className="grid gap-1.5 text-sm">
               {top.map((l) => (
@@ -711,7 +724,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
         </Card>
         <Card title={`მეტობა${latest ? ` · ${latest.number}` : ''}`}>
           {topPlus.length === 0 ? (
-            <p className="text-sm text-ink-faint">მეტობა არ არის.</p>
+            <p className="text-sm text-ink-faint">{act ? 'მეტობა არ არის.' : NOT_LOADED}</p>
           ) : (
             <ul className="grid gap-1.5 text-sm">
               {topPlus.map((l) => (
@@ -893,56 +906,62 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
                   <span className="text-right">დანაკლისი</span>
                   <span className="text-right">AI %</span>
                 </div>
-                {pools.map((p) => (
-                  <div
-                    key={p.ids.join()}
-                    className="grid min-w-[44rem] grid-cols-[1.6fr_1.4fr_1fr_1fr_1fr_0.7fr] items-center gap-3 rounded-xl px-2 py-2"
-                  >
-                    <span className="min-w-0">
-                      <b className="block truncate">{p.name}</b>
-                      <span className="block truncate text-xs text-ink-faint">
-                        {p.cycle ?? ''} · {p.ids.length} ინვ.
-                      </span>
-                    </span>
-                    <span className="grid gap-1">
-                      <span className="h-2 overflow-hidden rounded-full bg-[#e4e9e6]">
-                        <span
-                          className="block h-full bg-[#1f7a4d]"
-                          style={{ width: `${p.pct}%` }}
-                        />
-                      </span>
-                      <span className="text-xs tabular-nums text-ink-soft">
-                        {p.pct}% · {p.book - Math.min(p.missed, p.book)} / {p.book}
-                      </span>
-                    </span>
-                    <span className="text-right tabular-nums text-[#5b21b6]">
-                      {p.missed} SKU
-                      <span className="block text-xs">{gel(p.missedSum)}</span>
-                    </span>
-                    <span className="text-right tabular-nums text-[#2563eb]">
-                      +{p.plusQty}
-                      <span className="block text-xs">{gel(p.plusSum)}</span>
-                    </span>
-                    <span className="text-right tabular-nums text-mismatch">
-                      −{p.minusQty}
-                      <span className="block text-xs">−{gel(p.minusSum)}</span>
-                    </span>
-                    <span className="text-right tabular-nums">
-                      {p.ai ? (
-                        <span
-                          className={p.ai.matched === p.ai.checked ? 'text-match' : 'text-review'}
-                        >
-                          {p.ai.pct}%
-                          <span className="block text-xs text-ink-faint">
-                            {p.ai.matched}/{p.ai.checked}
-                          </span>
+                {pools.map((p) =>
+                  p.failed ? (
+                    <div key={p.ids.join()} className="px-2 py-2">
+                      <b>{p.name}</b> <span className="text-xs text-ink-faint">{NOT_LOADED}</span>
+                    </div>
+                  ) : (
+                    <div
+                      key={p.ids.join()}
+                      className="grid min-w-[44rem] grid-cols-[1.6fr_1.4fr_1fr_1fr_1fr_0.7fr] items-center gap-3 rounded-xl px-2 py-2"
+                    >
+                      <span className="min-w-0">
+                        <b className="block truncate">{p.name}</b>
+                        <span className="block truncate text-xs text-ink-faint">
+                          {p.cycle ?? ''} · {p.ids.length} ინვ.
                         </span>
-                      ) : (
-                        <span className="text-ink-faint">—</span>
-                      )}
-                    </span>
-                  </div>
-                ))}
+                      </span>
+                      <span className="grid gap-1">
+                        <span className="h-2 overflow-hidden rounded-full bg-[#e4e9e6]">
+                          <span
+                            className="block h-full bg-[#1f7a4d]"
+                            style={{ width: `${p.pct}%` }}
+                          />
+                        </span>
+                        <span className="text-xs tabular-nums text-ink-soft">
+                          {p.pct}% · {p.book - Math.min(p.missed, p.book)} / {p.book}
+                        </span>
+                      </span>
+                      <span className="text-right tabular-nums text-[#5b21b6]">
+                        {p.missed} SKU
+                        <span className="block text-xs">{gel(p.missedSum)}</span>
+                      </span>
+                      <span className="text-right tabular-nums text-[#2563eb]">
+                        +{p.plusQty}
+                        <span className="block text-xs">{gel(p.plusSum)}</span>
+                      </span>
+                      <span className="text-right tabular-nums text-mismatch">
+                        −{p.minusQty}
+                        <span className="block text-xs">−{gel(p.minusSum)}</span>
+                      </span>
+                      <span className="text-right tabular-nums">
+                        {p.ai ? (
+                          <span
+                            className={p.ai.matched === p.ai.checked ? 'text-match' : 'text-review'}
+                          >
+                            {p.ai.pct}%
+                            <span className="block text-xs text-ink-faint">
+                              {p.ai.matched}/{p.ai.checked}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-ink-faint">—</span>
+                        )}
+                      </span>
+                    </div>
+                  ),
+                )}
               </div>
               <p className="mt-2 text-xs text-ink-faint">
                 „დასათვლელი“ — ნაშთშია, ჯერ არავის დაუთვლია; სხვაობაში არ ითვლება. ზოლზე დაჭერით სია

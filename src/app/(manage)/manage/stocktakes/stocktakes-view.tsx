@@ -1,3 +1,4 @@
+import { inTurns, poolStats } from '@/lib/pool-stats';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
@@ -225,12 +226,12 @@ export default async function StocktakesView({
     g.ids.push(s.id);
     groups.set(key, g);
   }
-  const pools = await Promise.all(
-    [...groups.values()].map(async ({ name, since, ids }) => {
-      const { data: r } = await supabase.rpc('stocktake_pool_stats', { p_ids: ids });
-      return { name, since, ids, p: ((r ?? []) as Pool[])[0] };
-    }),
-  );
+  const pools = await inTurns([...groups.values()], 2, async ({ name, since, ids }) => ({
+    name,
+    since,
+    ids,
+    p: await poolStats<Pool>(() => supabase.rpc('stocktake_pool_stats', { p_ids: ids })),
+  }));
   const pinned: StRow[] = [];
   for (const { name, since, ids, p } of pools) {
     if (!p) continue;
