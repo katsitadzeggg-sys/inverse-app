@@ -5,6 +5,7 @@ import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import NewStocktakeForm from '@/app/(manage)/manage/new-stocktake-form';
 import { FEATURES } from '@/lib/features';
+import ToManage from './to-manage';
 
 /** Which home-screen app opened this screen (/count green, /stock orange). */
 export type CounterApp = 'assets' | 'stock';
@@ -24,7 +25,7 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
   const { profile, userId, company } = await requireSession();
   const manager = profile.role === 'owner' || profile.role === 'admin';
   // Managers work in the manager module; the counting screen is for counters.
-  if (manager) redirect('/manage');
+  if (manager) return <ToManage />;
   const allowedModules = new Set<string>(profile.modules ?? ['stock', 'expiry', 'assets']);
   const mods = MODS.filter((x) => allowedModules.has(x.key));
   const current: Mod | undefined =
