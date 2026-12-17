@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { cycleCode, cycleLabel, cycleName } from '@/lib/cycles';
 import { allPoolLines } from '@/lib/pool-lines';
+import { inTurns } from '@/lib/pool-stats';
 import type { CountCycle, CycleSummary } from '@/types/database';
 import CloseCycleButton from './close-button';
 import PeriodSelect from './period-select';
@@ -115,21 +116,21 @@ export default async function CyclesPage({ searchParams }: PageProps<'/manage/cy
 
   // Live figures of the open cycles.
   const live = new Map<string, CycleSummary>();
-  await Promise.all(
-    cycles
-      .filter((c) => !c.closed_at)
-      .map(async (c) => {
-        const ids = (byCycle.get(c.id) ?? []).map((s) => s.id);
-        if (!ids.length) return;
-        const lines = (await allPoolLines(supabase, ids)).map((l) => ({
-          product_id: l.product_id,
-          book: Number(l.ref_qty ?? l.cur_qty ?? 0),
-          counted: l.counted_qty,
-          price: Number(l.price ?? 0),
-          status: l.status,
-        }));
-        live.set(c.id, summarize(lines, ids.length));
-      }),
+  await inTurns(
+    cycles.filter((c) => !c.closed_at),
+    2,
+    async (c) => {
+      const ids = (byCycle.get(c.id) ?? []).map((s) => s.id);
+      if (!ids.length) return;
+      const lines = (await allPoolLines(supabase, ids)).map((l) => ({
+        product_id: l.product_id,
+        book: Number(l.ref_qty ?? l.cur_qty ?? 0),
+        counted: l.counted_qty,
+        price: Number(l.price ?? 0),
+        status: l.status,
+      }));
+      live.set(c.id, summarize(lines, ids.length));
+    },
   );
 
   // Products short in two or more closed cycles of the same warehouse.
@@ -194,7 +195,9 @@ export default async function CyclesPage({ searchParams }: PageProps<'/manage/cy
               href={showArchived ? '/manage/cycles' : '/manage/cycles?archived=1'}
               className="rounded-full border border-rule-strong px-3 py-1.5 text-sm hover:bg-ink/5"
             >
-              {showArchived ? '← ციკლები' : `🗄 არქივი${archivedCount ? ` (${archivedCount})` : ''}`}
+              {showArchived
+                ? '← ციკლები'
+                : `🗄 არქივი${archivedCount ? ` (${archivedCount})` : ''}`}
             </Link>
           </div>
         </div>

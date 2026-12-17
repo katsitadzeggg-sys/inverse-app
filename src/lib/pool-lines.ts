@@ -17,6 +17,9 @@ export type PoolLine = {
  * in pages, or the missed / shortage figures stop at the first 1 000.
  */
 export async function allPoolLines(supabase: SupabaseClient, ids: string[]): Promise<PoolLine[]> {
+  // All rows in one call (0092); in pages below while the function is not there.
+  const { data: whole, error: noWhole } = await supabase.rpc('pool_lines_all', { p_ids: ids });
+  if (!noWhole && Array.isArray(whole)) return whole as PoolLine[];
   const out: PoolLine[] = [];
   const PAGE = 1000;
   for (let from = 0; from < 200_000; from += PAGE) {
@@ -50,6 +53,11 @@ export async function allPoolMarks(
 ): Promise<Map<string, PoolMark>> {
   const out = new Map<string, PoolMark>();
   if (!ids.length) return out;
+  const { data: whole, error: noWhole } = await supabase.rpc('pool_marks_all', { p_ids: ids });
+  if (!noWhole && Array.isArray(whole)) {
+    for (const r of whole as PoolMark[]) out.set(r.product_id, r);
+    return out;
+  }
   const PAGE = 1000;
   for (let from = 0; from < 200_000; from += PAGE) {
     const { data, error } = await supabase
