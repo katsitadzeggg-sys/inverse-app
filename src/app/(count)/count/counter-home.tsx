@@ -5,7 +5,6 @@ import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import NewStocktakeForm from '@/app/(manage)/manage/new-stocktake-form';
 import { FEATURES } from '@/lib/features';
-import ToManage from './to-manage';
 
 /** Which home-screen app opened this screen (/count green, /stock orange). */
 export type CounterApp = 'assets' | 'stock';
@@ -24,8 +23,8 @@ const MODS: { key: Mod; label: string }[] = [
 export default async function CounterHome({ app, m }: { app: CounterApp; m?: string }) {
   const { profile, userId, company } = await requireSession();
   const manager = profile.role === 'owner' || profile.role === 'admin';
-  // Managers work in the manager module; the counting screen is for counters.
-  if (manager) return <ToManage />;
+  // Managers may count too: the app opens here for them as well (Giorgi, 18.12);
+  // "🏠 მთავარი" takes them to the manager module.
   const allowedModules = new Set<string>(profile.modules ?? ['stock', 'expiry', 'assets']);
   const mods = MODS.filter((x) => allowedModules.has(x.key));
   const current: Mod | undefined =
@@ -72,8 +71,9 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
     (s) =>
       s.status === 'open' &&
       kinds.includes(s.kind) &&
-      (!allowedBranches || allowedBranches.has(s.branch ?? '')) &&
-      (!assigned.has(s.id) || assigned.get(s.id)!.has(userId)),
+      (manager ||
+        ((!allowedBranches || allowedBranches.has(s.branch ?? '')) &&
+          (!assigned.has(s.id) || assigned.get(s.id)!.has(userId)))),
   );
 
   return (
