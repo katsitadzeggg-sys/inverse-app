@@ -25,7 +25,6 @@ import { isOffline, keepCatalog, pendingEntries, queueEntry, storedCatalog } fro
 import ComboInput from '@/components/combo-input';
 import SerialField from './serial-field';
 import ExistingPicker from './existing-picker';
-import NotePresets, { NEW_PRODUCT_NOTES } from './note-presets';
 import { createClient } from '@/lib/supabase/client';
 
 /** A camera photo made small enough to upload quickly (long side 1600 px, JPEG). */
@@ -1383,7 +1382,6 @@ export default function CountPanel({
                 </div>
                 <label className="grid gap-1 text-sm text-ink-soft">
                   კომენტარი
-                  <NotePresets options={NEW_PRODUCT_NOTES} value={newNote} onChange={setNewNote} />
                   <textarea
                     value={newNote}
                     onChange={(e) => setNewNote(e.target.value)}
