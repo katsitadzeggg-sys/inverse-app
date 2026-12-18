@@ -33,6 +33,23 @@ export default function LoginPage() {
           <Suspense fallback={null}>
             <LoginForm />
           </Suspense>
+          {/* Published 18.12 (Giorgi): signing in means agreeing to these. */}
+          <p className="mt-10 text-xs leading-relaxed text-ink-faint">
+            შესვლით ეთანხმებით{' '}
+            <a href={`${SITE_URL}/ka/terms`} className="underline" target="_blank" rel="noreferrer">
+              მომსახურების პირობებს
+            </a>{' '}
+            და{' '}
+            <a
+              href={`${SITE_URL}/ka/privacy`}
+              className="underline"
+              target="_blank"
+              rel="noreferrer"
+            >
+              კონფიდენციალურობის პოლიტიკას
+            </a>
+            .
+          </p>
         </div>
       </div>
     </main>
