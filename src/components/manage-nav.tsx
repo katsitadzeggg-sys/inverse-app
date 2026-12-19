@@ -95,6 +95,13 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       active: pathname.startsWith('/manage/expiry'),
     },
     {
+      // 📥 Putaway opens on the phone screen (counter layout), for managers too.
+      href: '/putaway',
+      label: 'თაროზე დადება',
+      icon: 'box',
+      active: pathname.startsWith('/putaway'),
+    },
+    {
       href: '/manage/labels',
       label: 'ეტიკეტები',
       icon: 'tag',

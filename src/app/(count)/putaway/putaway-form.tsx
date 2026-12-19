@@ -1,0 +1,250 @@
+'use client';
+
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import Scanner from '../count/scanner';
+import type { ProductHit } from '../count/actions';
+import { putawayProduct, savePutaway, type Site } from './actions';
+
+const SITE_KEY = 'inv_putaway_site';
+
+/** A phone photo made smaller (long side 1600 px, JPEG) before upload. */
+async function shrink(file: File): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale);
+    c.height = Math.round(bmp.height * scale);
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise<Blob>((ok, no) =>
+      c.toBlob((b) => (b ? ok(b) : no(new Error('photo'))), 'image/jpeg', 0.82),
+    );
+  } catch {
+    return file;
+  }
+}
+
+/**
+ * Step by step on one screen: warehouse → product (scan) → quantity, expiry →
+ * shelf (scan) → photo → save. After saving, the warehouse and shelf stay for
+ * the next product on the same shelf.
+ */
+export default function PutawayForm({ companyId, sites }: { companyId: string; sites: Site[] }) {
+  const router = useRouter();
+  const [siteId, setSiteId] = useState('');
+  const [code, setCode] = useState('');
+  const [product, setProduct] = useState<ProductHit | null | undefined>(undefined); // undefined: not looked up
+  const [qty, setQty] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [shelf, setShelf] = useState('');
+  const [note, setNote] = useState('');
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok?: string; warn?: string | null; error?: string } | null>(
+    null,
+  );
+  const [busy, start] = useTransition();
+  const qtyRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let saved = '';
+    try {
+      saved = localStorage.getItem(SITE_KEY) ?? '';
+    } catch {}
+    const pick = sites.find((s) => s.id === saved)?.id ?? (sites.length === 1 ? sites[0]!.id : '');
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this browser
+    if (pick) setSiteId(pick);
+  }, [sites]);
+
+  function choosePhoto(file: File | null) {
+    setPhoto(file);
+    setPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return file ? URL.createObjectURL(file) : null;
+    });
+  }
+
+  function chooseSite(id: string) {
+    setSiteId(id);
+    try {
+      localStorage.setItem(SITE_KEY, id);
+    } catch {}
+  }
+
+  function lookup(text: string) {
+    const c = text.trim();
+    setCode(c);
+    setProduct(undefined);
+    if (!c) return;
+    start(async () => {
+      setProduct(await putawayProduct(c));
+      qtyRef.current?.focus();
+    });
+  }
+
+  function save() {
+    setMsg(null);
+    start(async () => {
+      let photoPath: string | null = null;
+      if (photo) {
+        const path = `${companyId}/putaway/${crypto.randomUUID()}.jpg`;
+        const { error } = await createClient()
+          .storage.from('stocktake-media')
+          .upload(path, await shrink(photo), { contentType: 'image/jpeg' });
+        if (error) return setMsg({ error: `ფოტო ვერ აიტვირთა: ${error.message}` });
+        photoPath = path;
+      }
+      const r = await savePutaway({
+        siteId,
+        barcode: code,
+        productId: product?.id ?? null,
+        productName: product ? [product.name, product.variant].filter(Boolean).join(' ') : null,
+        qty: Number(qty.replace(',', '.')),
+        expiry,
+        shelf,
+        photoPath,
+        note,
+      });
+      if (r.error) return setMsg({ error: r.error });
+      navigator.vibrate?.(60);
+      setMsg({ ok: `✓ დადებულია თაროზე ${r.shelf}`, warn: r.fifo });
+      setCode('');
+      setProduct(undefined);
+      setQty('');
+      setExpiry('');
+      setNote('');
+      choosePhoto(null);
+      router.refresh();
+    });
+  }
+
+  const input =
+    'w-full rounded-control border border-rule-strong bg-paper px-3 py-3 text-lg outline-none focus:border-match';
+  const ready = siteId && code && Number(qty.replace(',', '.')) > 0 && shelf.trim();
+
+  return (
+    <div className="grid gap-4 rounded-control border border-rule/70 bg-paper-sunk p-3">
+      <label className="grid gap-1 text-sm font-semibold">
+        საწყობი
+        <select className={input} value={siteId} onChange={(e) => chooseSite(e.target.value)}>
+          <option value="">— აირჩიე —</option>
+          {sites.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div className="grid gap-2">
+        <span className="text-sm font-semibold">1. პროდუქტი</span>
+        <Scanner label="📷 შტრიხკოდი" onCode={lookup} fullscreen closeOnCode />
+        <input
+          className={input}
+          inputMode="numeric"
+          placeholder="ან ჩაწერე შტრიხკოდი"
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setProduct(undefined);
+          }}
+          onBlur={() => code && product === undefined && lookup(code)}
+          onKeyDown={(e) => e.key === 'Enter' && lookup(code)}
+        />
+        {code && product !== undefined && (
+          <p className={`text-sm ${product ? 'font-semibold' : 'text-ink-soft'}`}>
+            {product
+              ? [product.name, product.variant].filter(Boolean).join(' ')
+              : '⚠ კატალოგში არ არის — ჩაიწერება ახალ პროდუქტად, სახელს მენეჯერი დაადასტურებს.'}
+          </p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <label className="grid gap-1 text-sm font-semibold">
+          2. რაოდენობა
+          <input
+            ref={qtyRef}
+            className={input}
+            inputMode="decimal"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+          />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">
+          ვადა (თუ აქვს)
+          <input
+            className={input}
+            inputMode="numeric"
+            placeholder="05.03.2027"
+            value={expiry}
+            onChange={(e) => setExpiry(e.target.value)}
+          />
+        </label>
+      </div>
+
+      <div className="grid gap-2">
+        <span className="text-sm font-semibold">3. თარო</span>
+        <Scanner
+          label="📷 თაროს QR"
+          onCode={(c) => setShelf(c.trim())}
+          fullscreen
+          closeOnCode
+          shape="square"
+        />
+        <input
+          className={input}
+          placeholder="ან ჩაწერე, მაგ. CF3"
+          value={shelf}
+          onChange={(e) => setShelf(e.target.value)}
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <span className="text-sm font-semibold">4. ფოტო</span>
+        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-control border border-rule-strong bg-paper px-4 py-3 font-semibold">
+          📷 {photo ? 'ფოტოს შეცვლა' : 'ფოტოს გადაღება'}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(e) => choosePhoto(e.target.files?.[0] ?? null)}
+          />
+        </label>
+        {preview && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt="" className="max-h-48 w-full rounded-control object-contain" />
+        )}
+      </div>
+
+      <input
+        className={input}
+        placeholder="შენიშვნა (სურვილისამებრ)"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+
+      {msg?.error && <p className="text-sm font-semibold text-mismatch">{msg.error}</p>}
+      {msg?.ok && (
+        <p className="rounded-control border-2 border-match px-3 py-2 font-semibold">{msg.ok}</p>
+      )}
+      {msg?.warn && (
+        <p className="rounded-control border-2 border-review px-3 py-2 font-semibold text-review">
+          ⚠ {msg.warn}
+        </p>
+      )}
+
+      <button
+        type="button"
+        disabled={!ready || busy}
+        onClick={save}
+        className="rounded-control bg-match px-4 py-4 text-xl font-semibold text-white disabled:opacity-40"
+      >
+        {busy ? 'ინახება…' : '✓ დადებულია'}
+      </button>
+    </div>
+  );
+}

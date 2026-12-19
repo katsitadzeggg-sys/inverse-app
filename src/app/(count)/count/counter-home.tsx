@@ -161,6 +161,16 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
         </ul>
       )}
 
+      {/* 📥 Putaway (19.12): goods that arrived, onto a shelf — a module of its own. */}
+      {(allowedModules.has('stock') || allowedModules.has('expiry')) && (
+        <Link
+          href="/putaway"
+          className="old flex items-center justify-center gap-2 rounded-control border border-rule/70 bg-paper-sunk px-4 py-3 font-semibold"
+        >
+          📥 თაროზე დადება
+        </Link>
+      )}
+
       {FEATURES.counterLabels && (
         <Link
           href="/count/print"
