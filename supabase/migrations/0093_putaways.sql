@@ -27,7 +27,7 @@ create table if not exists public.putaways (
   shelf text not null check (length(btrim(shelf)) between 1 and 40),
   photo_path text check (photo_path is null or length(photo_path) <= 300),
   note text check (note is null or length(note) <= 500),
-  created_by uuid not null default auth.uid() references auth.users (id) on delete set null,
+  created_by uuid default auth.uid() references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
   voided_at timestamptz,
   voided_by uuid references auth.users (id) on delete set null
