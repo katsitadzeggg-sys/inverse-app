@@ -14,15 +14,28 @@ const GOODS = new Set(['bottle', 'cup', 'wine glass', 'vase', 'bowl', 'book', 's
 type Box = { x: number; y: number; w: number; h: number; score: number };
 type Detect = (v: HTMLVideoElement) => Promise<Box[]>;
 
+/** A small JPEG of the frame, for the server. */
+async function smallJpeg(v: HTMLVideoElement, k: number): Promise<string> {
+  const c = document.createElement('canvas');
+  c.width = Math.round(v.videoWidth * k);
+  c.height = Math.round(v.videoHeight * k);
+  c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8);
+}
+
 /**
- * Our own shelf model (trained on shelf photos, one frame per item) when it is
- * set up; the general model otherwise, or if ours fails to load. Both run on
- * the phone. The model id and the workspace's publishable key come from the
- * environment, so switching models needs no code change.
+ * Our own shelf model. First on the phone (fast, nothing leaves it); if the
+ * phone's graphics cannot run it — the iPhone said "Failed to compile fragment
+ * shader" (22.12) — the same model on Roboflow's servers through
+ * /api/live-detect, about one frame a second; the general model only if both
+ * fail. Each is tried on a test frame before it is used, so a failure shows
+ * here and not as an empty camera. `name` says which one runs.
  */
-async function loadDetector(): Promise<Detect> {
+async function loadDetector(v: HTMLVideoElement): Promise<{ detect: Detect; name: string }> {
   const modelId = process.env.NEXT_PUBLIC_SHELF_MODEL_ID;
   const key = process.env.NEXT_PUBLIC_ROBOFLOW_PUBLISHABLE_KEY;
+  // The camera gives up to 4K; the model works on a small picture anyway.
+  const scale = (max: number) => Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
   if (modelId && key) {
     try {
       const { InferenceEngine } = await import('inferencejs');
@@ -30,13 +43,11 @@ async function loadDetector(): Promise<Detect> {
       const worker = await engine.startWorkerByModelId(modelId, key, [
         { scoreThreshold: 0.4, maxNumBoxes: 300 },
       ]);
-      return async (v) => {
-        // The camera gives up to 4K; the model works on a small picture anyway.
-        // Shrinking first keeps the phone from choking (22.12).
-        const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
-        const frame = await createImageBitmap(v, {
-          resizeWidth: Math.round(v.videoWidth * k),
-          resizeHeight: Math.round(v.videoHeight * k),
+      const detect: Detect = async (vv) => {
+        const k = scale(1280);
+        const frame = await createImageBitmap(vv, {
+          resizeWidth: Math.round(vv.videoWidth * k),
+          resizeHeight: Math.round(vv.videoHeight * k),
           resizeQuality: 'medium',
         });
         let found: {
@@ -63,18 +74,46 @@ async function loadDetector(): Promise<Detect> {
             }))
         );
       };
+      await detect(v);
+      return { detect, name: 'ტელეფონზე' };
     } catch (e) {
-      console.warn('Shelf model did not load; using the general one.', e);
+      console.warn('Shelf model did not run on the phone; trying the server.', e);
+    }
+  }
+  if (modelId) {
+    const detect: Detect = async (vv) => {
+      const k = scale(640);
+      const res = await fetch('/api/live-detect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: await smallJpeg(vv, k) }),
+      });
+      if (!res.ok) throw new Error(`live-detect ${res.status}`);
+      const { boxes } = (await res.json()) as { boxes: Box[] };
+      return boxes.map((b) => ({ x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k, score: b.score }));
+    };
+    try {
+      await detect(v);
+      return { detect, name: 'სერვერზე' };
+    } catch (e) {
+      console.warn('Shelf model on the server failed; using the general one.', e);
     }
   }
   const tf = await import('@tensorflow/tfjs');
-  await tf.ready();
+  try {
+    await tf.ready();
+  } catch {
+    await tf.setBackend('cpu');
+  }
   const cocoSsd = await import('@tensorflow-models/coco-ssd');
   const model = await cocoSsd.load({ base: 'mobilenet_v2' });
-  return async (v) =>
-    (await model.detect(v, 100, 0.3))
-      .filter((d) => GOODS.has(d.class))
-      .map((d) => ({ x: d.bbox[0], y: d.bbox[1], w: d.bbox[2], h: d.bbox[3], score: d.score }));
+  return {
+    detect: async (vv) =>
+      (await model.detect(vv, 100, 0.3))
+        .filter((d) => GOODS.has(d.class))
+        .map((d) => ({ x: d.bbox[0], y: d.bbox[1], w: d.bbox[2], h: d.bbox[3], score: d.score })),
+    name: 'ზოგადი მოდელი',
+  };
 }
 
 /**
@@ -102,6 +141,7 @@ export default function LiveCamera({
   const [, setSeen] = useState(0);
   const [status, setStatus] = useState('კამერას ვრთავ…');
   const [flash, setFlash] = useState(0);
+  const [engine, setEngine] = useState('');
   // Read inside the drawing loop, which is set up once.
   const expectedRef = useRef(expected);
   useEffect(() => {
@@ -148,7 +188,8 @@ export default function LiveCamera({
         v.srcObject = stream;
         await v.play();
         setStatus('მოდელს ვტვირთავ…');
-        const detect = await loadDetector();
+        const { detect, name } = await loadDetector(v);
+        setEngine(name);
         if (stopped) return;
         setStatus('');
 
@@ -259,7 +300,7 @@ export default function LiveCamera({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-black">
       <div className="relative flex-1 overflow-hidden">
         <video
           ref={video}
@@ -276,7 +317,7 @@ export default function LiveCamera({
         )}
         <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/70 to-transparent p-3 text-white">
           <span
-            className={`rounded-full px-3 py-1 text-sm font-semibold ${
+            className={`min-w-0 truncate rounded-full px-3 py-1.5 text-sm font-semibold ${
               agree ? 'bg-[#2fbf71] text-white' : 'bg-black/60'
             }`}
           >
@@ -285,22 +326,24 @@ export default function LiveCamera({
               : agree
                 ? `✓ ემთხვევა: ${count}`
                 : expected != null
-                  ? `კამერა: ${count} · აღმწერი: ${expected}`
-                  : `კამერა: ${count}`}
+                  ? `კამერა ${count} · აღმწერი ${expected}`
+                  : `კამერა ${count}`}
           </span>
           <button
             type="button"
             onClick={() => restart.current()}
-            className="rounded-full bg-black/60 px-3 py-2 text-sm font-semibold"
+            aria-label="თავიდან"
+            className="ml-auto shrink-0 rounded-full bg-black/60 px-3 py-1.5 text-base font-semibold"
           >
-            ↺ თავიდან
+            ↺
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full bg-black/60 px-4 py-2 text-base font-semibold"
+            aria-label="დახურვა"
+            className="shrink-0 rounded-full bg-black/60 px-3 py-1.5 text-base font-semibold"
           >
-            ✕ დახურვა
+            ✕
           </button>
         </div>
         {status && (
@@ -318,9 +361,9 @@ export default function LiveCamera({
           style={{ width: '4.5rem', height: '4.5rem' }}
         />
       </div>
-      <p className="bg-black pb-4 text-center text-xs text-white/60">
-        მწვანე — კამერის რაოდენობა ემთხვევა აღმწერის დათვლილს; თეთრი — ჯერ არ ემთხვევა; ყვითელი —
-        კამერა დარწმუნებული არ არის. თუ თაროს გადაადგილებისას რიცხვი აირია — „↺ თავიდან“.
+      <p className="bg-black px-4 pb-4 text-center text-xs break-words text-white/60">
+        🟢 ემთხვევა · ⚪ არ ემთხვევა · 🟡 არ არის დარწმუნებული · ↺ თავიდან
+        {engine && ` · მოდელი ${engine}`}
       </p>
     </div>
   );
