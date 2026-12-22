@@ -4,6 +4,7 @@ import { requireSession } from '@/lib/session';
 import { cycleCode, cycleLabel, cycleName } from '@/lib/cycles';
 import { allPoolLines } from '@/lib/pool-lines';
 import { inTurns } from '@/lib/pool-stats';
+import { readAll } from '@/lib/read-all';
 import type { CountCycle, CycleSummary } from '@/types/database';
 import CloseCycleButton from './close-button';
 import PeriodSelect from './period-select';
@@ -135,18 +136,29 @@ export default async function CyclesPage({ searchParams }: PageProps<'/manage/cy
 
   // Products short in two or more closed cycles of the same warehouse.
   const closedIds = cycles.filter((c) => c.closed_at).map((c) => c.id);
-  const { data: shortLines } = closedIds.length
-    ? await supabase
-        .from('count_cycle_lines')
-        .select('cycle_id, product_id, book, counted, price, status')
-        .in('cycle_id', closedIds)
-        .neq('status', 'ok')
-        .limit(30000)
-    : { data: [] };
+  const shortLines = closedIds.length
+    ? await readAll<{
+        cycle_id: string;
+        product_id: string;
+        book: number;
+        counted: number | null;
+        price: number | null;
+        status: string;
+      }>((a, b) =>
+        supabase
+          .from('count_cycle_lines')
+          .select('cycle_id, product_id, book, counted, price, status')
+          .in('cycle_id', closedIds)
+          .neq('status', 'ok')
+          .order('cycle_id')
+          .order('product_id')
+          .range(a, b),
+      )
+    : [];
   const whOf = new Map(cycles.map((c) => [c.id, c.warehouse]));
   type Rep = { pid: string; cycles: Set<string>; qty: number; value: number };
   const repeat = new Map<string, Map<string, Rep>>(); // warehouse → product
-  for (const l of shortLines ?? []) {
+  for (const l of shortLines) {
     const d = Number(l.counted ?? 0) - Number(l.book);
     if (d >= 0) continue;
     const wh = whOf.get(l.cycle_id as string)!;
@@ -195,9 +207,7 @@ export default async function CyclesPage({ searchParams }: PageProps<'/manage/cy
               href={showArchived ? '/manage/cycles' : '/manage/cycles?archived=1'}
               className="rounded-full border border-rule-strong px-3 py-1.5 text-sm hover:bg-ink/5"
             >
-              {showArchived
-                ? '← ციკლები'
-                : `🗄 არქივი${archivedCount ? ` (${archivedCount})` : ''}`}
+              {showArchived ? '← ციკლები' : `🗄 არქივი${archivedCount ? ` (${archivedCount})` : ''}`}
             </Link>
           </div>
         </div>

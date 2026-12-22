@@ -21,6 +21,7 @@ import {
   type ProductHit,
 } from '../../actions';
 import { identifyByPhoto } from '../../ai-actions';
+import { lineKey, type LineKey } from '@/lib/outbox-rules';
 import { isOffline, keepCatalog, pendingEntries, queueEntry, storedCatalog } from '@/lib/outbox';
 import ComboInput from '@/components/combo-input';
 import SerialField from './serial-field';
@@ -251,6 +252,8 @@ export default function CountPanel({
   const pendingScan = useRef<string | null>(null);
   // A line is being saved: scans wait in pendingScan instead of being lost.
   const saving = useRef(false);
+  // The key of the line being saved: the same one when Next is pressed again after a failure.
+  const sending = useRef<LineKey | null>(null);
   // The queued code, looked up after the save has re-rendered (fresh state, not a stale closure).
   const [queuedScan, setQueuedScan] = useState<{ code: string; n: number } | null>(null);
   // The code that opened the current product (a re-read of it is +1, not a new product).
@@ -760,10 +763,16 @@ export default function CountPanel({
         perBox: null,
         expiryDate: exp,
       };
+      sending.current = lineKey(
+        sending.current,
+        JSON.stringify({ ...input, newPhoto: null, locationId }),
+        () => crypto.randomUUID(),
+      );
+      const line = { ...input, clientKey: sending.current.key };
       let res: { error?: string | null };
       try {
         if (isOffline()) throw new TypeError('Failed to fetch');
-        res = await addEntry(stocktakeId, locationId, input);
+        res = await addEntry(stocktakeId, locationId, line);
       } catch (e) {
         if (!isOffline(e) || newOpen) {
           res = {
@@ -773,7 +782,14 @@ export default function CountPanel({
           };
         } else {
           // No connection: kept on the phone, sent when the signal is back.
-          await queueEntry(stocktakeId, locationId, input);
+          await queueEntry(
+            stocktakeId,
+            locationId,
+            line,
+            [product?.name || newName || unknown, product?.barcode ?? product?.sku ?? newBarcode]
+              .filter(Boolean)
+              .join(' · '),
+          );
           res = {};
         }
       }
@@ -781,6 +797,7 @@ export default function CountPanel({
         pendingScan.current = null;
         setMessage({ tone: 'error', text: res.error });
       } else {
+        sending.current = null;
         const batch = expiry
           ? ` · ${exp ? fmtDate(exp) : 'ვადა უცნობია'}${status && status !== 'ok' ? ` (${EXPIRY_LABEL[status]})` : ''}`
           : '';

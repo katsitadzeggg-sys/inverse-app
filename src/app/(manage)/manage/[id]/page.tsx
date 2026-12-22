@@ -15,6 +15,7 @@ import ExportBox from './export-box';
 import CountDate from './count-date';
 import MembersBox from './members-box';
 import { stockActData } from '@/lib/stock-act';
+import { readAll } from '@/lib/read-all';
 import ShelvesView, { type ShelfRow } from './shelves-view';
 
 type ZoneRow = StocktakeZone & {
@@ -107,36 +108,18 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
             .map((l, i) => ({ ...l, n: i + 1 })),
         }));
   // The shelves: who counted, when closed, lines, open differences, photos.
-  const [{ data: entryRows }, { data: checkRows }, { data: mediaRows }] = await Promise.all([
-    supabase
-      .from('stocktake_entries')
-      .select('location_id, quantity')
-      .eq('stocktake_id', id)
-      .limit(20000)
-      .returns<{ location_id: string; quantity: number }[]>(),
-    supabase
-      .from('stocktake_checks')
-      .select('location_id')
-      .eq('stocktake_id', id)
-      .neq('status', 'ok')
-      .returns<{ location_id: string }[]>(),
-    supabase
-      .from('stocktake_media')
-      .select('location_id')
-      .eq('stocktake_id', id)
-      .returns<{ location_id: string }[]>(),
-  ]);
-  const tally = (rows: { location_id: string }[] | null) => {
-    const m = new Map<string, number>();
-    for (const r of rows ?? []) m.set(r.location_id, (m.get(r.location_id) ?? 0) + 1);
-    return m;
-  };
-  const zLines = tally(entryRows);
-  const zDiffs = tally(checkRows);
-  const zShots = tally(mediaRows);
-  const zQty = new Map<string, number>();
-  for (const e of entryRows ?? [])
-    zQty.set(e.location_id, (zQty.get(e.location_id) ?? 0) + Number(e.quantity));
+  // Added up in the database: read as rows, they stopped at the first 1000.
+  const tally = new Map(
+    (
+      await readAll<{
+        location_id: string;
+        entries: number;
+        qty: number;
+        diffs: number;
+        shots: number;
+      }>((a, b) => supabase.rpc('stocktake_shelf_tally', { p_stocktake: id }).range(a, b))
+    ).map((r) => [r.location_id, r]),
+  );
   const shelfRows: ShelfRow[] = list
     .map((z) => ({
       locationId: z.location_id,
@@ -152,10 +135,10 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
         minute: '2-digit',
         timeZone: 'Asia/Tbilisi',
       }),
-      entries: zLines.get(z.location_id) ?? 0,
-      qty: zQty.get(z.location_id) ?? 0,
-      diffs: zDiffs.get(z.location_id) ?? 0,
-      shots: zShots.get(z.location_id) ?? 0,
+      entries: Number(tally.get(z.location_id)?.entries ?? 0),
+      qty: Number(tally.get(z.location_id)?.qty ?? 0),
+      diffs: Number(tally.get(z.location_id)?.diffs ?? 0),
+      shots: Number(tally.get(z.location_id)?.shots ?? 0),
       note: z.note,
     }))
     .sort((a, b) => a.code.localeCompare(b.code, 'ka', { numeric: true }));
@@ -417,14 +400,16 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
                         : 'ითვლება'}
                     </td>
                     <td className="px-2 py-1 text-right tabular-nums">
-                      {zLines.get(z.location_id) ?? 0}
+                      {Number(tally.get(z.location_id)?.entries ?? 0)}
                     </td>
                     <td
-                      className={`px-2 py-1 text-right tabular-nums ${zDiffs.get(z.location_id) ? 'font-semibold text-mismatch' : ''}`}
+                      className={`px-2 py-1 text-right tabular-nums ${Number(tally.get(z.location_id)?.diffs ?? 0) ? 'font-semibold text-mismatch' : ''}`}
                     >
-                      {zDiffs.get(z.location_id) ?? 0}
+                      {Number(tally.get(z.location_id)?.diffs ?? 0)}
                     </td>
-                    <td className="px-2 py-1 text-right">{zShots.get(z.location_id) ?? ''}</td>
+                    <td className="px-2 py-1 text-right">
+                      {Number(tally.get(z.location_id)?.shots ?? 0) || ''}
+                    </td>
                     <td className="px-2 py-1 text-ink-soft">{z.note}</td>
                   </tr>
                 ))}

@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { redirect, RedirectType } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { isUuid } from '@/lib/outbox-rules';
+import { readAll } from '@/lib/read-all';
 import { requireSession } from '@/lib/session';
 import { CATALOG_MARK } from '@/lib/catalog';
 import { barcodeVariants, fixDashes, mkhedruli, upperLatin } from '@/lib/text';
@@ -614,6 +616,8 @@ export type EntryInput = {
   perBox: number | null;
   /** Expiry-date count: YYYY-MM-DD, or null when the date is unknown. */
   expiryDate?: string | null;
+  /** The phone's own key of this line (0097): sent twice, it is written once. */
+  clientKey?: string;
 };
 
 export async function addEntry(
@@ -728,9 +732,10 @@ export async function addEntry(
     ? 'stocktake_second_entries'
     : 'stocktake_entries';
 
-  // Safety net: the same line sent twice within a few seconds (a phone glitch,
-  // a double tap) is written once.
-  if (input.productId) {
+  // A line with the phone's key is written once by that key (0097). A phone still
+  // on the old version sends none: there the same line within 3 s is one line.
+  const clientKey = isUuid(input.clientKey) ? input.clientKey : null;
+  if (!clientKey && input.productId) {
     const { data: twin } = await supabase
       .from(table)
       .select('id')
@@ -758,7 +763,11 @@ export async function addEntry(
     counter_id: session.userId,
     // The photo taken for this very line (new product) stays with the line.
     photo_path: input.newPhoto ?? null,
+    client_key: clientKey,
   });
+  // Already here: the first try arrived and only its answer was lost.
+  if (clientKey && error?.code === '23505' && error.message.includes('client_key'))
+    return { notice: 'ჩაიწერა' };
   if (error)
     return {
       error: error.message.includes('closed')
@@ -819,17 +828,6 @@ export async function productPhoto(productId: string): Promise<string | null> {
   if (/^https?:\/\//.test(path)) return path;
   const { data } = await supabase.storage.from('stocktake-media').createSignedUrl(path, 60 * 30);
   return data?.signedUrl ?? null;
-}
-
-export async function deleteEntry(
-  stocktakeId: string,
-  locationId: string,
-  entryId: string,
-): Promise<void> {
-  await requireSession();
-  const supabase = await createClient();
-  await supabase.from('stocktake_entries').delete().eq('id', entryId);
-  revalidatePath(`/count/${stocktakeId}/${locationId}`);
 }
 
 export type RecheckItem = {
@@ -1598,25 +1596,31 @@ export async function importBook(
     };
     for (let i = 0; i < want.length; i += 300) {
       const part = want.slice(i, i + 300);
-      const [{ data: logged }, { data: books }] = await Promise.all([
-        supabase
-          .from('stocktake_book_log')
-          .select('product_id, unit_cost, loaded_at')
-          .eq('company_id', company)
-          .gt('unit_cost', 0)
-          .in('product_id', part)
-          .limit(20000),
-        supabase
-          .from('stocktake_book')
-          .select('product_id, unit_cost, created_at')
-          .eq('company_id', company)
-          .gt('unit_cost', 0)
-          .in('product_id', part)
-          .limit(20000),
+      const [logged, books] = await Promise.all([
+        readAll<{ product_id: string; unit_cost: number; loaded_at: string | null }>((a, b) =>
+          supabase
+            .from('stocktake_book_log')
+            .select('product_id, unit_cost, loaded_at')
+            .eq('company_id', company)
+            .gt('unit_cost', 0)
+            .in('product_id', part)
+            .order('id')
+            .range(a, b),
+        ),
+        readAll<{ product_id: string; unit_cost: number; created_at: string | null }>((a, b) =>
+          supabase
+            .from('stocktake_book')
+            .select('product_id, unit_cost, created_at')
+            .eq('company_id', company)
+            .gt('unit_cost', 0)
+            .in('product_id', part)
+            .order('id')
+            .range(a, b),
+        ),
       ]);
-      for (const l of logged ?? [])
+      for (const l of logged)
         take(l.product_id as string, Number(l.unit_cost), String(l.loaded_at ?? ''));
-      for (const b of books ?? [])
+      for (const b of books)
         take(b.product_id as string, Number(b.unit_cost), String(b.created_at ?? ''));
     }
   }
