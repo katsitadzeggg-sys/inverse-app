@@ -40,13 +40,14 @@ export async function matchAssetPhotos({
   client ??= new Anthropic({ apiKey: anthropicApiKey() });
   const response = await client.messages.parse({
     model: IDENTIFY_MODEL,
-    max_tokens: 500,
+    max_tokens: 3000,
     system:
       'You check photos taken during a fixed-asset count against the register line the label points to. ' +
       'Register names are short and informal (e.g. "HP Monitors", "სავარძელი ბადის ზედაპირით"); ' +
       'judge the kind of item and, when both are visible, the brand. Colour, size words and wear do not make a mismatch. ' +
       'Never invent text you cannot read.',
-    output_config: { format: zodOutputFormat(AssetMatchSchema) },
+    // Low effort: the counter waits at the shelf, and Sonnet 5.6 always thinks.
+    output_config: { format: zodOutputFormat(AssetMatchSchema), effort: 'low' },
     messages: [
       {
         role: 'user',

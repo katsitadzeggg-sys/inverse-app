@@ -45,13 +45,14 @@ export async function readAssetPhoto({
   client ??= new Anthropic({ apiKey: anthropicApiKey() });
   const response = await client.messages.parse({
     model: IDENTIFY_MODEL,
-    max_tokens: 600,
+    max_tokens: 3000,
     system:
       'You read a phone photo of a company fixed asset (furniture, equipment, a vehicle, its label or rating plate) for an asset count. ' +
       'Copy brand, model and serial exactly as printed; never invent characters you cannot read. ' +
       'Leave a field empty when it is not visible or you are unsure. ' +
       'Judge condition only from what is visible; when in doubt between two states, choose the better one.',
-    output_config: { format: zodOutputFormat(AssetReadSchema) },
+    // Low effort: the counter waits at the shelf, and Sonnet 5.6 always thinks.
+    output_config: { format: zodOutputFormat(AssetReadSchema), effort: 'low' },
     messages: [
       {
         role: 'user',

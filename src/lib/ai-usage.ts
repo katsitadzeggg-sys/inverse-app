@@ -7,6 +7,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export const AI_PRICE: Record<string, [number, number]> = {
   'claude-opus-5-5': [4, 20],
   'claude-sonnet-5-5': [2, 10],
+  'claude-opus-5-6': [4, 20],
+  'claude-sonnet-5-6': [2, 10],
 };
 
 export const aiCost = (model: string, input: number, output: number) => {
