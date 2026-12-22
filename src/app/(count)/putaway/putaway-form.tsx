@@ -15,6 +15,87 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbi
 /** Expiry-goods warehouses ("საბურთალო — ვადაგასული"): goods are not put away there. */
 const isExpiredSite = (name: string) => /ვადაგასულ/.test(name);
 
+const MONTHS = [
+  'იანვარი',
+  'თებერვალი',
+  'მარტი',
+  'აპრილი',
+  'მაისი',
+  'ივნისი',
+  'ივლისი',
+  'აგვისტო',
+  'სექტემბერი',
+  'ოქტომბერი',
+  'ნოემბერი',
+  'დეკემბერი',
+];
+const pad = (n: number) => String(n).padStart(2, '0');
+const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+/**
+ * Expiry as three wheels — day, then month, then year (Giorgi, 22.12: the
+ * phone's calendar made him swipe month by month). Value is YYYY-MM-DD.
+ */
+function DatePick({
+  value,
+  onChange,
+  className,
+}: {
+  value: string;
+  onChange: (iso: string) => void;
+  className: string;
+}) {
+  const [y, m, d] = (value || today()).split('-').map(Number) as [number, number, number];
+  const thisYear = Number(today().slice(0, 4));
+  const years = Array.from({ length: 11 }, (_, i) => thisYear - 1 + i);
+  const set = (yy: number, mm: number, dd: number) =>
+    onChange(`${yy}-${pad(mm)}-${pad(Math.min(dd, daysIn(yy, mm)))}`);
+  const cls = `${className} px-2`;
+  return (
+    <div className="grid gap-1 text-sm font-semibold">
+      ვადის თარიღი
+      <div className="grid grid-cols-[1fr_2fr_1.4fr] gap-2">
+        <select
+          aria-label="დღე"
+          className={cls}
+          value={d}
+          onChange={(e) => set(y, m, +e.target.value)}
+        >
+          {Array.from({ length: daysIn(y, m) }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              {pad(n)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="თვე"
+          className={cls}
+          value={m}
+          onChange={(e) => set(y, +e.target.value, d)}
+        >
+          {MONTHS.map((name, i) => (
+            <option key={i} value={i + 1}>
+              {pad(i + 1)} {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="წელი"
+          className={cls}
+          value={y}
+          onChange={(e) => set(+e.target.value, m, d)}
+        >
+          {years.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
 /** A phone photo made smaller (long side 1600 px, JPEG) before upload. */
 async function shrink(file: File): Promise<Blob> {
   try {
@@ -220,20 +301,10 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
             <option value="none">უვადო</option>
             <option value="date">თარიღით…</option>
           </select>
-          {hasExpiry && (
-            <input
-              type="date"
-              required
-              className={`${input} ${expiry ? '' : 'border-mismatch'}`}
-              value={expiry}
-              onChange={(e) => setExpiry(e.target.value)}
-            />
-          )}
-          {hasExpiry && !expiry && (
-            <span className="text-xs font-normal text-mismatch">აირჩიე თარიღი</span>
-          )}
         </div>
       </div>
+
+      {hasExpiry && <DatePick value={expiry} onChange={setExpiry} className={input} />}
 
       <div className="grid gap-2">
         <span className="text-sm font-semibold">3. თარო</span>
