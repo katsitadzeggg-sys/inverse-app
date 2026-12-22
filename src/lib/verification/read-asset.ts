@@ -51,7 +51,8 @@ export async function readAssetPhoto({
       'Copy brand, model and serial exactly as printed; never invent characters you cannot read. ' +
       'Leave a field empty when it is not visible or you are unsure. ' +
       'Judge condition only from what is visible; when in doubt between two states, choose the better one.',
-    output_config: { format: zodOutputFormat(AssetReadSchema) },
+    // Low effort: the counter waits at the shelf, and Sonnet 5.6 always thinks.
+    output_config: { format: zodOutputFormat(AssetReadSchema), effort: 'low' },
     messages: [
       {
         role: 'user',

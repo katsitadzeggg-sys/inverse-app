@@ -72,7 +72,8 @@ export async function identifyProduct({
       'Read the printed text exactly; do not invent text you cannot see. ' +
       'Only list a candidate when brand, name and size/variant are consistent with the photo. ' +
       'Same brand but a different size or flavour is NOT a match.',
-    output_config: { format: zodOutputFormat(IdentifySchema) },
+    // Low effort: the counter waits at the shelf, and Sonnet 5.6 always thinks.
+    output_config: { format: zodOutputFormat(IdentifySchema), effort: 'low' },
     messages: [
       {
         role: 'user',
