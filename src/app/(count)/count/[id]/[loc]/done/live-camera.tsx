@@ -1,6 +1,7 @@
 'use client';
 
 import { sharpness } from '@/lib/sharpness';
+import { Tracker, thresholdFrom, type Track } from '@/lib/live-track';
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -88,6 +89,7 @@ export default function LiveCamera({
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [count, setCount] = useState<number | null>(null);
+  const [seen, setSeen] = useState(0);
   const [status, setStatus] = useState('კამერას ვრთავ…');
   const [flash, setFlash] = useState(0);
 
@@ -97,7 +99,12 @@ export default function LiveCamera({
     let stopped = false;
     let last = 0;
     let busy = false;
-    let boxes: Box[] = [];
+    // Tracking (22.12): one ID per item while it stays in view, counted once
+    // when seen at or above the threshold (85% unless set otherwise).
+    const tracker = new Tracker({
+      threshold: thresholdFrom(process.env.NEXT_PUBLIC_LIVE_THRESHOLD),
+    });
+    let tracks: Track[] = [];
 
     (async () => {
       try {
@@ -136,18 +143,27 @@ export default function LiveCamera({
           const oy = (h - v.videoHeight * s) / 2;
           const g = c.getContext('2d')!;
           g.clearRect(0, 0, w, h);
-          for (const b of boxes) {
+          for (const tr of tracks) {
+            const b = tr.box;
             const x = ox + b.x * s;
             const y = oy + b.y * s;
             const bw = b.w * s;
             const bh = b.h * s;
-            g.strokeStyle = 'rgba(47,191,113,0.95)';
+            // Green: confirmed and counted. Yellow: seen, not sure enough yet.
+            const rgb = tr.confirmed ? '47,191,113' : '240,180,41';
+            g.strokeStyle = `rgba(${rgb},0.95)`;
             g.lineWidth = 2;
             g.strokeRect(x, y, bw, bh);
-            g.fillStyle = 'rgba(47,191,113,0.12)';
+            g.fillStyle = `rgba(${rgb},0.12)`;
             g.fillRect(x, y, bw, bh);
+            g.font = '600 12px system-ui, sans-serif';
+            const tag = `#${tr.id} · ${Math.round(b.score * 100)}%`;
+            g.fillStyle = 'rgba(0,0,0,0.65)';
+            g.fillRect(x, y - 16, g.measureText(tag).width + 8, 16);
+            g.fillStyle = `rgb(${rgb})`;
+            g.fillText(tag, x + 4, y - 4);
             // Pixel corners, the Inverse mark.
-            g.fillStyle = '#2fbf71';
+            g.fillStyle = `rgb(${rgb})`;
             const k = Math.max(4, Math.min(8, bw / 6));
             g.fillRect(x - 1, y - 1, k, k);
             g.fillRect(x + bw - k + 1, y - 1, k, k);
@@ -159,12 +175,15 @@ export default function LiveCamera({
         const tick = async (t: number) => {
           raf = requestAnimationFrame(tick);
           draw();
-          if (busy || t - last < 350 || v.readyState < 2) return;
+          // Frames close together keep each item's box overlapping the last one.
+          if (busy || t - last < 200 || v.readyState < 2) return;
           busy = true;
           last = t;
           try {
-            boxes = await detect(v);
-            setCount(boxes.length);
+            const r = tracker.update(await detect(v));
+            tracks = r.tracks;
+            setSeen(tracks.length);
+            setCount(tracker.count);
           } catch {
             // A dropped frame: the next one is tried.
           }
@@ -235,7 +254,7 @@ export default function LiveCamera({
         )}
         <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/70 to-transparent p-3 text-white">
           <span className="rounded-full bg-black/60 px-3 py-1 text-sm font-semibold">
-            {count == null ? '…' : `ჩანს: ${count}`}
+            {count == null ? '…' : `დათვლილი: ${count} · ჩანს: ${seen}`}
           </span>
           <button
             type="button"
@@ -261,7 +280,9 @@ export default function LiveCamera({
         />
       </div>
       <p className="bg-black pb-4 text-center text-xs text-white/60">
-        ჩარჩოები და რიცხვი მიახლოებითია; პროდუქტებს გადაღების მერე შემოწმება ცნობს.
+        მწვანე — დარწმუნებით ნანახი (≥
+        {Math.round(thresholdFrom(process.env.NEXT_PUBLIC_LIVE_THRESHOLD) * 100)}%), ერთხელ ითვლება;
+        ყვითელი — ჯერ არა. პროდუქტებს გადაღების მერე შემოწმება ცნობს.
       </p>
     </div>
   );
