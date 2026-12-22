@@ -9,6 +9,12 @@ import { putawayProduct, savePutaway, type Site } from './actions';
 
 const SITE_KEY = 'inv_putaway_site';
 
+/** Today in Tbilisi as YYYY-MM-DD — what the date wheel opens on. */
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+
+/** Expiry-goods warehouses ("საბურთალო — ვადაგასული"): goods are not put away there. */
+const isExpiredSite = (name: string) => /ვადაგასულ/.test(name);
+
 /** A phone photo made smaller (long side 1600 px, JPEG) before upload. */
 async function shrink(file: File): Promise<Blob> {
   try {
@@ -37,7 +43,9 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
   const [code, setCode] = useState('');
   const [product, setProduct] = useState<ProductHit | null | undefined>(undefined); // undefined: not looked up
   const [qty, setQty] = useState('');
+  const [hasExpiry, setHasExpiry] = useState(false); // false: „უვადო“
   const [expiry, setExpiry] = useState('');
+  const [changeSite, setChangeSite] = useState(false);
   const [shelf, setShelf] = useState('');
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
@@ -53,7 +61,12 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
     try {
       saved = localStorage.getItem(SITE_KEY) ?? '';
     } catch {}
-    const pick = sites.find((s) => s.id === saved)?.id ?? (sites.length === 1 ? sites[0]!.id : '');
+    // Giorgi, 22.12: a counter's branch is filled in by itself (its expiry warehouse aside).
+    const branches = sites.filter((s) => !isExpiredSite(s.name));
+    const pick =
+      branches.length === 1
+        ? branches[0]!.id
+        : (sites.find((s) => s.id === saved)?.id ?? (sites.length === 1 ? sites[0]!.id : ''));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this browser
     if (pick) setSiteId(pick);
   }, [sites]);
@@ -102,7 +115,8 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
         productId: product?.id ?? null,
         productName: product ? [product.name, product.variant].filter(Boolean).join(' ') : null,
         qty: Number(qty.replace(',', '.')),
-        expiry,
+        noExpiry: !hasExpiry,
+        expiry: hasExpiry ? expiry : '',
         shelf,
         photoPath,
         note,
@@ -113,6 +127,7 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
       setCode('');
       setProduct(undefined);
       setQty('');
+      setHasExpiry(false);
       setExpiry('');
       setNote('');
       choosePhoto(null);
@@ -122,21 +137,39 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
 
   const input =
     'w-full rounded-control border border-rule-strong bg-paper px-3 py-3 text-lg outline-none focus:border-match';
-  const ready = siteId && code && Number(qty.replace(',', '.')) > 0 && shelf.trim();
+  const ready =
+    siteId && code && Number(qty.replace(',', '.')) > 0 && shelf.trim() && (!hasExpiry || expiry);
+  const branches = sites.filter((s) => !isExpiredSite(s.name));
+  const fixedSite = branches.length === 1 && siteId === branches[0]!.id && !changeSite;
 
   return (
     <div className="grid gap-4 rounded-control border border-rule/70 bg-paper-sunk p-3">
-      <label className="grid gap-1 text-sm font-semibold">
-        საწყობი
-        <select className={input} value={siteId} onChange={(e) => chooseSite(e.target.value)}>
-          <option value="">— აირჩიე —</option>
-          {sites.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {fixedSite ? (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span>
+            საწყობი: <b className="text-base">{branches[0]!.name}</b>
+          </span>
+          <button
+            type="button"
+            className="text-xs text-ink-soft underline"
+            onClick={() => setChangeSite(true)}
+          >
+            შეცვლა
+          </button>
+        </div>
+      ) : (
+        <label className="grid gap-1 text-sm font-semibold">
+          საწყობი
+          <select className={input} value={siteId} onChange={(e) => chooseSite(e.target.value)}>
+            <option value="">— აირჩიე —</option>
+            {sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div className="grid gap-2">
         <span className="text-sm font-semibold">1. პროდუქტი</span>
@@ -173,16 +206,33 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
             onChange={(e) => setQty(e.target.value)}
           />
         </label>
-        <label className="grid gap-1 text-sm font-semibold">
-          ვადა (თუ აქვს)
-          <input
+        <div className="grid gap-1 text-sm font-semibold">
+          ვადა
+          <select
             className={input}
-            inputMode="numeric"
-            placeholder="05.03.2027"
-            value={expiry}
-            onChange={(e) => setExpiry(e.target.value)}
-          />
-        </label>
+            value={hasExpiry ? 'date' : 'none'}
+            onChange={(e) => {
+              const on = e.target.value === 'date';
+              setHasExpiry(on);
+              setExpiry(on ? today() : '');
+            }}
+          >
+            <option value="none">უვადო</option>
+            <option value="date">თარიღით…</option>
+          </select>
+          {hasExpiry && (
+            <input
+              type="date"
+              required
+              className={`${input} ${expiry ? '' : 'border-mismatch'}`}
+              value={expiry}
+              onChange={(e) => setExpiry(e.target.value)}
+            />
+          )}
+          {hasExpiry && !expiry && (
+            <span className="text-xs font-normal text-mismatch">აირჩიე თარიღი</span>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-2">

@@ -43,6 +43,8 @@ export async function savePutaway(input: {
   productId: string | null;
   productName: string | null;
   qty: number;
+  /** „უვადო“ was chosen; otherwise a date is required. */
+  noExpiry?: boolean;
   expiry: string;
   shelf: string;
   photoPath: string | null;
@@ -57,7 +59,9 @@ export async function savePutaway(input: {
   if (!Number.isFinite(qty) || qty <= 0) return { error: 'ჩაწერე რაოდენობა.' };
   if (qty > 1_000_000) return { error: 'რაოდენობა ძალიან დიდია.' };
   let expiry: string | null = null;
-  if (input.expiry.trim()) {
+  if (input.noExpiry === false && !input.expiry.trim())
+    return { error: 'აირჩიე ვადის თარიღი ან „უვადო“.' };
+  if (!input.noExpiry && input.expiry.trim()) {
     expiry = parseExpiry(input.expiry);
     if (!expiry) return { error: 'ვადა ვერ გავიგე — ჩაწერე ასე: 05.03.2027' };
   }
