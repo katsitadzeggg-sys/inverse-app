@@ -134,6 +134,12 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       icon: 'users',
       active: pathname.startsWith('/manage/team') || pathname.startsWith('/manage/users'),
     },
+    {
+      href: '/manage/billing',
+      label: 'გამოწერა',
+      icon: 'list',
+      active: pathname.startsWith('/manage/billing'),
+    },
     ...(platform
       ? [
           {
@@ -142,13 +148,20 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
             icon: 'building' as const,
             active:
               pathname.startsWith('/manage/platform') &&
-              !pathname.startsWith('/manage/platform/tree'),
+              !pathname.startsWith('/manage/platform/tree') &&
+              !pathname.startsWith('/manage/platform/billing'),
           },
           {
             href: '/manage/platform/tree',
             label: 'აპის სტრუქტურა',
             icon: 'tree' as const,
             active: pathname.startsWith('/manage/platform/tree'),
+          },
+          {
+            href: '/manage/platform/billing',
+            label: 'ინვოისები',
+            icon: 'list' as const,
+            active: pathname.startsWith('/manage/platform/billing'),
           },
         ]
       : []),
