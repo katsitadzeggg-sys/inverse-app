@@ -8,8 +8,8 @@ import { cancelPutaway, type ListedLine, type Site } from './actions';
 
 const DAYS = [
   { n: 1, label: 'დღეს' },
-  { n: 7, label: '7 დღე' },
-  { n: 30, label: '30 დღე' },
+  { n: 7, label: 'ბოლო 7 დღე' },
+  { n: 30, label: 'ბოლო 30 დღე' },
 ];
 
 /** What was put away: newest first; a wrong line is cancelled, not deleted. */
@@ -35,6 +35,12 @@ export default function PutawayList({
 
   return (
     <section className="grid gap-3">
+      <div>
+        <h2 className="text-lg font-semibold">📋 რა დაიდო</h2>
+        <p className="text-sm text-ink-soft">
+          ქვემოთ — უკვე დადებული პროდუქტები. აირჩიე პერიოდი და საწყობი.
+        </p>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {DAYS.map((d) => (
           <Link
