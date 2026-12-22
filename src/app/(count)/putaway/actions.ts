@@ -4,7 +4,16 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { findProducts, matchShelf, type ProductHit } from '@/app/(count)/count/actions';
 import { tidyShelf } from '@/lib/shelf-code';
-import { fifoHint, fifoText, parseExpiry, type PutawayLine } from '@/lib/putaway';
+import {
+  expiryKind,
+  fifoHint,
+  fifoText,
+  parseExpiry,
+  suggestShelves,
+  type PutawayLine,
+  type ShelfSeen,
+  type ShelfTip,
+} from '@/lib/putaway';
 
 /**
  * 📥 Putaway (Giorgi, 19.12): a module of its own. It writes only to
@@ -33,6 +42,129 @@ export async function putawaySites(): Promise<Site[]> {
 export async function putawayProduct(code: string): Promise<ProductHit | null> {
   const hits = await findProducts(code, { partial: false });
   return hits.length === 1 ? hits[0]! : (hits[0] ?? null);
+}
+
+export type PutawayHints = { shelves: ShelfTip[]; expiry: 'dated' | 'none' | null };
+
+/**
+ * After a scan (Giorgi, 22.12): where this product usually sits in this
+ * warehouse — earlier putaways and counts — and whether it carries an expiry.
+ * Reads only; this company's rows only (filter + RLS).
+ */
+export async function putawayHints(input: {
+  siteId: string;
+  productId: string | null;
+  codes: string[];
+}): Promise<PutawayHints> {
+  const session = await requireSession();
+  const company = session.company.id;
+  const supabase = await createClient();
+  const site = (await putawaySites()).find((s) => s.id === input.siteId);
+  const codes = [...new Set(input.codes.map((c) => c.trim()).filter(Boolean))].slice(0, 20);
+  const pid = input.productId;
+  if (!codes.length && !pid) return { shelves: [], expiry: null };
+
+  let put = supabase
+    .from('putaways')
+    .select('site_id, shelf, qty, expiry, created_at')
+    .eq('company_id', company)
+    .is('voided_at', null)
+    .order('created_at', { ascending: false })
+    .limit(200);
+  put = pid ? put.eq('product_id', pid) : put.in('barcode', codes);
+
+  const [puts, dated, moves, takes] = await Promise.all([
+    put,
+    pid
+      ? supabase
+          .from('stocktake_entries')
+          .select('id')
+          .eq('company_id', company)
+          .eq('product_id', pid)
+          .not('expiry_date', 'is', null)
+          .limit(1)
+      : Promise.resolve({ data: [] }),
+    codes.length
+      ? supabase
+          .from('expiry_movements')
+          .select('expiry, no_expiry')
+          .eq('company_id', company)
+          .in('barcode', codes)
+          .limit(50)
+      : Promise.resolve({ data: [] }),
+    site && pid
+      ? supabase
+          .from('stocktakes')
+          .select('id, count_date, created_at')
+          .eq('company_id', company)
+          .eq('branch', site.name)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  type Put = {
+    site_id: string | null;
+    shelf: string;
+    qty: number;
+    expiry: string | null;
+    created_at: string;
+  };
+  const putRows = (puts.data ?? []) as Put[];
+  const seen: ShelfSeen[] = putRows
+    .filter((r) => site && r.site_id === site.id)
+    .map((r) => ({
+      shelf: r.shelf,
+      at: r.created_at,
+      from: 'putaway' as const,
+      qty: Number(r.qty),
+    }));
+
+  // Counts of this product on shelves of this warehouse's stocktakes.
+  const st = (takes.data ?? []) as { id: string; count_date: string | null; created_at: string }[];
+  if (pid && st.length) {
+    const when = new Map(st.map((t) => [t.id, t.count_date ?? t.created_at]));
+    const { data: ent } = await supabase
+      .from('stocktake_entries')
+      .select('stocktake_id, location_id, quantity')
+      .eq('company_id', company)
+      .eq('product_id', pid)
+      .in(
+        'stocktake_id',
+        st.map((t) => t.id),
+      )
+      .not('location_id', 'is', null)
+      .limit(500);
+    const rows = (ent ?? []) as { stocktake_id: string; location_id: string; quantity: number }[];
+    const locIds = [...new Set(rows.map((r) => r.location_id))];
+    const { data: locs } = locIds.length
+      ? await supabase
+          .from('locations')
+          .select('id, code')
+          .eq('company_id', company)
+          .in('id', locIds)
+      : { data: [] };
+    const code = new Map(
+      ((locs ?? []) as { id: string; code: string }[]).map((l) => [l.id, l.code]),
+    );
+    for (const r of rows) {
+      const c = code.get(r.location_id);
+      if (c)
+        seen.push({
+          shelf: c,
+          at: when.get(r.stocktake_id) ?? '',
+          from: 'count',
+          qty: Number(r.quantity),
+        });
+    }
+  }
+
+  const marks = [
+    ...((dated.data ?? []) as unknown[]).map(() => ({ dated: true })),
+    ...putRows.map((r) => ({ dated: !!r.expiry })),
+    ...((moves.data ?? []) as { expiry: string | null; no_expiry: boolean }[])
+      .filter((m) => m.expiry || m.no_expiry)
+      .map((m) => ({ dated: !!m.expiry })),
+  ];
+  return { shelves: suggestShelves(seen), expiry: expiryKind(marks) };
 }
 
 export type SaveResult = { error?: string; ok?: boolean; fifo?: string | null; shelf?: string };

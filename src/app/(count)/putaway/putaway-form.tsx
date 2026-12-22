@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import Scanner from '../count/scanner';
+import { ddmmyyyy } from '@/lib/putaway';
 import type { ProductHit } from '../count/actions';
-import { putawayProduct, savePutaway, type Site } from './actions';
+import { putawayHints, putawayProduct, savePutaway, type PutawayHints, type Site } from './actions';
 
 const SITE_KEY = 'inv_putaway_site';
 
@@ -127,6 +128,7 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
   const [hasExpiry, setHasExpiry] = useState(false); // false: „უვადო“
   const [expiry, setExpiry] = useState('');
   const [changeSite, setChangeSite] = useState(false);
+  const [hints, setHints] = useState<PutawayHints | null>(null);
   const [shelf, setShelf] = useState('');
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
@@ -171,10 +173,24 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
     const c = text.trim();
     setCode(c);
     setProduct(undefined);
+    setHints(null);
     if (!c) return;
     start(async () => {
-      setProduct(await putawayProduct(c));
+      const p = await putawayProduct(c);
+      setProduct(p);
       qtyRef.current?.focus();
+      // Where it usually sits, and whether it carries an expiry (Giorgi, 22.12).
+      const h = await putawayHints({
+        siteId,
+        productId: p?.id ?? null,
+        codes: [c, p?.barcode ?? '', ...(p?.codes ?? [])],
+      }).catch(() => null);
+      setHints(h);
+      if (h?.expiry === 'dated') {
+        setHasExpiry(true);
+        setExpiry((e) => e || today());
+        navigator.vibrate?.([80, 60, 80]);
+      }
     });
   }
 
@@ -207,6 +223,7 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
       setMsg({ ok: `✓ დადებულია თაროზე ${r.shelf}`, warn: r.fifo });
       setCode('');
       setProduct(undefined);
+      setHints(null);
       setQty('');
       setHasExpiry(false);
       setExpiry('');
@@ -263,6 +280,7 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
           onChange={(e) => {
             setCode(e.target.value);
             setProduct(undefined);
+            setHints(null);
           }}
           onBlur={() => code && product === undefined && lookup(code)}
           onKeyDown={(e) => e.key === 'Enter' && lookup(code)}
@@ -273,6 +291,42 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
               ? [product.name, product.variant].filter(Boolean).join(' ')
               : '⚠ კატალოგში არ არის — ჩაიწერება ახალ პროდუქტად, სახელს მენეჯერი დაადასტურებს.'}
           </p>
+        )}
+        {hints?.expiry === 'dated' && (
+          <p className="rounded-control border-2 border-mismatch px-3 py-2 font-semibold text-mismatch">
+            ⏳ ვადიანი პროდუქტია — ვადა არ დაგავიწყდეს!
+          </p>
+        )}
+        {hints?.expiry === 'none' && <p className="text-sm text-ink-soft">უვადო პროდუქტია.</p>}
+        {hints && (
+          <div className="rounded-control border border-rule-strong bg-paper px-3 py-2 text-sm">
+            {hints.shelves.length ? (
+              <>
+                <span className="font-semibold">📍 მისი ადგილი:</span>
+                <span className="mt-1 flex flex-wrap gap-2">
+                  {hints.shelves.map((t) => (
+                    <button
+                      key={t.shelf}
+                      type="button"
+                      onClick={() => setShelf(t.shelf)}
+                      className={`rounded-control border px-3 py-1.5 text-base font-semibold ${
+                        shelf.trim().toUpperCase() === t.shelf
+                          ? 'border-match bg-match text-white'
+                          : 'border-rule-strong bg-paper-sunk'
+                      }`}
+                    >
+                      {t.shelf}
+                      <span className="ml-1 text-xs font-normal opacity-70">
+                        {t.from === 'putaway' ? 'დადება' : 'დათვლა'} {ddmmyyyy(t.last)}
+                      </span>
+                    </button>
+                  ))}
+                </span>
+              </>
+            ) : (
+              <span className="text-ink-soft">📍 ამ საწყობში მისი თარო ჯერ არ ვიცით.</span>
+            )}
+          </div>
         )}
       </div>
 

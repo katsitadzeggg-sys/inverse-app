@@ -85,3 +85,37 @@ export function parseExpiry(text: string): string | null {
   if (y < 2000 || y > 2100) return null;
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
+
+/** Where this product was seen before in the same warehouse. */
+export type ShelfSeen = { shelf: string; at: string; from: 'putaway' | 'count'; qty: number };
+export type ShelfTip = { shelf: string; last: string; from: 'putaway' | 'count'; qty: number };
+
+/**
+ * Suggested shelves at putaway (Giorgi, 22.12): the shelves the product was
+ * last put on or counted on in this warehouse, most recent first, up to `max`.
+ */
+export function suggestShelves(seen: ShelfSeen[], max = 3): ShelfTip[] {
+  const best = new Map<string, ShelfTip>();
+  for (const s of seen) {
+    const key = s.shelf.trim().toUpperCase();
+    if (!key || !(s.qty > 0)) continue;
+    const day = s.at.slice(0, 10);
+    const had = best.get(key);
+    if (!had || day > had.last) best.set(key, { shelf: key, last: day, from: s.from, qty: s.qty });
+    else if (day === had.last) had.qty += s.qty;
+  }
+  // Latest day first; on the same day, the shelf that held more.
+  return [...best.values()]
+    .sort((a, b) => (a.last === b.last ? b.qty - a.qty : a.last < b.last ? 1 : -1))
+    .slice(0, max);
+}
+
+/**
+ * Does the product carry an expiry date? 'dated' when any earlier record had
+ * one (counts, putaways, purchase files); 'none' when the records say „უვადო“
+ * only; null when nothing is known.
+ */
+export function expiryKind(marks: { dated: boolean }[]): 'dated' | 'none' | null {
+  if (!marks.length) return null;
+  return marks.some((m) => m.dated) ? 'dated' : 'none';
+}
