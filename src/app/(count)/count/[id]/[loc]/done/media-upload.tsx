@@ -2,25 +2,8 @@
 
 import { photoQuality } from '@/lib/photo-quality';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { LIVE_KEY } from './live-camera';
-
-function readLive() {
-  try {
-    return localStorage.getItem(LIVE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-function subscribeLive(cb: () => void) {
-  window.addEventListener(LIVE_KEY, cb);
-  window.addEventListener('storage', cb);
-  return () => {
-    window.removeEventListener(LIVE_KEY, cb);
-    window.removeEventListener('storage', cb);
-  };
-}
 
 // Loaded only when opened: the model is heavy.
 const LiveCamera = dynamic(() => import('./live-camera'), { ssr: false });
@@ -100,18 +83,10 @@ export default function MediaUpload({
   // waits until the first is uploaded").
   const inFlight = useRef(0);
   const [uploading, setUploading] = useState(0);
-  // The live camera: on/off per phone, one tap back to the phone's own camera.
-  const liveOn = useSyncExternalStore(subscribeLive, readLive, () => false);
-  const live = liveAllowed && liveOn;
+  // The live camera: its own big button, managers only (Giorgi, 22.12).
   const [liveOpen, setLiveOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const phoneCam = useRef<HTMLInputElement>(null);
-  function toggleLive() {
-    try {
-      localStorage.setItem(LIVE_KEY, live ? '0' : '1');
-    } catch {}
-    window.dispatchEvent(new Event(LIVE_KEY));
-  }
   const [error, setError] = useState<string | null>(null);
   // The last saved shot: a green frame and a line confirm it (Giorgi, 16.12).
   const [saved, setSaved] = useState<{
@@ -291,14 +266,17 @@ export default function MediaUpload({
 
   return (
     <section className="grid gap-2">
-      <div className="grid grid-cols-2 gap-2">
-        {live ? (
-          <button type="button" className={button} onClick={() => setLiveOpen(true)}>
-            🟩 ფოტო
-          </button>
-        ) : (
-          <button type="button" className={button} onClick={() => setGuideOpen(true)}>
-            📷 ფოტო
+      <div className={`grid gap-2 ${liveAllowed ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        <button type="button" className={button} onClick={() => setGuideOpen(true)}>
+          📷 ფოტო
+        </button>
+        {liveAllowed && (
+          <button
+            type="button"
+            className={`${button} border-[#2fbf71] text-[#1f8a50]`}
+            onClick={() => setLiveOpen(true)}
+          >
+            🟩 ცოცხალი
           </button>
         )}
         {/* The phone's own camera: when the in-app one cannot open. */}
@@ -329,17 +307,6 @@ export default function MediaUpload({
           />
         </label>
       </div>
-      {liveAllowed && (
-        <button
-          type="button"
-          onClick={toggleLive}
-          className="justify-self-center text-xs text-ink-soft underline underline-offset-2"
-        >
-          {live
-            ? '🟩 ცოცხალი კამერა ჩართულია · გამორთვა'
-            : 'ცოცხალი კამერის ჩართვა (ჩარჩოები ეკრანზე)'}
-        </button>
-      )}
       {guideOpen && (
         <GuideCamera
           asset={!!assetCheckId}
