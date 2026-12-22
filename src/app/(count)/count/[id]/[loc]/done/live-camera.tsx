@@ -14,6 +14,14 @@ const GOODS = new Set(['bottle', 'cup', 'wine glass', 'vase', 'bowl', 'book', 's
 type Box = { x: number; y: number; w: number; h: number; score: number };
 type Detect = (v: HTMLVideoElement) => Promise<Box[]>;
 
+/** Gives up after `ms`: on the iPhone the phone model can hang without an error (22.12). */
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, no) => setTimeout(() => no(new Error(`timeout ${ms} ms`)), ms)),
+  ]);
+}
+
 /** A small JPEG of the frame, for the server. */
 async function smallJpeg(v: HTMLVideoElement, k: number): Promise<string> {
   const c = document.createElement('canvas');
@@ -31,18 +39,25 @@ async function smallJpeg(v: HTMLVideoElement, k: number): Promise<string> {
  * fail. Each is tried on a test frame before it is used, so a failure shows
  * here and not as an empty camera. `name` says which one runs.
  */
-async function loadDetector(v: HTMLVideoElement): Promise<{ detect: Detect; name: string }> {
+async function loadDetector(
+  v: HTMLVideoElement,
+  say: (s: string) => void,
+): Promise<{ detect: Detect; name: string }> {
   const modelId = process.env.NEXT_PUBLIC_SHELF_MODEL_ID;
   const key = process.env.NEXT_PUBLIC_ROBOFLOW_PUBLISHABLE_KEY;
   // The camera gives up to 4K; the model works on a small picture anyway.
   const scale = (max: number) => Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
   if (modelId && key) {
+    say('მოდელს ვტვირთავ ტელეფონზე…');
     try {
+      // Loading, the first frame included: 10 s, then the server.
+      const started = Date.now();
       const { InferenceEngine } = await import('inferencejs');
       const engine = new InferenceEngine();
-      const worker = await engine.startWorkerByModelId(modelId, key, [
-        { scoreThreshold: 0.4, maxNumBoxes: 300 },
-      ]);
+      const worker = await within(
+        engine.startWorkerByModelId(modelId, key, [{ scoreThreshold: 0.4, maxNumBoxes: 300 }]),
+        10_000,
+      );
       const detect: Detect = async (vv) => {
         const k = scale(1280);
         const frame = await createImageBitmap(vv, {
@@ -74,7 +89,7 @@ async function loadDetector(v: HTMLVideoElement): Promise<{ detect: Detect; name
             }))
         );
       };
-      await detect(v);
+      await within(detect(v), Math.max(2_000, 10_000 - (Date.now() - started)));
       return { detect, name: 'ტელეფონზე' };
     } catch (e) {
       console.warn('Shelf model did not run on the phone; trying the server.', e);
@@ -92,13 +107,15 @@ async function loadDetector(v: HTMLVideoElement): Promise<{ detect: Detect; name
       const { boxes } = (await res.json()) as { boxes: Box[] };
       return boxes.map((b) => ({ x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k, score: b.score }));
     };
+    say('მოდელს ვრთავ სერვერზე…');
     try {
-      await detect(v);
+      await within(detect(v), 15_000);
       return { detect, name: 'სერვერზე' };
     } catch (e) {
       console.warn('Shelf model on the server failed; using the general one.', e);
     }
   }
+  say('ზოგად მოდელს ვტვირთავ…');
   const tf = await import('@tensorflow/tfjs');
   try {
     await tf.ready();
@@ -188,7 +205,7 @@ export default function LiveCamera({
         v.srcObject = stream;
         await v.play();
         setStatus('მოდელს ვტვირთავ…');
-        const { detect, name } = await loadDetector(v);
+        const { detect, name } = await loadDetector(v, setStatus);
         setEngine(name);
         if (stopped) return;
         setStatus('');
