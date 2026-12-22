@@ -74,6 +74,22 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
     roomAssets = (data ?? []).map((a) => ({ ...a, media: n.get(a.id) ?? 0 }));
   }
 
+  // What the counter counted on this shelf: the live camera compares its own
+  // count with it and goes green only when they agree (Giorgi, 22.12).
+  // Read only; row-level security keeps it to the caller's company.
+  let shelfCounted: number | null = null;
+  if (!isAssets) {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from('stocktake_entries')
+      .select('quantity')
+      .eq('stocktake_id', id)
+      .eq('location_id', loc)
+      .limit(5000)
+      .returns<{ quantity: number }[]>();
+    shelfCounted = (data ?? []).reduce((s, r) => s + Number(r.quantity ?? 0), 0);
+  }
+
   return (
     <div className="grid gap-5">
       <div>
@@ -202,6 +218,7 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
           branch={st.branch}
           shelf={location.code}
           items={shelfShots}
+          shelfCounted={shelfCounted}
         />
       )}
 

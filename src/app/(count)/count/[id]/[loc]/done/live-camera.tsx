@@ -87,18 +87,27 @@ async function loadDetector(): Promise<Detect> {
  * time), and the camera stays open for the next one.
  */
 export default function LiveCamera({
+  expected = null,
   onShot,
   onClose,
 }: {
+  /** What the counter counted on this shelf; frames go green only when the camera agrees. */
+  expected?: number | null;
   onShot: (file: File) => void;
   onClose: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [count, setCount] = useState<number | null>(null);
-  const [seen, setSeen] = useState(0);
+  const [, setSeen] = useState(0);
   const [status, setStatus] = useState('კამერას ვრთავ…');
   const [flash, setFlash] = useState(0);
+  // Read inside the drawing loop, which is set up once.
+  const expectedRef = useRef(expected);
+  useEffect(() => {
+    expectedRef.current = expected;
+  }, [expected]);
+  const restart = useRef<() => void>(() => {});
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -112,6 +121,12 @@ export default function LiveCamera({
       threshold: thresholdFrom(process.env.NEXT_PUBLIC_LIVE_THRESHOLD),
     });
     let tracks: Track[] = [];
+    restart.current = () => {
+      tracker.reset();
+      tracks = [];
+      setCount(0);
+      setSeen(0);
+    };
 
     (async () => {
       try {
@@ -156,8 +171,12 @@ export default function LiveCamera({
             const y = oy + b.y * s;
             const bw = b.w * s;
             const bh = b.h * s;
-            // Green: confirmed and counted. Yellow: seen, not sure enough yet.
-            const rgb = tr.confirmed ? '47,191,113' : '240,180,41';
+            // Green only when the camera's count agrees with the counter's
+            // (Giorgi, 22.12). White: sure of it, counts don't agree (yet).
+            // Yellow: seen, not sure enough.
+            const exp = expectedRef.current;
+            const agree = exp != null && exp > 0 && tracker.count === exp;
+            const rgb = !tr.confirmed ? '240,180,41' : agree ? '47,191,113' : '255,255,255';
             g.strokeStyle = `rgba(${rgb},0.95)`;
             g.lineWidth = 2;
             g.strokeRect(x, y, bw, bh);
@@ -208,6 +227,8 @@ export default function LiveCamera({
     };
   }, []);
 
+  const agree = expected != null && expected > 0 && count === expected;
+
   // A frame grabbed from moving video can be blurred (Vera BB1, 03.12: 2 of 5):
   // several frames are taken a moment apart and the sharpest one is kept.
   async function shoot() {
@@ -254,9 +275,26 @@ export default function LiveCamera({
           />
         )}
         <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/70 to-transparent p-3 text-white">
-          <span className="rounded-full bg-black/60 px-3 py-1 text-sm font-semibold">
-            {count == null ? '…' : `დათვლილი: ${count} · ჩანს: ${seen}`}
+          <span
+            className={`rounded-full px-3 py-1 text-sm font-semibold ${
+              agree ? 'bg-[#2fbf71] text-white' : 'bg-black/60'
+            }`}
+          >
+            {count == null
+              ? '…'
+              : agree
+                ? `✓ ემთხვევა: ${count}`
+                : expected != null
+                  ? `კამერა: ${count} · აღმწერი: ${expected}`
+                  : `კამერა: ${count}`}
           </span>
+          <button
+            type="button"
+            onClick={() => restart.current()}
+            className="rounded-full bg-black/60 px-3 py-2 text-sm font-semibold"
+          >
+            ↺ თავიდან
+          </button>
           <button
             type="button"
             onClick={onClose}
@@ -281,9 +319,8 @@ export default function LiveCamera({
         />
       </div>
       <p className="bg-black pb-4 text-center text-xs text-white/60">
-        მწვანე — დარწმუნებით ნანახი (≥
-        {Math.round(thresholdFrom(process.env.NEXT_PUBLIC_LIVE_THRESHOLD) * 100)}%), ერთხელ ითვლება;
-        ყვითელი — ჯერ არა. პროდუქტებს გადაღების მერე შემოწმება ცნობს.
+        მწვანე — კამერის რაოდენობა ემთხვევა აღმწერის დათვლილს; თეთრი — ჯერ არ ემთხვევა; ყვითელი —
+        კამერა დარწმუნებული არ არის. თუ თაროს გადაადგილებისას რიცხვი აირია — „↺ თავიდან“.
       </p>
     </div>
   );

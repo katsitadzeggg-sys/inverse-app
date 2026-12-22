@@ -64,7 +64,10 @@ export default function MediaUpload({
   onUploaded,
   liveAllowed = false,
   initialFiles,
+  shelfCounted = null,
 }: {
+  /** What the counter counted on this shelf; the live camera checks against it. */
+  shelfCounted?: number | null;
   stocktakeId: string;
   locationId: string;
   companyId: string;
@@ -349,7 +352,11 @@ export default function MediaUpload({
         />
       )}
       {liveOpen && (
-        <LiveCamera onShot={(f) => upload(f, 'photo')} onClose={() => setLiveOpen(false)} />
+        <LiveCamera
+          expected={shelfCounted}
+          onShot={(f) => upload(f, 'photo')}
+          onClose={() => setLiveOpen(false)}
+        />
       )}
       {weak && (
         <div className="grid gap-2 rounded-control border-2 border-review p-3 text-center">
