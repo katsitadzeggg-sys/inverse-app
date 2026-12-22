@@ -4,7 +4,7 @@
 
 ახალი სესია: ჯერ ეს ფაილი წაიკითხე. სესიის ბოლოს განაახლე (რა გაკეთდა / რა არის შემდეგი).
 
-## 22.12 — გამოწერა და ინვოისები (ბრენჩი billing; მიგრაცია 0094 მომზადებულია, **არ არის გაშვებული**)
+## 22.12 — გამოწერა და ინვოისები (main; **მიგრაცია 0094 გაშვებულია 23.12, Giorgi-ს „კი“**, შემოწმდა)
 
 - Giorgi-ს „მიდი“: გვერდი „გამოწერა“ + ინვოისების თანმიმდევრული ნომრები.
 - 0094_billing.sql: company_billing (ფასი კლიენტზე, მყიდველის მონაცემები), invoices (INV-YYYY-NNNN, უწყვეტი ნომერი წელიწადში invoice_counters-ით), ფუნქციები my_billing, set_billing_details (owner/admin), platform_set_billing, issue_invoice, set_invoice_status, platform_billing (მხოლოდ platform admin). პირდაპირი insert/update/delete არავის; წაშლა არ არის — გაუქმება.
