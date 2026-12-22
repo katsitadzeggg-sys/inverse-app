@@ -40,7 +40,7 @@ export async function matchAssetPhotos({
   client ??= new Anthropic({ apiKey: anthropicApiKey() });
   const response = await client.messages.parse({
     model: IDENTIFY_MODEL,
-    max_tokens: 500,
+    max_tokens: 3000,
     system:
       'You check photos taken during a fixed-asset count against the register line the label points to. ' +
       'Register names are short and informal (e.g. "HP Monitors", "სავარძელი ბადის ზედაპირით"); ' +

@@ -10,7 +10,7 @@ import { logAiUsage } from '@/lib/ai-usage';
 
 export type ChatTurn = { role: 'user' | 'assistant'; text: string };
 
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-6';
 const MAX_ROUNDS = 8;
 
 let client: Anthropic | undefined;
@@ -51,7 +51,7 @@ export async function askAssistant(
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const res = await client.messages.create({
         model: MODEL,
-        max_tokens: 2000,
+        max_tokens: 8000,
         system,
         tools: TOOLS,
         messages,

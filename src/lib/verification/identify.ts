@@ -5,7 +5,7 @@ import { anthropicApiKey } from '@/lib/env';
 import type { SupportedImageType } from './analyze';
 
 /** Fast enough to answer while the counter waits at the shelf. */
-export const IDENTIFY_MODEL = 'claude-sonnet-5-5';
+export const IDENTIFY_MODEL = 'claude-sonnet-5-6';
 
 export const IdentifySchema = z.object({
   label_text: z
@@ -66,7 +66,7 @@ export async function identifyProduct({
     .join('\n');
   const response = await client.messages.parse({
     model: IDENTIFY_MODEL,
-    max_tokens: 1500,
+    max_tokens: 4000,
     system:
       'You identify a single retail or warehouse product from a phone photo for a stocktake. ' +
       'Read the printed text exactly; do not invent text you cannot see. ' +

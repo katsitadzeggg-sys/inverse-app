@@ -45,7 +45,7 @@ export async function readAssetPhoto({
   client ??= new Anthropic({ apiKey: anthropicApiKey() });
   const response = await client.messages.parse({
     model: IDENTIFY_MODEL,
-    max_tokens: 600,
+    max_tokens: 3000,
     system:
       'You read a phone photo of a company fixed asset (furniture, equipment, a vehicle, its label or rating plate) for an asset count. ' +
       'Copy brand, model and serial exactly as printed; never invent characters you cannot read. ' +
