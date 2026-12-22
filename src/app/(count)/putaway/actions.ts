@@ -4,6 +4,9 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { findProducts, matchShelf, type ProductHit } from '@/app/(count)/count/actions';
 import { tidyShelf } from '@/lib/shelf-code';
+import { logAiUsage } from '@/lib/ai-usage';
+import { IDENTIFY_MODEL } from '@/lib/verification/identify';
+import { estimateShelfFill } from '@/lib/verification/shelf-fill';
 import {
   expiryKind,
   fifoHint,
@@ -24,6 +27,30 @@ import {
 const isManager = (role: string) => role === 'owner' || role === 'admin';
 const MISSING = 'მოდული ჯერ არ არის ჩართული (მიგრაცია 0093) — მიმართე მენეჯერს.';
 const missingTable = (msg?: string) => !!msg && /putaways/.test(msg) && /exist|schema/i.test(msg);
+/** shelf_fill arrives with migration 0095; before it, fill is simply not known. */
+const noFillTable = (msg?: string) => !!msg && /shelf_fill/.test(msg) && /exist|schema/i.test(msg);
+
+/** The latest fill (0–100) of every shelf of a warehouse that has one. */
+async function latestFill(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  company: string,
+  siteId: string,
+): Promise<Map<string, number>> {
+  const { data, error } = await supabase
+    .from('shelf_fill')
+    .select('shelf, fill_pct, created_at')
+    .eq('company_id', company)
+    .eq('site_id', siteId)
+    .order('created_at', { ascending: false })
+    .limit(5000);
+  const out = new Map<string, number>();
+  if (error) return out; // before 0095, or a passing error: no fill shown
+  for (const r of (data ?? []) as { shelf: string; fill_pct: number }[]) {
+    const k = r.shelf.trim().toUpperCase();
+    if (!out.has(k)) out.set(k, r.fill_pct);
+  }
+  return out;
+}
 
 export type Site = { id: string; name: string };
 
@@ -44,7 +71,12 @@ export async function putawayProduct(code: string): Promise<ProductHit | null> {
   return hits.length === 1 ? hits[0]! : (hits[0] ?? null);
 }
 
-export type PutawayHints = { shelves: ShelfTip[]; expiry: 'dated' | 'none' | null };
+export type PutawayHints = {
+  shelves: (ShelfTip & { fill?: number })[];
+  expiry: 'dated' | 'none' | null;
+  /** When its usual shelves are full: the emptiest known shelf of the same rack. */
+  roomy?: { shelf: string; fill: number } | null;
+};
 
 /**
  * After a scan (Giorgi, 22.12): where this product usually sits in this
@@ -164,10 +196,27 @@ export async function putawayHints(input: {
       .filter((m) => m.expiry || m.no_expiry)
       .map((m) => ({ dated: !!m.expiry })),
   ];
-  return { shelves: suggestShelves(seen), expiry: expiryKind(marks) };
+  const tips = suggestShelves(seen);
+  const fill = site ? await latestFill(supabase, company, site.id) : new Map<string, number>();
+  const shelves = tips.map((t) => ({ ...t, fill: fill.get(t.shelf) }));
+  // Usual shelves all full (≥ 80 %): offer the emptiest known shelf of the same rack.
+  let roomy: PutawayHints['roomy'] = null;
+  if (shelves.length && shelves.every((t) => (t.fill ?? 0) >= 80)) {
+    const rack = shelves[0]!.shelf.match(/^[A-Zა-ჰ]+/)?.[0];
+    for (const [k, v] of fill)
+      if (rack && k.startsWith(rack) && v < 60 && (!roomy || v < roomy.fill))
+        roomy = { shelf: k, fill: v };
+  }
+  return { shelves, expiry: expiryKind(marks), roomy };
 }
 
-export type SaveResult = { error?: string; ok?: boolean; fifo?: string | null; shelf?: string };
+export type SaveResult = {
+  error?: string;
+  ok?: boolean;
+  fifo?: string | null;
+  shelf?: string;
+  id?: string;
+};
 
 export async function savePutaway(input: {
   siteId: string;
@@ -181,6 +230,8 @@ export async function savePutaway(input: {
   shelf: string;
   photoPath: string | null;
   note: string;
+  /** How full the shelf is now, 0–100, if the receiver tapped it. */
+  fill?: number | null;
 }): Promise<SaveResult> {
   const session = await requireSession();
   if (!session.canWrite) return { error: 'ჩაწერის უფლება არ გაქვს.' };
@@ -233,26 +284,42 @@ export async function savePutaway(input: {
     );
   }
 
-  const { error } = await supabase.from('putaways').insert({
-    company_id: company,
-    site_id: site.id,
-    site_name: site.name,
-    product_id: input.productId,
-    barcode,
-    product_name: input.productName?.slice(0, 300) || null,
-    qty,
-    expiry,
-    location_id: loc?.id ?? null,
-    shelf,
-    photo_path: photo,
-    note: input.note.trim().slice(0, 500) || null,
-    created_by: session.userId,
-  });
+  const { data: row, error } = await supabase
+    .from('putaways')
+    .insert({
+      company_id: company,
+      site_id: site.id,
+      site_name: site.name,
+      product_id: input.productId,
+      barcode,
+      product_name: input.productName?.slice(0, 300) || null,
+      qty,
+      expiry,
+      location_id: loc?.id ?? null,
+      shelf,
+      photo_path: photo,
+      note: input.note.trim().slice(0, 500) || null,
+      created_by: session.userId,
+    })
+    .select('id')
+    .single<{ id: string }>();
   if (error) {
     if (missingTable(error.message)) return { error: MISSING };
     return { error: `ვერ შეინახა: ${error.message}` };
   }
-  return { ok: true, fifo, shelf };
+  // The receiver's own reading of how full the shelf now is.
+  if (input.fill != null && Number.isInteger(input.fill) && input.fill >= 0 && input.fill <= 100)
+    await supabase.from('shelf_fill').insert({
+      company_id: company,
+      site_id: site.id,
+      shelf,
+      location_id: loc?.id ?? null,
+      fill_pct: input.fill,
+      source: 'manual',
+      putaway_id: row.id,
+      created_by: session.userId,
+    });
+  return { ok: true, fifo, shelf, id: row.id };
 }
 
 export type ListedLine = PutawayLine & {
@@ -335,4 +402,123 @@ export async function cancelPutaway(id: string): Promise<{ error?: string }> {
   if (error) return { error: error.message };
   if (!data?.length) return { error: 'გაუქმება შეუძლია ჩამწერს ან მენეჯერს.' };
   return {};
+}
+
+/**
+ * 📊 After a putaway with a photo and no reading tapped: estimate how full the
+ * shelf is from the photo and keep it (Giorgi, 23.12). Called by the form
+ * without waiting, so saving is not slower. Never throws.
+ */
+export async function estimatePutawayFill(putawayId: string): Promise<{ fill?: number }> {
+  try {
+    const session = await requireSession();
+    if (!session.canWrite || !process.env.ANTHROPIC_API_KEY) return {};
+    const company = session.company.id;
+    const supabase = await createClient();
+    const { data: p } = await supabase
+      .from('putaways')
+      .select('id, site_id, shelf, location_id, photo_path')
+      .eq('id', putawayId)
+      .eq('company_id', company)
+      .maybeSingle<{
+        id: string;
+        site_id: string | null;
+        shelf: string;
+        location_id: string | null;
+        photo_path: string | null;
+      }>();
+    if (!p?.photo_path || !p.site_id || !p.photo_path.startsWith(`${company}/putaway/`)) return {};
+    const { data: had, error: fillErr } = await supabase
+      .from('shelf_fill')
+      .select('id')
+      .eq('company_id', company)
+      .eq('putaway_id', p.id)
+      .limit(1);
+    if (fillErr || had?.length) return {}; // before 0095, or already read by hand
+    const { data: blob } = await supabase.storage.from('stocktake-media').download(p.photo_path);
+    if (!blob) return {};
+    const r = await estimateShelfFill(Buffer.from(await blob.arrayBuffer()));
+    await logAiUsage(supabase, 'identify', IDENTIFY_MODEL, r.usage);
+    if (!r.sure) return {};
+    const { error } = await supabase.from('shelf_fill').insert({
+      company_id: company,
+      site_id: p.site_id,
+      shelf: p.shelf,
+      location_id: p.location_id,
+      fill_pct: r.fill_pct,
+      source: 'photo',
+      putaway_id: p.id,
+      created_by: session.userId,
+    });
+    if (error && !noFillTable(error.message))
+      console.error('[inverse-ai] shelf fill', error.message);
+    return error ? {} : { fill: r.fill_pct };
+  } catch (e) {
+    console.error('[inverse-ai] shelf fill', e instanceof Error ? e.message : e);
+    return {};
+  }
+}
+
+export type FillShelf = { id: string; code: string; fill: number | null; tip: boolean };
+
+/**
+ * 📊 The shelves of one warehouse with their latest fill, for the 3D map at
+ * putaway. Shelves come from its stocktakes, putaways and fill readings;
+ * `tips` are the product's usual shelves, lit on the map.
+ */
+export async function shelfFillMap(siteId: string, tips: string[] = []) {
+  const session = await requireSession();
+  const company = session.company.id;
+  const supabase = await createClient();
+  const site = (await putawaySites()).find((s) => s.id === siteId);
+  if (!site) return { site: null, shelves: [] as FillShelf[], layout: null as unknown };
+  const [{ data: siteRow }, { data: takes }, { data: puts }, fill] = await Promise.all([
+    supabase
+      .from('sites')
+      .select('layout')
+      .eq('id', site.id)
+      .eq('company_id', company)
+      .maybeSingle(),
+    supabase.from('stocktakes').select('id').eq('company_id', company).eq('branch', site.name),
+    supabase
+      .from('putaways')
+      .select('shelf')
+      .eq('company_id', company)
+      .eq('site_id', site.id)
+      .limit(5000),
+    latestFill(supabase, company, site.id),
+  ]);
+  const codes = new Set<string>();
+  const ids = ((takes ?? []) as { id: string }[]).map((t) => t.id);
+  if (ids.length) {
+    // Every shelf counted in this warehouse's stocktakes (in pages of 1000).
+    const locIds = new Set<string>();
+    for (let from = 0; from < 20000; from += 1000) {
+      const { data } = await supabase
+        .from('stocktake_entries')
+        .select('location_id')
+        .eq('company_id', company)
+        .in('stocktake_id', ids)
+        .not('location_id', 'is', null)
+        .range(from, from + 999);
+      for (const r of (data ?? []) as { location_id: string }[]) locIds.add(r.location_id);
+      if ((data ?? []).length < 1000) break;
+    }
+    const list = [...locIds];
+    for (let i = 0; i < list.length; i += 300) {
+      const { data } = await supabase
+        .from('locations')
+        .select('code')
+        .eq('company_id', company)
+        .in('id', list.slice(i, i + 300));
+      for (const l of (data ?? []) as { code: string }[]) codes.add(l.code.trim().toUpperCase());
+    }
+  }
+  for (const r of (puts ?? []) as { shelf: string }[]) codes.add(r.shelf.trim().toUpperCase());
+  for (const k of fill.keys()) codes.add(k);
+  const lit = new Set(tips.map((t) => t.trim().toUpperCase()));
+  const shelves: FillShelf[] = [...codes]
+    .filter(Boolean)
+    .map((code) => ({ id: code, code, fill: fill.get(code) ?? null, tip: lit.has(code) }));
+  return { site, shelves, layout: (siteRow as { layout?: unknown } | null)?.layout ?? null };
 }

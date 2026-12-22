@@ -10,6 +10,10 @@ export type Tile = {
   state: 'idle' | 'counting' | 'ok' | 'diff';
   who?: string;
   href?: string;
+  /** Overrides the state colour (e.g. how full a shelf is). */
+  color?: string;
+  /** Overrides the state text on hover. */
+  note?: string;
 };
 
 /** Counted and right — green; a difference — red; still to count — yellow. */
@@ -29,9 +33,19 @@ const STATE: Record<Tile['state'], string> = {
 // Four levels of shelving.
 const LV = 4;
 const LSTEP = 0.62;
-const UH = 0.15 + LV * LSTEP;
+const colorOf = (t: Tile) => t.color ?? COLOR[t.state];
+const noteOf = (t: Tile) => t.note ?? STATE[t.state];
 
-type Sec = { tile: Tile; label: string; x: number; z: number; rack: string; rot: number };
+type Sec = {
+  tile: Tile;
+  label: string;
+  x: number;
+  z: number;
+  rack: string;
+  rot: number;
+  /** In a bay of levels: 1 = bottom. */
+  level?: number;
+};
 type Rack = { k: string; secs: Sec[]; ok: number; diff: number; todo: number };
 
 /** Racks where the warehouse's plan puts them, or laid out by themselves. */
@@ -44,6 +58,7 @@ function layout(tiles: Tile[], plan: SiteLayout | null) {
     z: p.z,
     rack: p.rack,
     rot: p.rot,
+    level: p.level,
   }));
   const racks: Rack[] = keys.map((k) => {
     const list = secs.filter((s) => s.rack === k);
@@ -71,12 +86,15 @@ export default function Map3D({
   lit = [],
   target = null,
   plan: sitePlan = null,
+  legend = null,
 }: {
   rows: { row: string; tiles: Tile[] }[];
   lit?: string[];
   target?: string | null;
   /** The warehouse's own plan of where its racks stand, if drawn. */
   plan?: SiteLayout | null;
+  /** Own colour key instead of the count states (e.g. how full shelves are). */
+  legend?: { color: string; label: string }[] | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const api = useRef<{
@@ -109,6 +127,12 @@ export default function Map3D({
     const el = ref.current;
     if (!el || !plan.secs.length) return;
     const { secs, W, D, planned } = plan;
+    // A bay of levels may be taller than the usual four.
+    const lv = Math.max(LV, ...secs.map((s) => s.level ?? 0));
+    const UH = 0.15 + lv * LSTEP;
+    /** Height and centre of what a section's box covers: its level, or the whole rack. */
+    const boxOf = (s: Sec): [number, number] =>
+      s.level ? [LSTEP, 0.1 + (s.level - 1) * LSTEP + LSTEP / 2] : [UH + 0.1, (UH + 0.1) / 2];
     let disposed = false;
     let cleanup = () => {};
 
@@ -195,7 +219,20 @@ export default function Map3D({
         if (ux !== 0) bake(col, bw, bh, bd, x, y, z);
         else bake(col, bd, bh, bw, x, y, z);
       };
-      for (const s of secs) {
+      // A bay of levels is drawn once, each level in its own shelf's colour
+      // (a level nobody has a code for stays empty).
+      const drawn = new Map<string, { s: Sec; byLevel: Map<number, Sec> }>();
+      secs.forEach((s, i) => {
+        const key = s.level ? `${s.rack}|${s.x}|${s.z}` : `#${i}`;
+        const d = drawn.get(key) ?? { s, byLevel: new Map<number, Sec>() };
+        if (s.level) d.byLevel.set(s.level, s);
+        drawn.set(key, d);
+      });
+      const shades = (col: string) => {
+        const base = new THREE.Color(col);
+        return [0, 0.07, -0.08].map((d) => '#' + base.clone().offsetHSL(0, 0, d).getHexString());
+      };
+      for (const { s, byLevel } of drawn.values()) {
         for (const [a, b] of [
           [-1, -1],
           [-1, 1],
@@ -203,15 +240,16 @@ export default function Map3D({
           [1, 1],
         ])
           put(s, '#2346B8', 0.06, UH, 0.06, a * (SEC / 2 - 0.03), UH / 2, b * (DEP / 2 - 0.03));
-        const base = new THREE.Color(COLOR[s.tile.state]);
-        const cols = [0, 0.07, -0.08].map(
-          (d) => '#' + base.clone().offsetHSL(0, 0, d).getHexString(),
-        );
-        for (let l = 0; l < LV; l++) {
+        const own = shades(colorOf(s.tile));
+        const levels = byLevel.size ? lv : LV;
+        for (let l = 0; l < levels; l++) {
           const y = 0.1 + l * LSTEP;
+          const at = byLevel.size ? byLevel.get(l + 1) : s;
+          const cols = byLevel.size ? (at ? shades(colorOf(at.tile)) : null) : own;
           put(s, '#D8C29A', SEC - 0.06, 0.03, DEP - 0.04, 0, y, 0);
           put(s, '#F26A1B', SEC - 0.06, 0.06, 0.04, 0, y - 0.02, DEP / 2 - 0.02);
           put(s, '#F26A1B', SEC - 0.06, 0.06, 0.04, 0, y - 0.02, -DEP / 2 + 0.02);
+          if (!cols) continue;
           let x = -SEC / 2 + 0.05;
           const end = SEC / 2 - 0.05 - rnd() * 0.25;
           while (x < end) {
@@ -355,7 +393,7 @@ export default function Map3D({
             const img = map.image as HTMLCanvasElement;
             p.scale.set((img.width / img.height) * 0.3, 0.3, 1);
           }
-          p.position.set(s.x, UH + 0.25, s.z);
+          p.position.set(s.x, s.level ? boxOf(s)[1] + 0.1 : UH + 0.25, s.z);
           p.visible = true;
         });
       };
@@ -366,8 +404,9 @@ export default function Map3D({
       const hits = secs.map((s) => {
         const m = new THREE.Mesh(cube, hitMat);
         const along = dirOf(s.rot)[0] !== 0;
-        m.scale.set(along ? SEC : DEP + 0.08, UH + 0.1, along ? DEP + 0.08 : SEC);
-        m.position.set(s.x, (UH + 0.1) / 2, s.z);
+        const [bh, by] = boxOf(s);
+        m.scale.set(along ? SEC : DEP + 0.08, bh, along ? DEP + 0.08 : SEC);
+        m.position.set(s.x, by, s.z);
         m.userData.s = s;
         scene.add(m);
         return m;
@@ -383,8 +422,9 @@ export default function Map3D({
       scene.add(hoverBox);
       const glow = (m: InstanceType<typeof THREE.Mesh>, s: Sec) => {
         const along = dirOf(s.rot)[0] !== 0;
-        m.scale.set(along ? SEC + 0.04 : DEP + 0.12, UH + 0.14, along ? DEP + 0.12 : SEC + 0.04);
-        m.position.set(s.x, (UH + 0.1) / 2, s.z);
+        const [bh, by] = boxOf(s);
+        m.scale.set(along ? SEC + 0.04 : DEP + 0.12, bh + 0.04, along ? DEP + 0.12 : SEC + 0.04);
+        m.position.set(s.x, by, s.z);
       };
 
       const controls = new OrbitControls(camera, renderer.domElement);
@@ -480,7 +520,7 @@ export default function Map3D({
       const onMove = (ev: PointerEvent) => {
         const s = pick(ev);
         setHover(
-          s ? `${s.label} · ${STATE[s.tile.state]}${s.tile.who ? ` · ${s.tile.who}` : ''}` : null,
+          s ? `${s.label} · ${noteOf(s.tile)}${s.tile.who ? ` · ${s.tile.who}` : ''}` : null,
         );
         hoverBox.visible = !!s;
         if (s) glow(hoverBox, s);
@@ -579,15 +619,25 @@ export default function Map3D({
           </button>
         </div>
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-3 rounded-full bg-white/85 px-3 py-1.5 text-xs font-medium">
-          <span className="flex items-center gap-1.5">
-            <i className="h-3 w-3 rounded-sm" style={{ background: COLOR.ok }} /> სწორია
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="h-3 w-3 rounded-sm" style={{ background: COLOR.diff }} /> სხვაობა
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="h-3 w-3 rounded-sm" style={{ background: COLOR.idle }} /> დასათვლელი
-          </span>
+          {legend ? (
+            legend.map((g) => (
+              <span key={g.label} className="flex items-center gap-1.5">
+                <i className="h-3 w-3 rounded-sm" style={{ background: g.color }} /> {g.label}
+              </span>
+            ))
+          ) : (
+            <>
+              <span className="flex items-center gap-1.5">
+                <i className="h-3 w-3 rounded-sm" style={{ background: COLOR.ok }} /> სწორია
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="h-3 w-3 rounded-sm" style={{ background: COLOR.diff }} /> სხვაობა
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="h-3 w-3 rounded-sm" style={{ background: COLOR.idle }} /> დასათვლელი
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -607,17 +657,17 @@ export default function Map3D({
                   {r.k}
                 </b>
                 <span className="flex-1 text-xs text-ink-soft">{r.secs.length} სექცია</span>
-                {r.diff > 0 && (
+                {!legend && r.diff > 0 && (
                   <span className="text-xs font-semibold" style={{ color: COLOR.diff }}>
                     {r.diff}
                   </span>
                 )}
-                {r.ok > 0 && (
+                {!legend && r.ok > 0 && (
                   <span className="text-xs font-semibold" style={{ color: COLOR.ok }}>
                     {r.ok}
                   </span>
                 )}
-                {r.todo > 0 && <span className="text-xs text-ink-faint">{r.todo}</span>}
+                {!legend && r.todo > 0 && <span className="text-xs text-ink-faint">{r.todo}</span>}
               </button>
             </li>
           ))}

@@ -6,7 +6,16 @@ import { createClient } from '@/lib/supabase/client';
 import Scanner from '../count/scanner';
 import { ddmmyyyy } from '@/lib/putaway';
 import type { ProductHit } from '../count/actions';
-import { putawayHints, putawayProduct, savePutaway, type PutawayHints, type Site } from './actions';
+import Link from 'next/link';
+import {
+  estimatePutawayFill,
+  putawayHints,
+  putawayProduct,
+  savePutaway,
+  type PutawayHints,
+  type Site,
+} from './actions';
+import { FILL_STEPS, fillColor } from './fill';
 
 const SITE_KEY = 'inv_putaway_site';
 
@@ -129,6 +138,7 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
   const [expiry, setExpiry] = useState('');
   const [changeSite, setChangeSite] = useState(false);
   const [hints, setHints] = useState<PutawayHints | null>(null);
+  const [fill, setFill] = useState<number | null>(null); // how full the shelf is now, tapped
   const [shelf, setShelf] = useState('');
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
@@ -217,14 +227,18 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
         shelf,
         photoPath,
         note,
+        fill,
       });
       if (r.error) return setMsg({ error: r.error });
+      // No reading tapped: estimate it from the photo, without waiting.
+      if (fill == null && photoPath && r.id) void estimatePutawayFill(r.id);
       navigator.vibrate?.(60);
       setMsg({ ok: `✓ დადებულია თაროზე ${r.shelf}`, warn: r.fifo });
       setCode('');
       setProduct(undefined);
       setHints(null);
       setQty('');
+      setFill(null);
       setHasExpiry(false);
       setExpiry('');
       setNote('');
@@ -319,12 +333,41 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
                       <span className="ml-1 text-xs font-normal opacity-70">
                         {t.from === 'putaway' ? 'დადება' : 'დათვლა'} {ddmmyyyy(t.last)}
                       </span>
+                      {t.fill != null && (
+                        <span
+                          className="ml-1 rounded px-1 text-xs font-semibold text-white"
+                          style={{ background: fillColor(t.fill) }}
+                        >
+                          {t.fill}%
+                        </span>
+                      )}
                     </button>
                   ))}
                 </span>
               </>
             ) : (
               <span className="text-ink-soft">📍 ამ საწყობში მისი თარო ჯერ არ ვიცით.</span>
+            )}
+            {hints.roomy && (
+              <button
+                type="button"
+                onClick={() => setShelf(hints.roomy!.shelf)}
+                className="mt-2 block text-left font-semibold"
+              >
+                ჩვეული თაროები სავსეა — ახლოს თავისუფალია{' '}
+                <span className="underline">{hints.roomy.shelf}</span> ({hints.roomy.fill}%)
+              </button>
+            )}
+            {siteId && (
+              <Link
+                href={`/putaway/map?${new URLSearchParams({
+                  site: siteId,
+                  tips: hints.shelves.map((t) => t.shelf).join(','),
+                })}`}
+                className="mt-2 block text-xs text-ink-soft underline"
+              >
+                🗺 3D რუკაზე ნახვა
+              </Link>
             )}
           </div>
         )}
@@ -393,6 +436,30 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
           // eslint-disable-next-line @next/next/no-img-element
           <img src={preview} alt="" className="max-h-48 w-full rounded-control object-contain" />
         )}
+      </div>
+
+      <div className="grid gap-1 text-sm font-semibold">
+        <span>
+          თარო ახლა რამდენად სავსეა?{' '}
+          <span className="font-normal text-ink-soft">(თუ არ აირჩევ, ფოტოდან დადგინდება)</span>
+        </span>
+        <div className="grid grid-cols-5 gap-1.5">
+          {FILL_STEPS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => setFill(fill === n ? null : n)}
+              className={`rounded-control border px-1 py-2 text-base font-semibold ${
+                fill === n ? 'text-white' : 'border-rule-strong bg-paper'
+              }`}
+              style={
+                fill === n ? { background: fillColor(n), borderColor: fillColor(n) } : undefined
+              }
+            >
+              {n}%
+            </button>
+          ))}
+        </div>
       </div>
 
       <input

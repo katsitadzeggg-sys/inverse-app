@@ -5,7 +5,17 @@
  * really is: its first section's centre in metres and the direction it runs.
  */
 
-export type RackPlace = { x: number; z: number; rot: 0 | 90 | 180 | 270 };
+export type RackPlace = {
+  x: number;
+  z: number;
+  rot: 0 | 90 | 180 | 270;
+  /**
+   * The rack is one bay and its codes are its levels, bottom up ("AA1" … "AA5"
+   * in a store whose bays have letters): every code stands at the same spot,
+   * one above the other.
+   */
+  levels?: boolean;
+};
 /** A rack drawn on the floor plan (from the warehouse's own drawing), before it has its letter. */
 export type FloorBlock = {
   no: number;
@@ -52,7 +62,22 @@ export const natural = (a: string, b: string) => a.localeCompare(b, undefined, {
 export const dirOf = (rot: number): [number, number] =>
   rot === 90 ? [0, 1] : rot === 180 ? [-1, 0] : rot === 270 ? [0, -1] : [1, 0];
 
-export type Placed<T> = { item: T; label: string; rack: string; x: number; z: number; rot: number };
+export type Placed<T> = {
+  item: T;
+  label: string;
+  rack: string;
+  x: number;
+  z: number;
+  rot: number;
+  /** For a bay whose codes are levels: 1 = bottom. */
+  level?: number;
+};
+
+/** "AA-03" → 3: the level a code names in a bay of levels. */
+export const levelOf = (label: string) => {
+  const n = Number(label.match(/(\d+)$/)?.[1]);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+};
 
 /**
  * Places every shelf: racks in the plan where the plan says, the rest laid out
@@ -76,6 +101,11 @@ export function placeShelves<T extends { code: string }>(
   for (const k of keys) {
     const p = fixed[k];
     if (!p) continue;
+    if (p.levels) {
+      for (const { item, label } of byRack.get(k)!)
+        placed.push({ item, label, rack: k, x: p.x, z: p.z, rot: p.rot, level: levelOf(label) });
+      continue;
+    }
     const [ux, uz] = dirOf(p.rot);
     byRack.get(k)!.forEach(({ item, label }, i) =>
       placed.push({
@@ -131,11 +161,12 @@ export function cleanLayout(raw: unknown): SiteLayout | null {
   const racks: Record<string, RackPlace> = {};
   if (r.racks && typeof r.racks === 'object')
     for (const [k, v] of Object.entries(r.racks as Record<string, unknown>).slice(0, 2000)) {
-      const p = v as { x?: unknown; z?: unknown; rot?: unknown };
+      const p = v as { x?: unknown; z?: unknown; rot?: unknown; levels?: unknown };
       const x = num(p?.x);
       const z = num(p?.z);
       const rot = [0, 90, 180, 270].includes(p?.rot as number) ? (p.rot as RackPlace['rot']) : null;
-      if (x != null && z != null && rot != null && k.length <= 40) racks[k] = { x, z, rot };
+      if (x != null && z != null && rot != null && k.length <= 40)
+        racks[k] = p.levels === true ? { x, z, rot, levels: true } : { x, z, rot };
     }
   const blocks: FloorBlock[] = [];
   const rawBlocks = (raw as { blocks?: unknown }).blocks;
