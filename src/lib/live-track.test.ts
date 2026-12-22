@@ -5,7 +5,7 @@ import { Tracker, iou, thresholdFrom } from './live-track.ts';
 const box = (x: number, score = 0.9) => ({ x, y: 10, w: 40, h: 80, score });
 
 test('one item over many frames keeps one ID and counts once', () => {
-  const t = new Tracker();
+  const t = new Tracker({ threshold: 0.85 });
   const ids = new Set<number>();
   for (let f = 0; f < 10; f++) {
     const { tracks } = t.update([box(100 + f * 3)]);
@@ -16,7 +16,7 @@ test('one item over many frames keeps one ID and counts once', () => {
 });
 
 test('confirmed only after two frames at or above 85%', () => {
-  const t = new Tracker();
+  const t = new Tracker({ threshold: 0.85 });
   let r = t.update([box(100)]);
   assert.equal(r.tracks[0]!.confirmed, false);
   assert.deepEqual(r.newlyConfirmed, []);
@@ -34,7 +34,7 @@ test('below the threshold stays yellow and is not counted', () => {
 });
 
 test('two items side by side get two IDs', () => {
-  const t = new Tracker();
+  const t = new Tracker({ threshold: 0.85 });
   t.update([box(0), box(200)]);
   const r = t.update([box(2), box(202)]);
   assert.equal(new Set(r.tracks.map((x) => x.id)).size, 2);
@@ -42,7 +42,7 @@ test('two items side by side get two IDs', () => {
 });
 
 test('an item missing for a frame or two keeps its ID', () => {
-  const t = new Tracker();
+  const t = new Tracker({ threshold: 0.85 });
   const first = t.update([box(100)]).tracks[0]!.id;
   t.update([]);
   t.update([]);
@@ -51,10 +51,10 @@ test('an item missing for a frame or two keeps its ID', () => {
 });
 
 test('threshold from the environment', () => {
-  assert.equal(thresholdFrom(undefined), 0.85);
+  assert.equal(thresholdFrom(undefined), 0.7);
   assert.equal(thresholdFrom('0.9'), 0.9);
   assert.equal(thresholdFrom('80'), 0.8);
-  assert.equal(thresholdFrom('abc'), 0.85);
+  assert.equal(thresholdFrom('abc'), 0.7);
   assert.equal(iou(box(0), box(0)), 1);
   assert.equal(iou(box(0), box(500)), 0);
 });

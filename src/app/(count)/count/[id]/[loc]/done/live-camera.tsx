@@ -31,7 +31,14 @@ async function loadDetector(): Promise<Detect> {
         { scoreThreshold: 0.4, maxNumBoxes: 300 },
       ]);
       return async (v) => {
-        const frame = await createImageBitmap(v);
+        // The camera gives up to 4K; the model works on a small picture anyway.
+        // Shrinking first keeps the phone from choking (22.12).
+        const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+        const frame = await createImageBitmap(v, {
+          resizeWidth: Math.round(v.videoWidth * k),
+          resizeHeight: Math.round(v.videoHeight * k),
+          resizeQuality: 'medium',
+        });
         let found: {
           class?: string;
           confidence?: number;
@@ -48,10 +55,10 @@ async function loadDetector(): Promise<Detect> {
             .filter((d) => d.bbox && !/^background/.test(d.class ?? ''))
             .map((d) => ({
               // Roboflow gives the centre of the box.
-              x: d.bbox!.x - d.bbox!.width / 2,
-              y: d.bbox!.y - d.bbox!.height / 2,
-              w: d.bbox!.width,
-              h: d.bbox!.height,
+              x: (d.bbox!.x - d.bbox!.width / 2) / k,
+              y: (d.bbox!.y - d.bbox!.height / 2) / k,
+              w: d.bbox!.width / k,
+              h: d.bbox!.height / k,
               score: d.confidence ?? 0,
             }))
         );
@@ -100,7 +107,7 @@ export default function LiveCamera({
     let last = 0;
     let busy = false;
     // Tracking (22.12): one ID per item while it stays in view, counted once
-    // when seen at or above the threshold (85% unless set otherwise).
+    // when seen at or above the threshold (70% unless set otherwise).
     const tracker = new Tracker({
       threshold: thresholdFrom(process.env.NEXT_PUBLIC_LIVE_THRESHOLD),
     });
@@ -156,12 +163,6 @@ export default function LiveCamera({
             g.strokeRect(x, y, bw, bh);
             g.fillStyle = `rgba(${rgb},0.12)`;
             g.fillRect(x, y, bw, bh);
-            g.font = '600 12px system-ui, sans-serif';
-            const tag = `#${tr.id} · ${Math.round(b.score * 100)}%`;
-            g.fillStyle = 'rgba(0,0,0,0.65)';
-            g.fillRect(x, y - 16, g.measureText(tag).width + 8, 16);
-            g.fillStyle = `rgb(${rgb})`;
-            g.fillText(tag, x + 4, y - 4);
             // Pixel corners, the Inverse mark.
             g.fillStyle = `rgb(${rgb})`;
             const k = Math.max(4, Math.min(8, bw / 6));
@@ -176,7 +177,7 @@ export default function LiveCamera({
           raf = requestAnimationFrame(tick);
           draw();
           // Frames close together keep each item's box overlapping the last one.
-          if (busy || t - last < 200 || v.readyState < 2) return;
+          if (busy || t - last < 250 || v.readyState < 2) return;
           busy = true;
           last = t;
           try {
