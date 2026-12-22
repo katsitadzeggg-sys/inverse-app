@@ -1053,3 +1053,10 @@ select:focus {
 .theme-light .btn-primary:hover {
   background-color: var(--color-accent-deep);
 }
+
+/* App invoice (/invoice/[id]): the buttons do not print. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
