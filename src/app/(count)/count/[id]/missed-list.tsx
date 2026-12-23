@@ -80,7 +80,15 @@ function WriteCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unknown, setUnknown] = useState<string | null>(null);
+  const [asked, setAsked] = useState<{ move?: boolean; add?: boolean }>({}); // answered before
   const [other, setOther] = useState(false); // written on another shelf already
+  // Another counter wrote it while this card was open.
+  const [already, setAlready] = useState<{
+    qty: number;
+    at: string[];
+    by: string[];
+    mine: boolean;
+  } | null>(null);
   // Taken before saving, if wanted (Giorgi, 23.12); kept with the line.
   const [photo, setPhoto] = useState<{ file: File; url: string; path?: string } | null>(null);
   // One key per card: a slow save tapped twice is still one line.
@@ -117,10 +125,19 @@ function WriteCard({
         shelf,
         create: opt.create,
         move: opt.move,
+        add: opt.add,
         clientKey,
         photo: path,
       });
-      if (r.unknownShelf) return setUnknown(r.unknownShelf);
+      if (r.unknownShelf) {
+        setAsked({ move: opt.move, add: opt.add });
+        return setUnknown(r.unknownShelf);
+      }
+      if (r.already) {
+        setOther(false);
+        setUnknown(null);
+        return setAlready(r.already);
+      }
       if (r.error) return setError(r.error);
       onDone(value, r.shelf ?? shelf, photo?.url);
     } catch (e) {
@@ -155,6 +172,7 @@ function WriteCard({
     setError(null);
     setUnknown(null);
     setOther(false);
+    setAlready(null);
     setShelf(shelves.find((s) => normKey(s.code) === normKey(code))?.code ?? tidyShelf(code));
   }
 
@@ -188,8 +206,9 @@ function WriteCard({
         {item.found && (
           <p className="rounded-control bg-match/10 px-3 py-2 text-sm font-semibold text-match">
             ✓ უკვე ჩაწერილია{item.qty != null ? `: ${n(item.qty)}` : ''}
-            {item.at?.length ? ` · თარო ${item.at.join(', ')}` : ''}. იმავე თაროზე ახალი რიცხვი
-            ძველს ჩაანაცვლებს.
+            {item.at?.length ? ` · თარო ${item.at.join(', ')}` : ''}
+            {item.by?.length ? ` · ${item.by.join(', ')}` : ''}. იმავე თაროზე ახალი რიცხვი ძველს
+            ჩაანაცვლებს.
           </p>
         )}
         <form
@@ -218,6 +237,7 @@ function WriteCard({
                 setShelf(v);
                 setUnknown(null);
                 setOther(false);
+                setAlready(null);
               }}
               options={codes}
               placeholder="თარო, მაგ. AB2"
@@ -244,6 +264,7 @@ function WriteCard({
                       setShelf(s);
                       setUnknown(null);
                       setOther(false);
+                      setAlready(null);
                     }}
                     className="rounded-full border border-rule-strong px-3 py-1.5 font-semibold text-ink"
                   >
@@ -296,10 +317,34 @@ function WriteCard({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void save({ create: true, add: true })}
+                onClick={() => void save({ ...asked, create: true })}
                 className={`${big} bg-match text-white`}
               >
                 ✓ დამატება და ჩაწერა
+              </button>
+            </div>
+          ) : already ? (
+            <div className="grid gap-2 rounded-control border-2 border-review p-3">
+              <p className="text-center">
+                უკვე ჩაწერა <b>{already.by.join(', ') || 'სხვამ'}</b>: {n(already.qty)} · თარო{' '}
+                <b>{already.at.join(', ')}</b>.
+              </p>
+              {!already.at.some((s) => normKey(s) === normKey(shelf)) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void save({ add: true })}
+                  className={`${big} bg-match text-white`}
+                >
+                  ამ თაროზეც დგას — დაემატოს
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className={`${big} border border-rule-strong`}
+              >
+                უკვე დათვლილია — გამოტოვება
               </button>
             </div>
           ) : other ? (
@@ -533,6 +578,7 @@ export default function MissedList({
                       <span className="mt-1 block text-sm font-semibold text-match">
                         ✓ {i.qty != null ? n(i.qty) : 'ჩაწერილია'}
                         {i.at?.length ? ` · თარო ${i.at.join(', ')}` : ''}
+                        {i.by?.length ? ` · ${i.by.join(', ')}` : ''}
                       </span>
                     )}
                   </span>

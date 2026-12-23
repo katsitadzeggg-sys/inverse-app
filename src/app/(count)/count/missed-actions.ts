@@ -13,7 +13,23 @@ export type MissedItem = Wanted & {
   /** Written in this form: how many and on which shelves. */
   qty?: number;
   at?: string[];
+  /** Who wrote it: several people look through one list. */
+  by?: string[];
 };
+
+async function counterNames(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ids: (string | null)[],
+): Promise<Map<string, string>> {
+  const list = [...new Set(ids.filter((x): x is string => !!x))];
+  if (!list.length) return new Map();
+  const { data } = await supabase
+    .from('user_profiles')
+    .select('id, full_name, email')
+    .in('id', list)
+    .returns<{ id: string; full_name: string | null; email: string }[]>();
+  return new Map((data ?? []).map((u) => [u.id, u.full_name?.trim() || u.email]));
+}
 
 /** The missed products of this form's warehouse; never the book's quantities (0098). */
 export async function missedItems(stocktakeId: string): Promise<MissedItem[] | null> {
@@ -30,15 +46,27 @@ export async function missedItems(stocktakeId: string): Promise<MissedItem[] | n
     product_id: string;
     quantity: number;
     locations: { code: string } | null;
+    counter_id: string | null;
   }>((a, b) =>
     supabase
       .from('stocktake_entries')
-      .select('product_id, quantity, locations (code)')
+      .select('product_id, quantity, counter_id, locations (code)')
       .eq('stocktake_id', stocktakeId)
       .not('product_id', 'is', null)
       .order('id')
       .range(a, b)
-      .returns<{ product_id: string; quantity: number; locations: { code: string } | null }[]>(),
+      .returns<
+        {
+          product_id: string;
+          quantity: number;
+          counter_id: string | null;
+          locations: { code: string } | null;
+        }[]
+      >(),
+  );
+  const names = await counterNames(
+    supabase,
+    lines.map((l) => l.counter_id),
   );
   const by = new Map(items.map((i) => [i.id, i]));
   for (const l of lines) {
@@ -48,6 +76,8 @@ export async function missedItems(stocktakeId: string): Promise<MissedItem[] | n
     i.qty = (i.qty ?? 0) + Number(l.quantity);
     const code = l.locations?.code;
     if (code && !i.at?.includes(code)) i.at = [...(i.at ?? []), code];
+    const who = names.get(l.counter_id ?? '');
+    if (who && !i.by?.includes(who)) i.by = [...(i.by ?? []), who];
   }
   return items;
 }
@@ -130,11 +160,19 @@ export async function writeMissed(
     shelf: string;
     create?: boolean;
     move?: boolean;
+    /** It stands on this shelf too: the counter has seen what is written already. */
+    add?: boolean;
     clientKey?: string;
     /** The photo taken before saving (stocktake-media, the company's own folder). */
     photo?: string;
   },
-): Promise<{ error?: string; unknownShelf?: string; shelf?: string }> {
+): Promise<{
+  error?: string;
+  unknownShelf?: string;
+  shelf?: string;
+  /** Someone wrote it meanwhile: nothing is saved until the counter decides. */
+  already?: { qty: number; at: string[]; by: string[]; mine: boolean };
+}> {
   const session = await requireSession();
   if (!Number.isFinite(line.quantity) || line.quantity <= 0)
     return { error: 'რაოდენობა არასწორია.' };
@@ -167,12 +205,49 @@ export async function writeMissed(
 
   const { data: before } = await supabase
     .from('stocktake_entries')
-    .select('id, location_id')
+    .select('id, location_id, quantity, counter_id, client_key, locations (code)')
     .eq('stocktake_id', stocktakeId)
     .eq('product_id', line.productId)
     .order('created_at')
-    .returns<{ id: string; location_id: string }[]>();
-  const old = (before ?? []).filter((e) => line.move || e.location_id === shelf.id);
+    .returns<
+      {
+        id: string;
+        location_id: string;
+        quantity: number;
+        counter_id: string | null;
+        client_key: string | null;
+        locations: { code: string } | null;
+      }[]
+    >();
+  // This very line arrived already and only its answer was lost.
+  if (line.clientKey && before?.some((e) => e.client_key === line.clientKey))
+    return { shelf: shelf.code };
+  // Two people, one list (Giorgi, 23.12): what another counter wrote is never
+  // changed or doubled without a yes.
+  const others = (before ?? []).filter((e) => e.counter_id !== session.userId);
+  const elsewhere = (before ?? []).filter((e) => e.location_id !== shelf.id);
+  const theirsHere = others.some((e) => e.location_id === shelf.id);
+  const mine = (before ?? []).filter((e) => e.counter_id === session.userId);
+  if (
+    theirsHere ||
+    (elsewhere.length && !line.move && !line.add) ||
+    (line.move && others.length > 0 && !mine.length)
+  ) {
+    const names = await counterNames(
+      supabase,
+      before!.map((e) => e.counter_id),
+    );
+    return {
+      already: {
+        qty: before!.reduce((a, e) => a + Number(e.quantity), 0),
+        at: [...new Set(before!.map((e) => e.locations?.code ?? '').filter(Boolean))],
+        by: [...new Set(names.values())],
+        mine: !others.length,
+      },
+    };
+  }
+  // Only one's own lines are replaced or moved.
+  const old = mine.filter((e) => line.move || e.location_id === shelf.id);
   if (old.length) {
     const { data: done, error } = await supabase
       .from('stocktake_entries')
