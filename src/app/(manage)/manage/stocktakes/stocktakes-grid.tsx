@@ -53,23 +53,24 @@ const hm = (t: string) => fmt(t, { hour: '2-digit', minute: '2-digit', hourCycle
 function Actions({ data }: ICellRendererParams<StRow>) {
   if (!data) return null;
   if (data.kind === 'assets') return null;
-  const a = 'rounded-full px-2.5 py-1 text-xs font-medium text-[#155c39] hover:bg-[#e8f3ed]';
+  // One under the other, each drawn as a button (Giorgi, 23.12).
+  const a =
+    'flex h-6 w-full items-center justify-center rounded-md border px-2 text-xs font-semibold leading-none';
+  const green = `${a} border-[#b9d8c7] bg-white text-[#155c39] hover:bg-[#e8f3ed]`;
   return (
-    <span className="flex flex-col items-start justify-center whitespace-nowrap leading-tight">
-      <span className="flex items-center gap-0.5">
-        <Link href={`/manage/${data.id}/act`} className={a}>
-          აქტი
-        </Link>
-        <a href={`/manage/${data.id}/act/xlsx`} className={a}>
-          Excel
-        </a>
-      </span>
+    <span className="flex w-full max-w-36 flex-col gap-1 whitespace-nowrap">
+      <Link href={`/manage/${data.id}/act`} className={green}>
+        აქტი
+      </Link>
+      <a href={`/manage/${data.id}/act/xlsx`} className={green}>
+        Excel
+      </a>
       {data.poolIds && (
         <Link
           href={`/manage/stocktakes/pool?kind=missed&ids=${data.poolIds.join(',')}`}
           prefetch={false}
           title="ნაშთშია, მაგრამ ჯერ არ დათვლილა — გახსენი, როცა საწყობის დათვლა მთავრდება"
-          className="rounded-full px-2.5 py-1 text-xs font-medium text-[#5b21b6] hover:bg-[#ece5ff]"
+          className={`${a} border-[#cfc2f5] bg-white text-[#5b21b6] hover:bg-[#ece5ff]`}
         >
           ⏳ გამორჩენილი
         </Link>
@@ -386,7 +387,7 @@ export default function StocktakesGrid({
         headerName: '',
         colId: 'actions',
         flex: 0.8,
-        minWidth: 115,
+        minWidth: 150,
         sortable: false,
         filter: false,
         cellRenderer: Actions,
@@ -400,8 +401,8 @@ export default function StocktakesGrid({
       columns={columns}
       rowId={(r) => r.id}
       fileName="inventarizaciebi"
-      height={Math.min(760, 140 + rows.length * 68)}
-      rowHeight={68}
+      height={Math.min(760, 140 + rows.length * 96)}
+      rowHeight={96}
       rowHref={(r) => (r.id ? `/manage/${r.id}` : null)}
     />
   );
