@@ -7,6 +7,7 @@ import ZoneOpener from './zone-opener';
 import { FEATURES } from '@/lib/features';
 import RoomOpener from './room-opener';
 import MissedList from './missed-list';
+import { PinnedForms, parentOf, pinnedForms } from './pinned-forms';
 import { finishRoom, setMyCountFinished } from '../actions';
 
 type ZoneRow = StocktakeZone & { locations: { code: string } | null };
@@ -41,6 +42,13 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       </div>
     );
   }
+
+  // The warehouse's open forms (missed, re-check), pinned on top of its
+  // stocktake; from a form, back leads to that stocktake.
+  const [forms, parent] = await Promise.all([
+    stocktake.form_kind ? [] : pinnedForms(supabase, stocktake),
+    stocktake.form_kind ? parentOf(supabase, stocktake) : null,
+  ]);
 
   const { data: zones } = await supabase
     .from('stocktake_zones')
@@ -147,7 +155,11 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       {/* Back, and beside it what this is: client · warehouse · number. */}
       <div className="flex items-center gap-3">
         <Link
-          href={`${stocktake.kind === 'assets' ? '/count' : '/stock'}?m=${stocktake.kind}`}
+          href={
+            parent
+              ? `/count/${parent}`
+              : `${stocktake.kind === 'assets' ? '/count' : '/stock'}?m=${stocktake.kind}`
+          }
           className="inline-flex shrink-0 items-center rounded-control border border-rule-strong px-3 py-2 text-base font-medium text-ink"
         >
           ← დაბრუნება
@@ -159,9 +171,15 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
               <span className="font-normal text-ink-soft"> · {stocktake.branch}</span>
             )}
           </p>
-          <p className="text-xs text-ink-faint">{stocktake.number}</p>
+          <p className="text-xs text-ink-faint">
+            {stocktake.form_kind === 'missed' && '⏳ გამორჩენილი · '}
+            {stocktake.form_kind === 'review' && '🔎 გადასამოწმებელი · '}
+            {stocktake.number}
+          </p>
         </div>
       </div>
+
+      <PinnedForms forms={forms} />
 
       {stocktake.status !== 'open' ? (
         <p className="text-ink-soft">ინვენტარიზაცია დახურულია.</p>

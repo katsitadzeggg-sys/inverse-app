@@ -1,0 +1,76 @@
+import Link from 'next/link';
+import type { createClient } from '@/lib/supabase/server';
+import type { Stocktake } from '@/types/database';
+
+type Sb = Awaited<ReturnType<typeof createClient>>;
+type Form = { id: string; kind: 'missed' | 'review'; left: number | null };
+
+/** The open forms of this stocktake's warehouse that this person may count in. */
+export async function pinnedForms(supabase: Sb, st: Stocktake): Promise<Form[]> {
+  if (!st.cycle_id) return [];
+  const { data } = await supabase
+    .from('stocktakes')
+    .select('id, form_kind')
+    .eq('cycle_id', st.cycle_id)
+    .eq('kind', st.kind)
+    .eq('status', 'open')
+    .is('archived_at', null)
+    .not('form_kind', 'is', null)
+    .order('created_at', { ascending: false })
+    .returns<{ id: string; form_kind: 'missed' | 'review' }[]>();
+  const forms = await Promise.all(
+    (data ?? []).map(async (f): Promise<Form | null> => {
+      const { data: allowed } = await supabase.rpc('can_count_in', { p_stocktake: f.id });
+      if (allowed === false) return null;
+      if (f.form_kind !== 'missed') return { id: f.id, kind: f.form_kind, left: null };
+      const { data: list, error } = await supabase.rpc('missed_list', { p_stocktake: f.id });
+      const left = error
+        ? null
+        : ((list ?? []) as { found: boolean }[]).filter((x) => !x.found).length;
+      return { id: f.id, kind: f.form_kind, left };
+    }),
+  );
+  return forms.filter((f): f is Form => !!f);
+}
+
+/** The stocktake a form belongs to, when this person can open it. */
+export async function parentOf(supabase: Sb, form: Stocktake): Promise<string | null> {
+  if (!form.cycle_id) return null;
+  const { data } = await supabase
+    .from('stocktakes')
+    .select('id')
+    .eq('cycle_id', form.cycle_id)
+    .eq('kind', form.kind)
+    .eq('status', 'open')
+    .is('archived_at', null)
+    .is('form_kind', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ id: string }>();
+  if (!data) return null;
+  const { data: allowed } = await supabase.rpc('can_count_in', { p_stocktake: data.id });
+  return allowed === false ? null : data.id;
+}
+
+/** 📌 On top of the stocktake: what is still to be found or counted again. */
+export function PinnedForms({ forms }: { forms: Form[] }) {
+  if (!forms.length) return null;
+  return (
+    <div className="grid gap-2">
+      {forms.map((f) => (
+        <Link
+          key={f.id}
+          href={`/count/${f.id}`}
+          className="flex items-center justify-between gap-3 rounded-control border-2 border-review bg-review/10 px-4 py-4"
+        >
+          <span className="text-lg font-semibold">
+            📌 {f.kind === 'missed' ? 'გამორჩენილი' : 'გადასამოწმებელი'}
+          </span>
+          <span className="shrink-0 font-semibold text-review">
+            {f.left == null ? 'გახსნა' : f.left ? `საძებნია ${f.left}` : '✓ ყველა ნაპოვნია'} →
+          </span>
+        </Link>
+      ))}
+    </div>
+  );
+}
