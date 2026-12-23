@@ -1,3 +1,4 @@
+import { codeFilters } from '@/lib/code-filters';
 import type { createClient } from '@/lib/supabase/server';
 import { barcodeVariants, normKey } from '@/lib/text';
 
@@ -152,11 +153,7 @@ export async function searchProducts(db: Db, companyId: string, q: string, limit
     .from('products')
     .select(cols)
     .eq('company_id', companyId)
-    .or(
-      barcodeVariants(t)
-        .flatMap((v) => [`barcode.eq.${v}`, `sku.ilike.${v}`])
-        .join(','),
-    )
+    .or(barcodeVariants(t).flatMap(codeFilters).join(','))
     .limit(5);
   if (exact?.length) return exact;
   let byName = db.from('products').select(cols).eq('company_id', companyId);
