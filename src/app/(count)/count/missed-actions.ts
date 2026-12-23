@@ -278,6 +278,11 @@ export async function writeMissed(
       .select('id');
     if (error) return { error: error.message };
     if (!done?.length) return { error: 'ეს სხვა თანამშრომელმა ჩაწერა — შეცვლა მენეჯერს შეუძლია.' };
+    if (line.photo)
+      await supabase.rpc('keep_product_photo', {
+        p_stocktake: stocktakeId,
+        p_product: line.productId,
+      });
     if (old.length > 1)
       await supabase
         .from('stocktake_entries')
