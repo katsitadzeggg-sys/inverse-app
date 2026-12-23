@@ -46,11 +46,11 @@ begin
     from public.stocktake_book b
    where b.stocktake_id = src.id
      and b.product_id in (select l.product_id from public.pool_lines(ids) l
-                           where l.status = p_kind and not l.zeroed);
+                           where l.status = p_kind and not (p_kind = 'missed' and l.zeroed));
   insert into public.stocktake_book (company_id, stocktake_id, product_id, location_id, book_qty, unit_cost)
   select co, new_id, p.product_id, null, 0, nullif(p.price, 0)
     from public.pool_lines(ids) p
-   where p.status = p_kind and not p.zeroed
+   where p.status = p_kind and not (p_kind = 'missed' and p.zeroed)
      and not exists (select 1 from public.stocktake_book b
                       where b.stocktake_id = new_id and b.product_id = p.product_id);
   return new_id;
