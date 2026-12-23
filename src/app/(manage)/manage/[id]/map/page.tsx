@@ -8,6 +8,7 @@ import { productShelves, warehousePool, type FoundProduct } from '@/lib/shelf-fi
 import AutoRefresh from './auto-refresh';
 import MapView, { type MapTile } from './map-view';
 import { cleanLayout } from '@/lib/rack-layout';
+import { readAll } from '@/lib/read-all';
 
 /**
  * Live map of a warehouse: every shelf as a tile, coloured by state — not
@@ -39,47 +40,53 @@ export default async function StocktakeMap({
   const whole = sp.scope !== 'one' && pool.ids.length > 1;
   const ids = whole || focus ? pool.ids : [id];
 
-  const [{ data: zones }, { data: checks }, { data: book }] = await Promise.all([
-    supabase
-      .from('stocktake_zones')
-      .select(
-        'stocktake_id, location_id, status, started_at, locations (code), user_profiles (full_name, email)',
-      )
-      .in('stocktake_id', ids)
-      .order('started_at', { ascending: true })
-      .limit(20000)
-      .returns<
-        {
-          stocktake_id: string;
-          location_id: string;
-          status: string;
-          locations: { code: string } | null;
-          user_profiles: { full_name: string | null; email: string } | null;
-        }[]
-      >(),
-    supabase
-      .from('stocktake_checks')
-      .select('stocktake_id, location_id, status')
-      .in('stocktake_id', ids)
-      .neq('status', 'ok')
-      .limit(20000)
-      .returns<{ stocktake_id: string; location_id: string; status: string }[]>(),
-    supabase
-      .from('stocktake_book')
-      .select('location_id, locations (code)')
-      .in('stocktake_id', ids)
-      .not('location_id', 'is', null)
-      .limit(50000)
-      .returns<{ location_id: string; locations: { code: string } | null }[]>(),
+  const [zones, checks, book] = await Promise.all([
+    readAll<{
+      stocktake_id: string;
+      location_id: string;
+      status: string;
+      locations: { code: string } | null;
+      user_profiles: { full_name: string | null; email: string } | null;
+    }>((a, b) =>
+      supabase
+        .from('stocktake_zones')
+        .select(
+          'stocktake_id, location_id, status, started_at, locations (code), user_profiles (full_name, email)',
+        )
+        .in('stocktake_id', ids)
+        .order('started_at', { ascending: true })
+        .order('id')
+        .range(a, b)
+        .returns<
+          {
+            stocktake_id: string;
+            location_id: string;
+            status: string;
+            locations: { code: string } | null;
+            user_profiles: { full_name: string | null; email: string } | null;
+          }[]
+        >(),
+    ),
+    readAll<{ stocktake_id: string; location_id: string; status: string }>((a, b) =>
+      supabase
+        .from('stocktake_checks')
+        .select('stocktake_id, location_id, status')
+        .in('stocktake_id', ids)
+        .neq('status', 'ok')
+        .order('id')
+        .range(a, b),
+    ),
+    readAll<{ location_id: string; code: string }>((a, b) =>
+      supabase.rpc('book_shelf_codes', { p_ids: ids }).range(a, b),
+    ),
   ]);
 
-  const diffs = new Set((checks ?? []).map((c) => `${c.stocktake_id}:${c.location_id}`));
+  const diffs = new Set(checks.map((c) => `${c.stocktake_id}:${c.location_id}`));
   const tiles = new Map<string, MapTile>();
-  for (const b of book ?? [])
-    if (b.locations)
-      tiles.set(b.location_id, { id: b.location_id, code: b.locations.code, state: 'idle' });
+  for (const b of book)
+    tiles.set(b.location_id, { id: b.location_id, code: b.code, state: 'idle' });
   // Oldest first: the latest stocktake's state of a shelf wins.
-  for (const z of zones ?? []) {
+  for (const z of zones) {
     const state: MapTile['state'] =
       z.status !== 'done'
         ? 'counting'

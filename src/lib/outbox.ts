@@ -18,6 +18,7 @@ import { resumableUpload } from '@/lib/resumable-upload';
 import { saveAssetCheck } from '@/app/(count)/count/assets-actions';
 import { addEntry, type EntryInput, type ProductHit } from '@/app/(count)/count/actions';
 import type { AssetHit } from '@/app/(count)/count/assets-actions';
+import { isTemporary, oneAtATime } from '@/lib/outbox-rules';
 
 type AssetInput = Parameters<typeof saveAssetCheck>[2];
 
@@ -50,10 +51,17 @@ export type EntryJob = {
   stocktakeId: string;
   locationId: string;
   input: EntryInput;
+  /** What the counter saw: the product and its code, for the list of refused lines. */
+  label?: string;
   at: number;
 };
 
-type Job = CheckJob | MediaJob | EntryJob;
+/**
+ * `refused`: the server said no (a closed stocktake, a frozen item). The job is
+ * kept with the reason until the counter sends it again or removes it — it used
+ * to be dropped without a word (23.12).
+ */
+export type Job = (CheckJob | MediaJob | EntryJob) & { refused?: string };
 
 const DB = 'inverse-outbox';
 const JOBS = 'jobs';
@@ -148,6 +156,7 @@ export async function queueEntry(
   stocktakeId: string,
   locationId: string,
   input: EntryInput,
+  label?: string,
 ): Promise<void> {
   await tx(JOBS, 'readwrite', (s) =>
     s.put({
@@ -156,6 +165,7 @@ export async function queueEntry(
       stocktakeId,
       locationId,
       input,
+      label,
       at: Date.now(),
     } satisfies EntryJob),
   );
@@ -212,76 +222,112 @@ export async function storedRegister(stocktakeId: string): Promise<AssetHit[]> {
   }
 }
 
-let running: Promise<void> | null = null;
 let syncing = false;
 export const isSyncing = () => syncing;
 
+/** Jobs the server refused: they need the counter. */
+export async function refusedJobs(): Promise<Job[]> {
+  return (await pendingJobs()).filter((j) => j.refused);
+}
+
+/** "Send again": the refused jobs go back into the queue. */
+export async function retryRefused(): Promise<void> {
+  for (const j of await refusedJobs()) {
+    const again = { ...j };
+    delete again.refused;
+    await tx(JOBS, 'readwrite', (s) => s.put(again));
+  }
+  changed();
+  await flushOutbox();
+}
+
+/** The counter decided this one is not needed. */
+export async function removeJob(key: string): Promise<void> {
+  await tx(JOBS, 'readwrite', (s) => s.delete(key));
+  changed();
+}
+
+/** Keeps a refused job with the reason; a passing trouble stops the run instead. */
+async function refuse(job: Job, reason: string): Promise<void> {
+  if (isTemporary(reason)) throw new Error(reason);
+  console.warn('outbox: refused', job.type, reason);
+  await tx(JOBS, 'readwrite', (s) => s.put({ ...job, refused: reason }));
+  changed();
+}
+
 /** Sends everything waiting, oldest first. Stops at the first network failure. */
-export function flushOutbox(): Promise<void> {
-  if (running) return running;
-  running = (async () => {
-    const jobs = await pendingJobs();
-    if (!jobs.length || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
-    syncing = true;
-    changed();
-    const supabase = createClient();
-    try {
-      for (const job of jobs) {
-        if (job.type === 'entry') {
-          const res = await addEntry(job.stocktakeId, job.locationId, job.input);
-          if (res.error) console.warn('outbox: entry refused', res.error);
-        } else if (job.type === 'check') {
-          const res = await saveAssetCheck(job.stocktakeId, job.locationId, job.input);
-          if (res.error || !res.id) {
-            // Refused by the server (not a network problem): drop it rather than block the queue.
-            console.warn('outbox: check refused', res.error);
-          } else {
-            await tx(IDS, 'readwrite', (s) => s.put(res.id, job.key));
-          }
-        } else {
-          let checkId: string | null = job.checkId || null; // '' = shelf photo, no asset
-          if (checkId?.startsWith('local:')) {
-            checkId =
-              ((await tx<string>(IDS, 'readonly', (s) => s.get(job.checkId))) as
-                string | undefined) ?? null;
-            if (!checkId) continue; // its record has not gone through yet
-          }
-          if (job.blob.size > 6 * 1048576) {
-            await resumableUpload(
-              supabase,
-              'stocktake-media',
-              job.path,
-              new File([job.blob], job.path.split('/').pop()!, { type: job.contentType }),
-              () => {},
-            );
-          } else {
-            const { error } = await supabase.storage
-              .from('stocktake-media')
-              .upload(job.path, job.blob, { contentType: job.contentType, upsert: true });
-            if (error) throw error;
-          }
-          let posterPath = job.posterPath;
-          if (job.poster && posterPath) {
-            const { error } = await supabase.storage
-              .from('stocktake-media')
-              .upload(posterPath, job.poster, { contentType: 'image/jpeg', upsert: true });
-            if (error) posterPath = null;
-          }
-          const { error: rowErr } = await supabase
-            .from('stocktake_media')
-            .insert({ ...job.row, poster_path: posterPath, asset_check_id: checkId });
-          if (rowErr) throw rowErr;
+export const flushOutbox = oneAtATime(async () => {
+  const jobs = await pendingJobs();
+  if (!jobs.length || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  syncing = true;
+  changed();
+  const supabase = createClient();
+  try {
+    for (const job of jobs) {
+      if (job.refused) continue;
+      if (job.type === 'entry') {
+        const res = await addEntry(job.stocktakeId, job.locationId, job.input);
+        if (res.error) {
+          await refuse(job, res.error);
+          continue;
         }
-        await tx(JOBS, 'readwrite', (s) => s.delete(job.key));
-        changed();
+      } else if (job.type === 'check') {
+        const res = await saveAssetCheck(job.stocktakeId, job.locationId, job.input);
+        if (res.error || !res.id) {
+          await refuse(job, res.error ?? 'ჩანაწერი ვერ შეინახა.');
+          continue;
+        }
+        await tx(IDS, 'readwrite', (s) => s.put(res.id, job.key));
+      } else {
+        let checkId: string | null = job.checkId || null; // '' = shelf photo, no asset
+        if (checkId?.startsWith('local:')) {
+          checkId =
+            ((await tx<string>(IDS, 'readonly', (s) => s.get(job.checkId))) as
+              string | undefined) ?? null;
+          if (!checkId) continue; // its record has not gone through yet
+        }
+        if (job.blob.size > 6 * 1048576) {
+          await resumableUpload(
+            supabase,
+            'stocktake-media',
+            job.path,
+            new File([job.blob], job.path.split('/').pop()!, { type: job.contentType }),
+            () => {},
+          );
+        } else {
+          const { error } = await supabase.storage
+            .from('stocktake-media')
+            .upload(job.path, job.blob, { contentType: job.contentType });
+          // Already there: an earlier try got this far.
+          if (error && !/exists|duplicate/i.test(error.message)) {
+            if (isOffline(error)) throw error;
+            await refuse(job, error.message);
+            continue;
+          }
+        }
+        let posterPath = job.posterPath;
+        if (job.poster && posterPath) {
+          const { error } = await supabase.storage
+            .from('stocktake-media')
+            .upload(posterPath, job.poster, { contentType: 'image/jpeg' });
+          if (error && !/exists|duplicate/i.test(error.message)) posterPath = null;
+        }
+        const { error: rowErr } = await supabase
+          .from('stocktake_media')
+          .insert({ ...job.row, poster_path: posterPath, asset_check_id: checkId });
+        if (rowErr) {
+          if (isOffline(rowErr)) throw rowErr;
+          await refuse(job, rowErr.message);
+          continue;
+        }
       }
-    } catch (e) {
-      console.warn('outbox: stopped', e);
-    } finally {
-      syncing = false;
-      running = null;
+      await tx(JOBS, 'readwrite', (s) => s.delete(job.key));
       changed();
     }
-  })();
-  return running;
-}
+  } catch (e) {
+    console.warn('outbox: stopped', e);
+  } finally {
+    syncing = false;
+    changed();
+  }
+});

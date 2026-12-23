@@ -5,6 +5,7 @@ import { Card, Stat } from '@/components/ui';
 import type { Stocktake } from '@/types/database';
 import { stockActData } from '@/lib/stock-act';
 import { inTurns, poolStats } from '@/lib/pool-stats';
+import { readAll } from '@/lib/read-all';
 import GlobalSearch from './global-search';
 import StocktakePicker from './stocktake-picker';
 import TopbarSlot from '@/components/topbar-slot';
@@ -42,8 +43,6 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
   const all = stocktakes ?? [];
   const open = all.filter((s) => s.status === 'open');
   const openIds = open.map((s) => s.id);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
   const stockIds = all.filter((s) => s.kind !== 'assets').map((s) => s.id);
   const cycleIdList = [
     ...new Set(
@@ -67,28 +66,24 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
     all.find((s) => s.kind !== 'assets');
   const in30 = new Date();
   in30.setDate(in30.getDate() + 30);
-  const checksP = Promise.resolve(
-    openIds.length
-      ? supabase
+  const checksP = openIds.length
+    ? readAll<{ stocktake_id: string; location_id: string; status: string }>((a, b) =>
+        supabase
           .from('stocktake_checks')
           .select('stocktake_id, location_id, status')
           .in('stocktake_id', openIds)
           .neq('status', 'ok')
-          .limit(5000)
-          .returns<{ stocktake_id: string; location_id: string; status: string }[]>()
-      : { data: [] as { stocktake_id: string; location_id: string; status: string }[] },
-  );
-  const bookLocP = Promise.resolve(
-    latest
-      ? supabase
-          .from('stocktake_book')
-          .select('location_id')
-          .eq('stocktake_id', latest.id)
-          .not('location_id', 'is', null)
-          .limit(20000)
-          .returns<{ location_id: string }[]>()
-      : { data: [] as { location_id: string }[] },
-  );
+          .order('id')
+          .range(a, b),
+      )
+    : Promise.resolve([]);
+  checksP.catch(() => {}); // awaited below; not an unhandled rejection meanwhile
+  const bookLocP = latest
+    ? readAll<{ location_id: string; code: string }>((a, b) =>
+        supabase.rpc('book_shelf_codes', { p_ids: [latest.id] }).range(a, b),
+      )
+    : Promise.resolve([]);
+  bookLocP.catch(() => {});
   const aiSelP = Promise.resolve(
     latest
       ? supabase
@@ -144,39 +139,40 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
   const aiSumP = Promise.resolve(
     stockIds.length ? supabase.rpc('stocktake_ai_summary', { p_ids: stockIds }) : { data: [] },
   );
-  const aiChecksP = Promise.resolve(
+  const aiChecksP = readAll<{
+    input_tokens: number | null;
+    output_tokens: number | null;
+    result: { items?: { status: string }[] } | null;
+  }>((a, b) =>
     supabase
       .from('shelf_ai_checks')
       .select('input_tokens, output_tokens, result')
       .gte('created_at', monthStart.toISOString())
-      .limit(5000)
-      .returns<
-        {
-          input_tokens: number | null;
-          output_tokens: number | null;
-          result: { items?: { status: string }[] } | null;
-        }[]
-      >(),
+      .order('id')
+      .range(a, b),
   );
-  const usageP = Promise.resolve(
+  aiChecksP.catch(() => {});
+  const usageP = readAll<{ model: string; input_tokens: number; output_tokens: number }>((a, b) =>
     supabase
       .from('ai_usage')
       .select('model, input_tokens, output_tokens')
       .gte('created_at', monthStart.toISOString())
-      .limit(20000)
-      .returns<{ model: string; input_tokens: number; output_tokens: number }[]>(),
+      .order('id')
+      .range(a, b),
   );
+  usageP.catch(() => {});
   const actP = latest
     ? stockActData(supabase, latest.id, { marks: false }).catch(() => null)
     : Promise.resolve(null);
-  const entriesP = Promise.resolve(
-    supabase
-      .from('stocktake_entries')
-      .select('counter_id, created_at')
-      .gte('created_at', weekAgo.toISOString())
-      .limit(20000)
-      .returns<{ counter_id: string | null; created_at: string }[]>(),
-  );
+  // Lines per counter and day, added up in the database (4 800 lines a week).
+  const activityP = readAll<{
+    counter_id: string | null;
+    day: string;
+    lines: number;
+    first_at: string;
+    last_at: string;
+  }>((a, b) => supabase.rpc('count_activity', { p_since: weekAgo.toISOString() }).range(a, b));
+  activityP.catch(() => {});
   const profsP = Promise.resolve(
     supabase
       .from('user_profiles')
@@ -311,13 +307,12 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
     { plus: 0, minus: 0 },
   );
   // Photo checks this month, and what they cost.
-  const { data: aiChecks } = await aiChecksP;
+  const aiChecks = await aiChecksP;
   const aiMonth = { checks: 0, usd: 0, other: 0, match: 0, unsure: 0, off: 0 };
   // The assistant and photo identification (table from migration 0067; empty before it).
-  const { data: usageRows } = await usageP;
-  for (const u of usageRows ?? [])
-    aiMonth.other += aiCost(u.model, u.input_tokens, u.output_tokens);
-  for (const c of aiChecks ?? []) {
+  const usageRows = await usageP;
+  for (const u of usageRows) aiMonth.other += aiCost(u.model, u.input_tokens, u.output_tokens);
+  for (const c of aiChecks) {
     aiMonth.checks += 1;
     aiMonth.usd += aiCost(VISION_MODEL, c.input_tokens ?? 0, c.output_tokens ?? 0);
     for (const it of c.result?.items ?? []) {
@@ -337,24 +332,21 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
     : [];
   // Speed: lines per hour per counting employee over the last 7 days
   // (time between the first and last line of each day).
-  const [{ data: recentEntries }, { data: profs }] = await Promise.all([entriesP, profsP]);
+  const [activity, { data: profs }] = await Promise.all([activityP, profsP]);
   const people = new Map((profs ?? []).map((p) => [p.id, p.full_name ?? p.email]));
   const speedMap = new Map<
     string,
     { name: string; lines: number; days: Map<string, [number, number]> }
   >();
-  for (const e of recentEntries ?? []) {
+  for (const e of activity) {
     if (!e.counter_id) continue;
-    const t = new Date(e.created_at).getTime();
-    const day = new Date(t + 4 * 3600 * 1000).toISOString().slice(0, 10); // Tbilisi day
     const v = speedMap.get(e.counter_id) ?? {
       name: people.get(e.counter_id) ?? '—',
       lines: 0,
       days: new Map(),
     };
-    v.lines += 1;
-    const d = v.days.get(day);
-    v.days.set(day, d ? [Math.min(d[0], t), Math.max(d[1], t)] : [t, t]);
+    v.lines += Number(e.lines);
+    v.days.set(e.day, [new Date(e.first_at).getTime(), new Date(e.last_at).getTime()]);
     speedMap.set(e.counter_id, v);
   }
   const speed = [...speedMap.values()]
@@ -375,9 +367,9 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
     const t = weekAgo.getTime() + (i + 1) * 86400000;
     return { key: tbDay(t), label: DAY[new Date(t + 4 * 3600 * 1000).getUTCDay()], n: 0 };
   });
-  for (const e of recentEntries ?? []) {
-    const d = days.find((x) => x.key === tbDay(new Date(e.created_at).getTime()));
-    if (d) d.n += 1;
+  for (const e of activity) {
+    const d = days.find((x) => x.key === e.day);
+    if (d) d.n += Number(e.lines);
   }
   const peak = Math.max(1, ...days.map((d) => d.n));
   // Progress: products of the balance already counted, over the open warehouses.
@@ -394,9 +386,12 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
   const AV = ['#fde2e1', '#dcefe4', '#e3e8fd', '#fdf0d5', '#efe2fd'];
 
   // ---- Needs attention, shelf map, ready to close, expiry, team now ----
-  const [{ data: checks }, { data: bookLocs }, { data: aiSel }, { data: expiring }] =
-    await Promise.all([checksP, bookLocP, aiSelP, expiryP]);
-  const chk = checks ?? [];
+  const [chk, bookLocs, { data: aiSel }, { data: expiring }] = await Promise.all([
+    checksP,
+    bookLocP,
+    aiSelP,
+    expiryP,
+  ]);
   const frozen = chk.filter((c) => c.status === 'frozen');
   const recount = chk.filter((c) => c.status === 'recount');
   const missedSkus = pools.reduce((n, p) => n + p.missed, 0);
@@ -410,10 +405,13 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
   };
   const selZones = latest ? z.filter((r) => r.stocktake_id === latest.id) : [];
   const shelfIds = new Set<string>([
-    ...(bookLocs ?? []).map((b) => b.location_id),
+    ...bookLocs.map((b) => b.location_id),
     ...selZones.map((r) => r.location_id),
   ]);
-  const codeOf = new Map(selZones.map((r) => [r.location_id, r.locations?.code ?? '']));
+  const codeOf = new Map([
+    ...bookLocs.map((b): [string, string] => [b.location_id, b.code]),
+    ...selZones.map((r): [string, string] => [r.location_id, r.locations?.code ?? '']),
+  ]);
   const missingCodes = [...shelfIds].filter((id) => !codeOf.get(id));
   if (missingCodes.length) {
     const { data: locs } = await supabase
@@ -488,10 +486,9 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
       since: r.started_at,
     }));
   const todayLines = new Map<string, number>();
-  for (const e of recentEntries ?? []) {
-    if (!e.counter_id || new Date(e.created_at) < today) continue;
-    todayLines.set(e.counter_id, (todayLines.get(e.counter_id) ?? 0) + 1);
-  }
+  for (const e of activity)
+    if (e.counter_id && e.day === tbDay(new Date().getTime()))
+      todayLines.set(e.counter_id, Number(e.lines));
   const todayTeam = [...todayLines.entries()]
     .map(([id, n]) => ({ name: people.get(id) ?? '—', n }))
     .sort((a, b) => b.n - a.n);
