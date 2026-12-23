@@ -3,6 +3,8 @@
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { readAll } from '@/lib/read-all';
+import { tidyShelf } from '@/lib/shelf-code';
+import { addEntry, matchShelf } from './actions';
 import { guessShelves, type Guess, type Known, type Wanted } from '@/lib/shelf-guess';
 
 export type MissedItem = Wanted & {
@@ -65,4 +67,128 @@ export async function missedGuesses(stocktakeId: string): Promise<Record<string,
   return Object.fromEntries(
     guessShelves((known.data ?? []) as Known[], (items.data ?? []) as Wanted[]),
   );
+}
+
+/** The pictures of these products: product → address that opens now. */
+export async function missedPhotos(ids: string[]): Promise<Record<string, string>> {
+  await requireSession();
+  const supabase = await createClient();
+  const out: Record<string, string> = {};
+  const own: [string, string][] = [];
+  for (let i = 0; i < Math.min(ids.length, 3000); i += 300) {
+    const { data } = await supabase
+      .from('products')
+      .select('id, image_url')
+      .in('id', ids.slice(i, i + 300))
+      .not('image_url', 'is', null)
+      .returns<{ id: string; image_url: string }[]>();
+    for (const p of data ?? [])
+      if (/^https?:\/\//.test(p.image_url)) out[p.id] = p.image_url;
+      else if (p.image_url) own.push([p.id, p.image_url]);
+  }
+  if (own.length) {
+    const { data } = await supabase.storage.from('stocktake-media').createSignedUrls(
+      own.map(([, path]) => path),
+      60 * 60 * 12,
+    );
+    data?.forEach((d, i) => {
+      if (d.signedUrl) out[own[i]![0]] = d.signedUrl;
+    });
+  }
+  return out;
+}
+
+/**
+ * One found product, written straight from the list (Giorgi, 23.12): no shelf
+ * to open and close. The shelf where it stands is still kept with the line.
+ * The same product on the same shelf again replaces what was written there;
+ * `move` replaces what was written on another shelf (the shelf was wrong).
+ */
+export async function writeMissed(
+  stocktakeId: string,
+  line: {
+    productId: string;
+    quantity: number;
+    shelf: string;
+    create?: boolean;
+    move?: boolean;
+    clientKey?: string;
+  },
+): Promise<{ error?: string; unknownShelf?: string; shelf?: string }> {
+  const session = await requireSession();
+  if (!Number.isFinite(line.quantity) || line.quantity <= 0)
+    return { error: 'რაოდენობა არასწორია.' };
+  const supabase = await createClient();
+  const { data: form } = await supabase
+    .from('stocktakes')
+    .select('id')
+    .eq('id', stocktakeId)
+    .eq('company_id', session.company.id)
+    .eq('form_kind', 'missed')
+    .eq('status', 'open')
+    .maybeSingle();
+  if (!form) return { error: 'ეს ფორმა დახურულია.' };
+
+  let shelf = await matchShelf(line.shelf);
+  if (!shelf) {
+    const code = tidyShelf(line.shelf);
+    if (!code) return { error: 'ჩაწერე თარო.' };
+    if (!line.create) return { unknownShelf: code };
+    const { data: made, error } = await supabase
+      .from('locations')
+      .insert({ company_id: session.company.id, code, name: code, kind: 'shelf' })
+      .select('id, code, name')
+      .single<{ id: string; code: string; name: string }>();
+    if (error) return { error: error.message };
+    shelf = made;
+  }
+
+  const { data: before } = await supabase
+    .from('stocktake_entries')
+    .select('id, location_id')
+    .eq('stocktake_id', stocktakeId)
+    .eq('product_id', line.productId)
+    .order('created_at')
+    .returns<{ id: string; location_id: string }[]>();
+  const old = (before ?? []).filter((e) => line.move || e.location_id === shelf.id);
+  if (old.length) {
+    const { data: done, error } = await supabase
+      .from('stocktake_entries')
+      .update({ quantity: line.quantity, location_id: shelf.id, boxes: null, per_box: null })
+      .eq('id', old[0]!.id)
+      .select('id');
+    if (error) return { error: error.message };
+    if (!done?.length) return { error: 'ეს სხვა თანამშრომელმა ჩაწერა — შეცვლა მენეჯერს შეუძლია.' };
+    if (old.length > 1)
+      await supabase
+        .from('stocktake_entries')
+        .delete()
+        .in(
+          'id',
+          old.slice(1).map((e) => e.id),
+        );
+  } else {
+    const r = await addEntry(stocktakeId, shelf.id, {
+      productId: line.productId,
+      unknownLabel: null,
+      quantity: line.quantity,
+      boxes: null,
+      perBox: null,
+      clientKey: line.clientKey,
+    });
+    if (r.error) return { error: r.error };
+  }
+  // The shelf shows in the manager's list of shelves; there is nothing to close.
+  await supabase.from('stocktake_zones').upsert(
+    {
+      company_id: session.company.id,
+      stocktake_id: stocktakeId,
+      location_id: shelf.id,
+      counter_id: session.userId,
+      status: 'done',
+      done_at: new Date().toISOString(),
+    },
+    { onConflict: 'stocktake_id,location_id', ignoreDuplicates: true },
+  );
+  return { shelf: shelf.code };
 }

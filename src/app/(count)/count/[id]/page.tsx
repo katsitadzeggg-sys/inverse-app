@@ -84,6 +84,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
   }
   // Stock: the company's shelves to pick from while typing (not the rooms of fixed-asset counts).
   let shelves: string[] = [];
+  let shelfIds: { id: string; code: string }[] = [];
   if (stocktake.kind !== 'assets') {
     // Read in pages: the server hands out at most 1 000 rows per call.
     const readShelves = async () => {
@@ -109,10 +110,10 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
         .limit(5000),
     ]);
     const roomIds = new Set((roomZones ?? []).map((z) => z.location_id as string));
-    shelves = (locs ?? [])
+    shelfIds = (locs ?? [])
       .filter((l) => !roomIds.has(l.id) && !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(l.code))
-      .map((l) => l.code)
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+    shelves = shelfIds.map((l) => l.code);
   }
   const open = mine.find((z) => z.status === 'counting');
   const { data: fin } = await supabase
@@ -250,7 +251,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
         >
           გააგრძელე {stocktake.kind === 'assets' ? 'ოთახი' : 'თარო'} {open.locations?.code} →
         </Link>
-      ) : (
+      ) : stocktake.form_kind === 'missed' ? null : (
         <div id="shelf">
           {stocktake.kind === 'assets' ? (
             <RoomOpener stocktakeId={id} suggestions={rooms} />
@@ -273,10 +274,10 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       )}
 
       {stocktake.form_kind === 'missed' && stocktake.status === 'open' && !finishedAt && (
-        <MissedList stocktakeId={id} />
+        <MissedList stocktakeId={id} shelves={shelfIds} />
       )}
 
-      {(mine.length > 0 || (seconds?.length ?? 0) > 0) && (
+      {stocktake.form_kind !== 'missed' && (mine.length > 0 || (seconds?.length ?? 0) > 0) && (
         <section className="grid gap-2">
           <h2 className="text-sm font-semibold text-ink-faint">
             ჩემი {stocktake.kind === 'assets' ? 'ოთახები' : 'თაროები'}: {mine.length}
