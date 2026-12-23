@@ -138,6 +138,21 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
           <FormButton ids={ids} kind={kind} />
         </span>
       </div>
+      <nav className="flex gap-2">
+        {(['missed', 'review'] as const).map((k) => (
+          <Link
+            key={k}
+            href={`/manage/stocktakes/pool?kind=${k}&ids=${ids.join(',')}`}
+            prefetch={false}
+            aria-current={k === kind ? 'page' : undefined}
+            className={`rounded-control border px-3 py-1.5 text-sm font-medium ${
+              k === kind ? 'border-ink bg-ink text-paper' : 'border-rule-strong hover:bg-ink/5'
+            }`}
+          >
+            {k === 'missed' ? '⏳ გამორჩენილი' : '🔎 გადასამოწმებელი'}
+          </Link>
+        ))}
+      </nav>
       <p className="text-xs text-ink-soft">
         {missed
           ? 'ნაშთშია, მაგრამ ამ საწყობის არცერთ აღწერაში არ დაითვალა. სანახავად — აქ არაფერი იქმნება; დასათვლელად „ფორმის შექმნა“.'

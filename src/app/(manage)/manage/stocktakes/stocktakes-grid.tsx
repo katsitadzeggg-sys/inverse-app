@@ -30,17 +30,12 @@ export type StRow = {
   status: 'open' | 'closed';
   /** Fixed assets: register lines, assets written (of the register), surplus found. */
   assets?: { reg: number; written: number; surplus: number };
-  /** The pinned "still to count" row (დარჩენილი). */
-  left?: boolean;
-  /** The pinned "to re-check" row (გადასამოწმებელი): differences of all stocktakes. */
-  review?: boolean;
-  /** Stocktakes behind a pinned row (one warehouse). */
-  ids?: string[];
+  /** The warehouse's missed / re-check forms, shown inside this row. */
+  forms?: { id: string; number: string; kind: string; skus: number }[];
+  /** All stocktakes of the warehouse's open cycle: opens its missed list. */
+  poolIds?: string[];
   /** 'missed' / 'review': a form made from the pinned rows. */
   formKind?: string | null;
-  /** On the review row: why — gone from the balance uncounted / moved on the count day. */
-  zeroed?: number;
-  moved?: number;
 };
 
 const KIND: Record<string, string> = { stock: '📦', expiry: '⏳', assets: '🏷' };
@@ -57,25 +52,28 @@ const dayOf = (t: string) => fmt(t, { day: '2-digit', month: '2-digit', year: '2
 const hm = (t: string) => fmt(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 function Actions({ data }: ICellRendererParams<StRow>) {
   if (!data) return null;
-  if (data.left || data.review)
-    return data.ids?.length ? (
-      <Link
-        href={`/manage/${data.ids[0]}/map?view=3d&focus=${data.left ? 'missed' : 'review'}`}
-        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${data.left ? 'text-[#5b21b6] hover:bg-[#ece5ff]' : 'text-[#b45309] hover:bg-[#ffe8cc]'}`}
-      >
-        🗺 რუკაზე
-      </Link>
-    ) : null;
   if (data.kind === 'assets') return null;
   const a = 'rounded-full px-2.5 py-1 text-xs font-medium text-[#155c39] hover:bg-[#e8f3ed]';
   return (
-    <span className="flex items-center gap-0.5 whitespace-nowrap">
-      <Link href={`/manage/${data.id}/act`} className={a}>
-        აქტი
-      </Link>
-      <a href={`/manage/${data.id}/act/xlsx`} className={a}>
-        Excel
-      </a>
+    <span className="flex flex-col items-start justify-center whitespace-nowrap leading-tight">
+      <span className="flex items-center gap-0.5">
+        <Link href={`/manage/${data.id}/act`} className={a}>
+          აქტი
+        </Link>
+        <a href={`/manage/${data.id}/act/xlsx`} className={a}>
+          Excel
+        </a>
+      </span>
+      {data.poolIds && (
+        <Link
+          href={`/manage/stocktakes/pool?kind=missed&ids=${data.poolIds.join(',')}`}
+          prefetch={false}
+          title="ნაშთშია, მაგრამ ჯერ არ დათვლილა — გახსენი, როცა საწყობის დათვლა მთავრდება"
+          className="rounded-full px-2.5 py-1 text-xs font-medium text-[#5b21b6] hover:bg-[#ece5ff]"
+        >
+          ⏳ გამორჩენილი
+        </Link>
+      )}
     </span>
   );
 }
@@ -101,11 +99,9 @@ function Two({
 /** All stocktakes of the filter in one sortable, filterable table. */
 export default function StocktakesGrid({
   rows,
-  left,
   assetsOnly = false,
 }: {
   rows: StRow[];
-  left: StRow[];
   /** The fixed-assets tab: rooms and register words, no stock money or AI columns. */
   assetsOnly?: boolean;
 }) {
@@ -116,14 +112,8 @@ export default function StocktakesGrid({
         field: 'kind',
         width: 36,
         minWidth: 36,
-        valueFormatter: (p) =>
-          p.data?.review ? '🔎' : p.data?.left ? '⏳' : (KIND[p.value] ?? ''),
-        tooltipValueGetter: (p) =>
-          p.data?.review
-            ? 'გადასამოწმებელი: დათვლილი, მაგრამ ჯამი ნაშთს არ ემთხვევა'
-            : p.data?.left
-              ? 'გამორჩენილი: ნაშთშია, მაგრამ არცერთ ინვენტარიზაციაში არ დაითვალა'
-              : KIND_NAME[p.value as string],
+        valueFormatter: (p) => KIND[p.value] ?? '',
+        tooltipValueGetter: (p) => KIND_NAME[p.value as string],
         headerTooltip: '📦 მარაგები · ⏳ ვადიანი · 🏷 ძირ. საშუალებები',
         filter: false,
       },
@@ -134,23 +124,13 @@ export default function StocktakesGrid({
         field: 'number',
         flex: 1.8,
         minWidth: 190,
-        filterValueGetter: (p) => `${p.data?.number ?? ''} ${p.data?.warehouse ?? ''}`,
+        filterValueGetter: (p) =>
+          `${p.data?.number ?? ''} ${p.data?.warehouse ?? ''} ${(p.data?.forms ?? []).map((f) => f.number).join(' ')}`,
         getQuickFilterText: (p) =>
-          `${p.data?.number ?? ''} ${p.data?.warehouse ?? ''} ${p.data?.cycle ?? ''}`,
+          `${p.data?.number ?? ''} ${p.data?.warehouse ?? ''} ${p.data?.cycle ?? ''} ${(p.data?.forms ?? []).map((f) => f.number).join(' ')}`,
         cellRenderer: (p: ICellRendererParams<StRow>) => {
           const d = p.data;
           if (!d) return null;
-          if (d.left || d.review)
-            return (
-              <span className="flex min-w-0 flex-col justify-center leading-tight">
-                <span className="truncate text-[15px] font-semibold text-ink">{d.warehouse}</span>
-                <span
-                  className={`truncate text-xs font-semibold ${d.left ? 'text-[#5b21b6]' : 'text-[#b45309]'}`}
-                >
-                  {d.left ? '⏳ გამორჩენილი' : '🔎 გადასამოწმებელი'}
-                </span>
-              </span>
-            );
           return (
             <span className="flex min-w-0 flex-col justify-center leading-tight">
               <span className="truncate text-[15px] font-semibold text-ink">{d.warehouse}</span>
@@ -169,6 +149,24 @@ export default function StocktakesGrid({
                   </span>
                 )}
               </span>
+              {!!d.forms?.length && (
+                <span className="mt-0.5 flex min-w-0 gap-1">
+                  {d.forms.map((f) => (
+                    <Link
+                      key={f.id}
+                      href={`/manage/${f.id}`}
+                      className={`truncate rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                        f.kind === 'missed'
+                          ? 'bg-[#ece5ff] text-[#5b21b6]'
+                          : 'bg-[#ffe8cc] text-[#b45309]'
+                      }`}
+                    >
+                      ↳ {f.kind === 'missed' ? '⏳ გამორჩენილი' : '🔎 გადამოწმება'}{' '}
+                      {f.number.replace(/^INV-\d{4}-/, '№')} · {f.skus} ნაპოვნია
+                    </Link>
+                  ))}
+                </span>
+              )}
             </span>
           );
         },
@@ -188,7 +186,7 @@ export default function StocktakesGrid({
         },
         cellRenderer: (p: ICellRendererParams<StRow>) => {
           const d = p.data;
-          if (!d || d.left || d.review) return null;
+          if (!d) return null;
           return (
             <Two
               className="tabular-nums"
@@ -291,17 +289,13 @@ export default function StocktakesGrid({
                 return (
                   <Two
                     className="items-end tabular-nums"
-                    top={
-                      d.left || d.review ? `${n(d.skus)} SKU` : `${d.shelves} თარო · ${d.skus} SKU`
-                    }
-                    sub={d.review ? '' : `${n(d.counted)} ერთ.`}
+                    top={`${d.shelves} თარო · ${d.skus} SKU`}
+                    sub={`${n(d.counted)} ერთ.`}
                   />
                 );
               },
               tooltipValueGetter: (p) =>
-                p.data?.left || p.data?.review
-                  ? undefined
-                  : `დასრულებული თარო ${p.data?.shelvesDone ?? 0} / ${p.data?.shelves ?? 0}`,
+                `დასრულებული თარო ${p.data?.shelvesDone ?? 0} / ${p.data?.shelves ?? 0}`,
             },
             {
               // Surplus over shortage, quantity / money.
@@ -314,7 +308,7 @@ export default function StocktakesGrid({
               comparator: (a, b, x, y) => a - b || (x.data?.plusQty ?? 0) - (y.data?.plusQty ?? 0),
               cellRenderer: (p: ICellRendererParams<StRow>) => {
                 const d = p.data;
-                if (!d || d.left) return <span className="text-ink-faint">—</span>;
+                if (!d) return <span className="text-ink-faint">—</span>;
                 return (
                   <span className="flex flex-col items-end justify-center whitespace-nowrap leading-tight tabular-nums">
                     <span
@@ -346,26 +340,21 @@ export default function StocktakesGrid({
               cellRenderer: (p: ICellRendererParams<StRow>) => {
                 const d = p.data;
                 if (!d) return null;
-                const tone = d.left
-                  ? 'text-[#5b21b6]'
-                  : d.review
-                    ? 'text-[#b45309]'
-                    : d.diffSum < 0
-                      ? 'text-[#d64545]'
-                      : d.diffSum > 0
-                        ? 'text-[#2563eb]'
-                        : 'text-ink-faint';
-                const v = d.left || d.plusQty || d.minusQty ? gel(d.diffSum) : '—';
+                const tone =
+                  d.diffSum < 0
+                    ? 'text-[#d64545]'
+                    : d.diffSum > 0
+                      ? 'text-[#2563eb]'
+                      : 'text-ink-faint';
+                const v = d.plusQty || d.minusQty ? gel(d.diffSum) : '—';
                 return (
                   <span className="flex flex-col items-end justify-center leading-tight">
                     <b className={`tabular-nums ${tone}`}>{v}</b>
-                    {!d.left && !d.review && (
-                      <span
-                        className={`text-[11px] ${d.status === 'open' ? 'text-[#8a5a00]' : 'text-[#155c39]'}`}
-                      >
-                        {d.status === 'open' ? 'მიმდინარე' : 'დახურული'}
-                      </span>
-                    )}
+                    <span
+                      className={`text-[11px] ${d.status === 'open' ? 'text-[#8a5a00]' : 'text-[#155c39]'}`}
+                    >
+                      {d.status === 'open' ? 'მიმდინარე' : 'დახურული'}
+                    </span>
                   </span>
                 );
               },
@@ -408,24 +397,12 @@ export default function StocktakesGrid({
   return (
     <DataGrid
       rows={rows}
-      pinnedTop={left}
       columns={columns}
       rowId={(r) => r.id}
       fileName="inventarizaciebi"
-      height={Math.min(760, 140 + (rows.length + left.length) * 60)}
-      rowClass={(p) =>
-        p.data?.left ? 'st-left-row' : p.data?.review ? 'st-review-row' : undefined
-      }
-      rowHeight={60}
-      rowHref={(r) =>
-        r.left || r.review
-          ? r.ids?.length
-            ? `/manage/stocktakes/pool?kind=${r.left ? 'missed' : 'review'}&ids=${r.ids.join(',')}`
-            : null
-          : r.id
-            ? `/manage/${r.id}`
-            : null
-      }
+      height={Math.min(760, 140 + rows.length * 68)}
+      rowHeight={68}
+      rowHref={(r) => (r.id ? `/manage/${r.id}` : null)}
     />
   );
 }
