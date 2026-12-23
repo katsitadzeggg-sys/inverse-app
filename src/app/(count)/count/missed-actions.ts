@@ -70,7 +70,10 @@ export async function missedGuesses(stocktakeId: string): Promise<Record<string,
 }
 
 /** The pictures of these products: product → address that opens now. */
-export async function missedPhotos(ids: string[]): Promise<Record<string, string>> {
+export async function missedPhotos(
+  stocktakeId: string,
+  ids: string[],
+): Promise<Record<string, string>> {
   await requireSession();
   const supabase = await createClient();
   const out: Record<string, string> = {};
@@ -86,6 +89,21 @@ export async function missedPhotos(ids: string[]): Promise<Record<string, string
       if (/^https?:\/\//.test(p.image_url)) out[p.id] = p.image_url;
       else if (p.image_url) own.push([p.id, p.image_url]);
   }
+  // No picture of its own: the one taken when it was found.
+  const { data: taken } = await supabase
+    .from('stocktake_entries')
+    .select('product_id, photo_path')
+    .eq('stocktake_id', stocktakeId)
+    .not('photo_path', 'is', null)
+    .not('product_id', 'is', null)
+    .limit(1000)
+    .returns<{ product_id: string; photo_path: string }[]>();
+  const has = new Set([...Object.keys(out), ...own.map(([id]) => id)]);
+  for (const e of taken ?? [])
+    if (!has.has(e.product_id)) {
+      has.add(e.product_id);
+      own.push([e.product_id, e.photo_path]);
+    }
   if (own.length) {
     const { data } = await supabase.storage.from('stocktake-media').createSignedUrls(
       own.map(([, path]) => path),
@@ -113,11 +131,15 @@ export async function writeMissed(
     create?: boolean;
     move?: boolean;
     clientKey?: string;
+    /** The photo taken before saving (stocktake-media, the company's own folder). */
+    photo?: string;
   },
 ): Promise<{ error?: string; unknownShelf?: string; shelf?: string }> {
   const session = await requireSession();
   if (!Number.isFinite(line.quantity) || line.quantity <= 0)
     return { error: 'რაოდენობა არასწორია.' };
+  if (line.photo && !line.photo.startsWith(`${session.company.id}/`))
+    return { error: 'ფოტოს მისამართი არასწორია.' };
   const supabase = await createClient();
   const { data: form } = await supabase
     .from('stocktakes')
@@ -154,7 +176,13 @@ export async function writeMissed(
   if (old.length) {
     const { data: done, error } = await supabase
       .from('stocktake_entries')
-      .update({ quantity: line.quantity, location_id: shelf.id, boxes: null, per_box: null })
+      .update({
+        quantity: line.quantity,
+        location_id: shelf.id,
+        boxes: null,
+        per_box: null,
+        ...(line.photo ? { photo_path: line.photo } : {}),
+      })
       .eq('id', old[0]!.id)
       .select('id');
     if (error) return { error: error.message };
@@ -175,6 +203,7 @@ export async function writeMissed(
       boxes: null,
       perBox: null,
       clientKey: line.clientKey,
+      newPhoto: line.photo ?? null,
     });
     if (r.error) return { error: r.error };
   }

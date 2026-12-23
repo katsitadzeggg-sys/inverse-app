@@ -91,7 +91,12 @@ export function useMissed(stocktakeId: string, withPhotos = false) {
       if (!old && (!withPhotos || now.photos)) return;
       const [guesses, photos] = await Promise.all([
         old ? missedGuesses(stocktakeId).catch(() => null) : now.guesses,
-        withPhotos ? missedPhotos(now.items.map((i) => i.id)).catch(() => null) : now.photos,
+        withPhotos
+          ? missedPhotos(
+              stocktakeId,
+              now.items.map((i) => i.id),
+            ).catch(() => null)
+          : now.photos,
       ]);
       if (off) return;
       const cur = latest.current ?? now;

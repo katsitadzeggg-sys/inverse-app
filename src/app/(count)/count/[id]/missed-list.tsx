@@ -6,6 +6,8 @@ import ComboInput from '@/components/combo-input';
 import { useMissed } from '@/components/use-missed';
 import { barcodeVariants, normKey } from '@/lib/text';
 import { tidyShelf } from '@/lib/shelf-code';
+import { createClient } from '@/lib/supabase/client';
+import { shrink } from '@/lib/shrink-photo';
 import { isOffline, queueEntry } from '@/lib/outbox';
 import type { Guess } from '@/lib/shelf-guess';
 import Scanner from '../scanner';
@@ -52,6 +54,7 @@ function Photo({ url, big = false }: { url?: string; big?: boolean }) {
 /** The product just scanned (or tapped): how many, and on which shelf it stands. */
 function WriteCard({
   stocktakeId,
+  companyId,
   item,
   url,
   guess,
@@ -62,13 +65,15 @@ function WriteCard({
   onClose,
 }: {
   stocktakeId: string;
+  companyId: string;
   item: MissedItem;
   url?: string;
   guess?: Guess;
   shelf: string;
   setShelf: (v: string) => void;
   shelves: Shelf[];
-  onDone: (qty: number, shelf: string) => void;
+  /** `photo`: the picture just taken; `lost`: it could not be sent (no connection). */
+  onDone: (qty: number, shelf: string, photo?: string, lost?: boolean) => void;
   onClose: () => void;
 }) {
   const [qty, setQty] = useState('');
@@ -76,6 +81,8 @@ function WriteCard({
   const [error, setError] = useState<string | null>(null);
   const [unknown, setUnknown] = useState<string | null>(null);
   const [other, setOther] = useState(false); // written on another shelf already
+  // Taken before saving, if wanted (Giorgi, 23.12); kept with the line.
+  const [photo, setPhoto] = useState<{ file: File; url: string; path?: string } | null>(null);
   // One key per card: a slow save tapped twice is still one line.
   const [clientKey] = useState(() => crypto.randomUUID());
   const codes = useMemo(() => shelves.map((s) => s.code), [shelves]);
@@ -91,6 +98,19 @@ function WriteCard({
     setBusy(true);
     setError(null);
     try {
+      let path = photo?.path;
+      if (photo && !path) {
+        path = `${companyId}/${stocktakeId}/missed/${crypto.randomUUID()}.jpg`;
+        const { error: up } = await createClient()
+          .storage.from('stocktake-media')
+          .upload(path, await shrink(photo.file), { contentType: 'image/jpeg' });
+        if (up) {
+          if (isOffline(up)) throw up;
+          return setError('ფოტო ვერ აიტვირთა. სცადე თავიდან ან წაშალე ფოტო და ჩაწერე.');
+        }
+        // Sent once, also when the shelf still has to be confirmed.
+        setPhoto({ ...photo, path });
+      }
       const r = await writeMissed(stocktakeId, {
         productId: item.id,
         quantity: value,
@@ -98,10 +118,11 @@ function WriteCard({
         create: opt.create,
         move: opt.move,
         clientKey,
+        photo: path,
       });
       if (r.unknownShelf) return setUnknown(r.unknownShelf);
       if (r.error) return setError(r.error);
-      onDone(value, r.shelf ?? shelf);
+      onDone(value, r.shelf ?? shelf, photo?.url);
     } catch (e) {
       // No connection: a first line for a known shelf waits on the phone.
       if (isOffline(e) && known && !item.found) {
@@ -118,7 +139,7 @@ function WriteCard({
           },
           `${item.name} · ${item.code}`,
         );
-        return onDone(value, known.code);
+        return onDone(value, known.code, photo?.url, !!photo);
       }
       setError('ვერ ჩაიწერა — ქსელი არ არის. სცადე თავიდან.');
     } finally {
@@ -232,6 +253,40 @@ function WriteCard({
               </span>
             )}
           </div>
+          <div className="flex items-center gap-3">
+            <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-control border border-rule-strong px-4 py-3 text-base font-semibold">
+              📷 {photo ? 'ფოტოს თავიდან გადაღება' : 'ფოტოს გადაღება'}
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) setPhoto({ file: f, url: URL.createObjectURL(f) });
+                }}
+              />
+            </label>
+            {photo && (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photo.url}
+                  alt="გადაღებული ფოტო"
+                  className="h-16 w-16 rounded-control object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPhoto(null)}
+                  aria-label="ფოტოს წაშლა"
+                  className="h-11 w-11 rounded-full border border-rule-strong"
+                >
+                  ✕
+                </button>
+              </>
+            )}
+          </div>
           {error && <p className="text-sm font-semibold text-mismatch">{error}</p>}
           {unknown ? (
             <div className="grid gap-2 rounded-control border-2 border-review p-3">
@@ -292,12 +347,16 @@ function WriteCard({
  */
 export default function MissedList({
   stocktakeId,
+  companyId,
   shelves,
 }: {
   stocktakeId: string;
+  companyId: string;
   shelves: Shelf[];
 }) {
   const { items, guesses, photos, state, reload, mark } = useMissed(stocktakeId, true);
+  // Pictures just taken, for products that have none of their own.
+  const [taken, setTaken] = useState<Record<string, string>>({});
   const [find, setFind] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -466,7 +525,7 @@ export default function MissedList({
                   }}
                   className={`flex w-full items-center gap-3 rounded-control border p-2 text-left ${i.found ? 'border-match/50 bg-match/5' : 'border-rule/70'}`}
                 >
-                  <Photo url={photos[i.id]} />
+                  <Photo url={photos[i.id] ?? taken[i.id]} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium leading-tight">{i.name}</span>
                     <span className="mt-1 block text-sm tabular-nums text-ink-soft">{i.code}</span>
@@ -488,16 +547,21 @@ export default function MissedList({
           key={item.id}
           stocktakeId={stocktakeId}
           item={item}
-          url={photos[item.id]}
+          companyId={companyId}
+          url={photos[item.id] ?? taken[item.id]}
           guess={guesses[item.id]}
           shelf={shelf}
           setShelf={setShelf}
           shelves={shelves}
           onClose={() => setChosen(null)}
-          onDone={(qty, s) => {
+          onDone={(qty, s, photo, lost) => {
+            if (photo && !lost) setTaken((t) => ({ ...t, [item.id]: photo }));
             keepShelf(s);
             mark(item.id, qty, s);
-            setNote({ ok: true, text: `✓ ${item.name}: ${n(qty)} · თარო ${s}` });
+            setNote({
+              ok: !lost,
+              text: `✓ ${item.name}: ${n(qty)} · თარო ${s}${lost ? ' — ქსელი არ არის: რაოდენობა შენახულია, ფოტო ვერ შეინახა.' : ''}`,
+            });
             setChosen(null);
             void reload();
           }}

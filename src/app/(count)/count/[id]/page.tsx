@@ -274,7 +274,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       )}
 
       {stocktake.form_kind === 'missed' && stocktake.status === 'open' && !finishedAt && (
-        <MissedList stocktakeId={id} shelves={shelfIds} />
+        <MissedList stocktakeId={id} companyId={company.id} shelves={shelfIds} />
       )}
 
       {stocktake.form_kind !== 'missed' && (mine.length > 0 || (seconds?.length ?? 0) > 0) && (
