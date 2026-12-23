@@ -21,7 +21,8 @@ export type Wanted = {
   brand: string | null;
   group: string | null;
 };
-export type Guess = { shelves: string[]; sure: boolean };
+/** `like[i]`: the counted product that points to `shelves[i]` — what to look for there. */
+export type Guess = { shelves: string[]; like: string[]; sure: boolean };
 
 const words = (s: string) => new Set(s.toLowerCase().match(/\p{L}{3,}/gu) ?? []);
 /** A product's barcode opened as a shelf by mistake is not a place. */
@@ -73,6 +74,7 @@ export function guessShelves(known: Known[], wanted: Wanted[]): Map<string, Gues
     for (const x of mine) for (const i of byWord.get(x) ?? []) near.add(i);
     if (w.code.length >= 12) for (const i of byMaker.get(w.code.slice(0, 8)) ?? []) near.add(i);
     const score = new Map<string, number>();
+    const closest = new Map<string, { v: number; name: string }>();
     let best = 0;
     for (const i of near) {
       const it = items[i]!;
@@ -91,14 +93,17 @@ export function guessShelves(known: Known[], wanted: Wanted[]): Map<string, Gues
       if (w.brand && it.brand === w.brand) v += 1;
       if (v <= 4 || !it.shelves.length) continue;
       best = Math.max(best, v);
-      for (const s of it.shelves) score.set(s, (score.get(s) ?? 0) + (v * v) / it.shelves.length);
+      for (const s of it.shelves) {
+        score.set(s, (score.get(s) ?? 0) + (v * v) / it.shelves.length);
+        if (v > (closest.get(s)?.v ?? 0)) closest.set(s, { v, name: it.name });
+      }
     }
     if (!score.size) continue;
     const shelves = [...score]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 3)
       .map(([s]) => s);
-    out.set(w.id, { shelves, sure: best >= 9 });
+    out.set(w.id, { shelves, like: shelves.map((s) => closest.get(s)!.name), sure: best >= 9 });
   }
   return out;
 }

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { inputClass } from '@/components/ui';
 import { useMissed } from '@/components/use-missed';
+import { MissedRow, Progress } from '@/components/missed-row';
 
 const byCode = (a: string, b: string) => a.localeCompare(b, 'ka', { numeric: true });
 
@@ -16,22 +17,26 @@ export default function MissedList({ stocktakeId }: { stocktakeId: string }) {
   const [by, setBy] = useState<'shelf' | 'group'>('shelf');
   const [find, setFind] = useState('');
 
-  const left = useMemo(() => (items ?? []).filter((i) => !i.found), [items]);
+  const all = useMemo(() => items ?? [], [items]);
+  const left = all.filter((i) => !i.found).length;
   const groups = useMemo(() => {
     const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const m = new Map<string, typeof left>();
-    for (const i of left) {
+    const m = new Map<string, typeof all>();
+    for (const i of all) {
       const g = guesses[i.id];
-      const text = `${i.name} ${i.code} ${g?.shelves.join(' ') ?? ''}`.toLowerCase();
+      const text =
+        `${i.name} ${i.code} ${g?.shelves.join(' ') ?? ''} ${i.at?.join(' ') ?? ''}`.toLowerCase();
       if (!words.every((w) => text.includes(w))) continue;
       const k = by === 'shelf' ? (g?.sure ? g.shelves[0]! : '') : (i.group ?? '');
       const list = m.get(k);
       if (list) list.push(i);
       else m.set(k, [i]);
     }
+    // Written ones stay, below what is still to be found.
+    for (const list of m.values()) list.sort((a, b) => Number(a.found) - Number(b.found));
     // What has no shelf (or no group) goes last.
     return [...m].sort(([a], [b]) => (a && b ? byCode(a, b) : a ? -1 : 1));
-  }, [left, guesses, by, find]);
+  }, [all, guesses, by, find]);
 
   if (!items)
     return (
@@ -46,10 +51,10 @@ export default function MissedList({ stocktakeId }: { stocktakeId: string }) {
   return (
     <section className="grid gap-3">
       <div>
-        <h2 className="text-lg font-semibold">⏳ საძებნია: {left.length}</h2>
+        <h2 className="text-lg font-semibold">⏳ საძებნია: {left}</h2>
         <p className="text-sm text-ink-soft">
-          ნაპოვნია: {items.length - left.length}. იპოვე, დაასკანერე თარო, სადაც ნახე, მერე პროდუქტი.
-          ვერ ნახე — არაფერი ჩაწერო.
+          ✓ ჩაწერილია: {all.length - left}. იპოვე, დაასკანერე თარო, სადაც ნახე, მერე პროდუქტი. ვერ
+          ნახე — არაფერი ჩაწერო.
         </p>
         {state === 'failed' && (
           <p className="mt-1 text-sm text-review">
@@ -73,7 +78,7 @@ export default function MissedList({ stocktakeId }: { stocktakeId: string }) {
       />
       {groups.length === 0 && (
         <p className="text-sm text-ink-soft">
-          {left.length ? 'ვერაფერი მოიძებნა.' : '✓ ყველა ნაპოვნია.'}
+          {all.length ? 'ვერაფერი მოიძებნა.' : 'გამორჩენილი არ არის.'}
         </p>
       )}
       <ul className="grid gap-2">
@@ -84,31 +89,20 @@ export default function MissedList({ stocktakeId }: { stocktakeId: string }) {
                 <span className="font-semibold">
                   {k || (by === 'shelf' ? 'თარო უცნობია' : 'ჯგუფის გარეშე')}
                 </span>
-                <span className="text-sm text-ink-soft">{list.length}</span>
+                <Progress done={list.filter((i) => i.found).length} of={list.length} />
               </summary>
               <ul className="border-t border-rule/60">
-                {list.map((i) => {
-                  const g = guesses[i.id];
-                  const more = by === 'shelf' && g?.sure ? g.shelves.slice(1) : (g?.shelves ?? []);
-                  return (
-                    <li key={i.id} className="border-b border-rule/40 px-4 py-2.5 last:border-0">
-                      <span className="block text-sm font-medium">{i.name}</span>
-                      <span className="block text-xs text-ink-soft">
-                        {i.code}
-                        {i.unit ? ` · ${i.unit}` : ''}
-                        {more.length > 0 &&
-                          ` · ${by === 'shelf' && g?.sure ? 'კიდევ ნახე' : 'სცადე'}: ${more.join(', ')}`}
-                      </span>
-                    </li>
-                  );
-                })}
+                {list.map((i) => (
+                  <MissedRow key={i.id} item={i} guess={guesses[i.id]} />
+                ))}
               </ul>
             </details>
           </li>
         ))}
       </ul>
       <p className="text-xs text-ink-faint">
-        თარო სავარაუდოა: იქ მსგავსი პროდუქტი დაითვალა. სხვაგან თუ ნახე, იმ თაროზე ჩაწერე.
+        📍 სავარაუდო ადგილია: პროდუქტს თარო ჯერ არ აქვს მინიჭებული, იქ მსგავსი დაითვალა. სხვაგან თუ
+        ნახე, იმ თაროზე ჩაწერე — ამის მერე აპს მისი ადგილი ეცოდინება.
       </p>
     </section>
   );

@@ -1,39 +1,39 @@
 'use client';
 
 import { useMissed } from '@/components/use-missed';
+import { MissedRow, Progress } from '@/components/missed-row';
 
-/** A "missed" form, a shelf open: what may be standing right here. */
+/** A "missed" form, a shelf open: what may be standing right here, and what is written. */
 export default function MissedHere({
   stocktakeId,
   shelf,
-  done,
+  written,
 }: {
   stocktakeId: string;
   shelf: string;
-  /** Products already written in this form, fresh with every save. */
-  done: string[];
+  /** Product → quantity written on this shelf, fresh with every save. */
+  written: Record<string, number>;
 }) {
   const { items, guesses } = useMissed(stocktakeId);
   const code = shelf.trim().toUpperCase();
-  const written = new Set(done);
-  const here = (items ?? []).filter(
-    (i) =>
-      !i.found &&
-      !written.has(i.id) &&
-      guesses[i.id]?.shelves.some((s) => s.trim().toUpperCase() === code),
-  );
+  const same = (s: string) => s.trim().toUpperCase() === code;
+  const here = (items ?? [])
+    .map((i) =>
+      written[i.id] != null ? { ...i, found: true, qty: written[i.id], at: [shelf] } : i,
+    )
+    .filter((i) => (i.found ? i.at?.some(same) : guesses[i.id]?.shelves.some(same)))
+    .sort((a, b) => Number(a.found) - Number(b.found));
   if (!here.length) return null;
+  const done = here.filter((i) => i.found).length;
   return (
-    <details className="rounded-control border border-review/60 bg-review/5 px-4 py-3">
-      <summary className="cursor-pointer font-semibold text-review">
-        ⏳ შეიძლება აქ იდგეს: {here.length}
+    <details className="rounded-control border border-review/60 bg-review/5">
+      <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 font-semibold text-review">
+        <span>⏳ შეიძლება აქ იდგეს</span>
+        <Progress done={done} of={here.length} />
       </summary>
-      <ul className="mt-2 grid max-h-64 gap-2 overflow-y-auto">
+      <ul className="max-h-80 overflow-y-auto border-t border-rule/60 bg-paper">
         {here.map((i) => (
-          <li key={i.id} className="text-sm">
-            <span className="block font-medium">{i.name}</span>
-            <span className="block text-xs text-ink-soft">{i.code}</span>
-          </li>
+          <MissedRow key={i.id} item={i} guess={guesses[i.id]} />
         ))}
       </ul>
     </details>

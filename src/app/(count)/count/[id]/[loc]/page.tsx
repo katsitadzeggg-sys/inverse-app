@@ -292,17 +292,18 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
     // In counting order; never counted here (only in the book) go last.
     .sort((a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9) || a.name.localeCompare(b.name, 'ka'));
 
-  // A "missed" form: what is written already leaves the "may stand here" list.
-  let written: string[] = [];
+  // A "missed" form: what is written on this shelf shows ✓ in the "may stand here" list.
+  const written: Record<string, number> = {};
   if (stocktake.form_kind === 'missed') {
     const { data: w } = await supabase
       .from('stocktake_entries')
-      .select('product_id')
+      .select('product_id, quantity')
       .eq('stocktake_id', id)
       .eq('location_id', loc)
       .not('product_id', 'is', null)
       .limit(1000);
-    written = [...new Set((w ?? []).map((r) => r.product_id as string))];
+    for (const r of w ?? [])
+      written[r.product_id as string] = (written[r.product_id as string] ?? 0) + Number(r.quantity);
   }
 
   // Counted already in this cycle (another stocktake of the same warehouse):
@@ -395,7 +396,7 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
         <>
           {lastAi}
           {stocktake.form_kind === 'missed' && (
-            <MissedHere stocktakeId={id} shelf={location.code} done={written} />
+            <MissedHere stocktakeId={id} shelf={location.code} written={written} />
           )}
           <CountPanel
             stocktakeId={id}

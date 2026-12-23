@@ -28,6 +28,8 @@ test('a missed water goes to the shelf of the same maker and name', () => {
   const g = guessShelves(known, [w('a', '4860000000031', 'წყალი მთა 1.5ლ პეტი')]);
   assert.equal(g.get('a')?.shelves[0], 'MF3');
   assert.equal(g.get('a')?.sure, true);
+  // The counter is told what stands there, not just a code.
+  assert.match(g.get('a')!.like[0]!, /^წყალი მთა/);
 });
 
 test('a barcode opened as a shelf is never named as a place', () => {

@@ -27,7 +27,7 @@ export function useMissed(stocktakeId: string) {
 
   useEffect(() => {
     let off = false;
-    const key = `missed:${stocktakeId}`;
+    const key = `missed2:${stocktakeId}`;
     (async () => {
       const kept = read(key);
       if (kept && !off) setData(kept);
