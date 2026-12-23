@@ -5,13 +5,22 @@ import { inputClass } from '@/components/ui';
 import ComboInput from '@/components/combo-input';
 import { useMissed } from '@/components/use-missed';
 import { barcodeVariants, normKey } from '@/lib/text';
+import { tidyShelf } from '@/lib/shelf-code';
 import { isOffline, queueEntry } from '@/lib/outbox';
 import type { Guess } from '@/lib/shelf-guess';
 import Scanner from '../scanner';
 import { findProducts } from '../actions';
 import { writeMissed, type MissedItem } from '../missed-actions';
 
+const NO_GROUP = 'ჯგუფის გარეშე';
+const groupOf = (i: MissedItem) => i.group?.trim() || NO_GROUP;
+/** By the alphabet; what has no group goes last. */
+const byGroup = (a: string, b: string) =>
+  a === NO_GROUP ? 1 : b === NO_GROUP ? -1 : a.localeCompare(b, 'ka');
+
 type Shelf = { id: string; code: string };
+/** Eight digits and more: a product's barcode, never a shelf. */
+const isBarcode = (c: string) => /^\d{8,}$/.test(c.trim());
 const n = (v: number) => v.toLocaleString('ka-GE', { maximumFractionDigits: 3 });
 
 function Photo({ url, big = false }: { url?: string; big?: boolean }) {
@@ -75,6 +84,7 @@ function WriteCard({
 
   async function save(opt: { create?: boolean; move?: boolean; add?: boolean } = {}) {
     if (!ready || busy) return;
+    if (isBarcode(shelf)) return setError('თაროს ველში შტრიხკოდი წერია — ჩაწერე თარო, მაგ. AB2.');
     const known = shelves.find((s) => normKey(s.code) === normKey(shelf));
     if (item.at?.length && !item.at.some((s) => normKey(s) === normKey(shelf)))
       if (!opt.move && !opt.add) return setOther(true);
@@ -114,6 +124,17 @@ function WriteCard({
     } finally {
       setBusy(false);
     }
+  }
+
+  function shelfRead(raw: string) {
+    const code = raw.trim();
+    if (!code) return;
+    // A product's barcode caught by the camera is not a shelf.
+    if (isBarcode(code)) return setError('ეს პროდუქტის შტრიხკოდია — თაროს QR დაასკანერე.');
+    setError(null);
+    setUnknown(null);
+    setOther(false);
+    setShelf(shelves.find((s) => normKey(s.code) === normKey(code))?.code ?? tidyShelf(code));
   }
 
   const big = 'rounded-control px-4 py-4 text-lg font-semibold disabled:opacity-50';
@@ -181,6 +202,15 @@ function WriteCard({
               placeholder="თარო, მაგ. AB2"
               selectOnFocus
               className={`${inputClass} py-3 text-center text-xl font-semibold text-ink`}
+            />
+            {/* The shelf's own QR, right here (Giorgi, 23.12). */}
+            <Scanner
+              label="თაროს QR"
+              onCode={shelfRead}
+              fullscreen
+              closeOnCode
+              shape="square"
+              confirm={false}
             />
             {!!guess?.shelves.length && (
               <span className="flex flex-wrap items-center gap-2 pt-1">
@@ -295,15 +325,33 @@ export default function MissedList({
 
   const all = useMemo(() => items ?? [], [items]);
   const left = all.filter((i) => !i.found).length;
-  const shown = useMemo(() => {
+  // By group (Giorgi, 23.12): what stands together is looked for together.
+  const [group, setGroup] = useState<string | null>(null);
+  const groups = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const i of all) if (!i.found) m.set(groupOf(i), (m.get(groupOf(i)) ?? 0) + 1);
+    return [...m].sort(([a], [b]) => byGroup(a, b));
+  }, [all]);
+  // The chosen group is finished: the whole list again.
+  const only = group && groups.some(([g]) => g === group) ? group : null;
+  const sections = useMemo(() => {
     const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return all
-      .filter((i) => {
-        const text = `${i.name} ${i.code} ${i.group ?? ''} ${i.at?.join(' ') ?? ''}`.toLowerCase();
-        return words.every((w) => text.includes(w));
-      })
-      .sort((a, b) => Number(a.found) - Number(b.found) || a.name.localeCompare(b.name, 'ka'));
-  }, [all, find]);
+    const m = new Map<string, MissedItem[]>();
+    const done: MissedItem[] = [];
+    for (const i of all) {
+      const text = `${i.name} ${i.code} ${i.group ?? ''} ${i.at?.join(' ') ?? ''}`.toLowerCase();
+      if (!words.every((w) => text.includes(w)) || (only && groupOf(i) !== only)) continue;
+      if (i.found) done.push(i);
+      else m.set(groupOf(i), [...(m.get(groupOf(i)) ?? []), i]);
+    }
+    const byName = (a: MissedItem, b: MissedItem) => a.name.localeCompare(b.name, 'ka');
+    const out = [...m]
+      .sort(([a], [b]) => byGroup(a, b))
+      .map(([title, list]) => ({ title, list: list.sort(byName) }));
+    // Written ones stay on the list, at the end.
+    if (done.length) out.push({ title: '✓ ჩაწერილი', list: done.sort(byName) });
+    return out;
+  }, [all, find, only]);
   const item = chosen ? all.find((i) => i.id === chosen) : undefined;
 
   async function scanned(raw: string) {
@@ -381,37 +429,60 @@ export default function MissedList({
         placeholder="ძებნა: დასახელება ან შტრიხკოდი"
         className={inputClass}
       />
-      {shown.length === 0 && (
+      {groups.length > 1 && (
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" aria-label="ჯგუფები">
+          {[[null, left] as const, ...groups].map(([g, count]) => (
+            <button
+              key={g ?? 'all'}
+              type="button"
+              aria-pressed={g === only}
+              onClick={() => setGroup(g)}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-2 text-sm font-semibold ${g === only ? 'border-match bg-match text-white' : 'border-rule-strong text-ink'}`}
+            >
+              {g ?? 'ყველა'} {count}
+            </button>
+          ))}
+        </div>
+      )}
+      {sections.length === 0 && (
         <p className="text-sm text-ink-soft">
           {all.length ? 'ვერაფერი მოიძებნა.' : 'გამორჩენილი არ არის.'}
         </p>
       )}
-      <ul className="grid gap-2">
-        {shown.map((i) => (
-          <li key={i.id}>
-            <button
-              type="button"
-              onClick={() => {
-                setNote(null);
-                setChosen(i.id);
-              }}
-              className={`flex w-full items-center gap-3 rounded-control border p-2 text-left ${i.found ? 'border-match/50 bg-match/5' : 'border-rule/70'}`}
-            >
-              <Photo url={photos[i.id]} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium leading-tight">{i.name}</span>
-                <span className="mt-1 block text-sm tabular-nums text-ink-soft">{i.code}</span>
-                {i.found && (
-                  <span className="mt-1 block text-sm font-semibold text-match">
-                    ✓ {i.qty != null ? n(i.qty) : 'ჩაწერილია'}
-                    {i.at?.length ? ` · თარო ${i.at.join(', ')}` : ''}
+      {sections.map(({ title, list }) => (
+        <div key={title} className="grid gap-2">
+          <h3 className="mt-2 flex justify-between gap-3 text-base font-semibold">
+            <span>{title}</span>
+            <span className="tabular-nums text-ink-soft">{list.length}</span>
+          </h3>
+          <ul className="grid gap-2">
+            {list.map((i) => (
+              <li key={i.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNote(null);
+                    setChosen(i.id);
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-control border p-2 text-left ${i.found ? 'border-match/50 bg-match/5' : 'border-rule/70'}`}
+                >
+                  <Photo url={photos[i.id]} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium leading-tight">{i.name}</span>
+                    <span className="mt-1 block text-sm tabular-nums text-ink-soft">{i.code}</span>
+                    {i.found && (
+                      <span className="mt-1 block text-sm font-semibold text-match">
+                        ✓ {i.qty != null ? n(i.qty) : 'ჩაწერილია'}
+                        {i.at?.length ? ` · თარო ${i.at.join(', ')}` : ''}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
       {item && (
         <WriteCard
           key={item.id}
