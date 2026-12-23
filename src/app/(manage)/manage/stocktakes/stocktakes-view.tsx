@@ -1,4 +1,3 @@
-import { inTurns, poolStats } from '@/lib/pool-stats';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
@@ -172,100 +171,36 @@ export default async function StocktakesView({
       cycleCode: cy ? cycleCode(cy.code) : undefined,
     };
   });
-  // On top, two pinned rows per warehouse:
-  // "გამორჩენილი" (violet) — in the balance, counted in none of its stocktakes;
-  // "გადასამოწმებელი" (amber) — counted, but the total over all of them differs.
-  const blank: StRow = {
-    id: '',
-    kind: '',
-    number: '',
-    opened: '',
-    closed: null,
-    warehouse: '',
-    shelves: 0,
-    shelvesDone: 0,
-    skus: 0,
-    counted: 0,
-    plusQty: 0,
-    plusSum: 0,
-    plusNocost: 0,
-    minusQty: 0,
-    minusSum: 0,
-    diffSum: 0,
-    status: 'open',
-  };
-  // The stocktakes of one warehouse are one count: book once, counts summed.
-  type Pool = {
-    missed_skus: number;
-    missed_qty: number;
-    missed_sum: number;
-    review_skus: number;
-    plus_qty: number;
-    plus_sum: number;
-    minus_qty: number;
-    minus_sum: number;
-    zeroed_skus: number;
-    moved_skus: number;
-  };
-  const wh = (s: Stocktake) => s.branch || s.client_name || s.name;
-  // Only the current (open) cycle of a warehouse is one count: a closed
-  // quarter's stocktakes never mix into the new one's missed / to re-check.
-  const groups = new Map<string, { name: string; since?: string; ids: string[] }>();
-  // The archive is a plain register: no pinned missed / re-check rows (they
-  // filled the table so it would not scroll, and search could not hide them).
-  for (const s of archived ? [] : list) {
-    if (s.kind === 'assets') continue;
-    const c = s.cycle_id ? cycleOf.get(s.cycle_id) : undefined;
-    if (c?.closed_at) continue;
-    const key = s.cycle_id ?? wh(s);
-    const g = groups.get(key) ?? {
-      name: wh(s),
-      since: c ? cycleName(c, company.cycle_period) : undefined,
-      ids: [] as string[],
-    };
-    g.ids.push(s.id);
-    groups.set(key, g);
+  // One warehouse's open cycle is one count (Giorgi, 23.12): its missed /
+  // re-check forms sit inside the row of its newest ordinary stocktake, which
+  // also opens the lists of what is missed or to re-check. Those are worked out
+  // only when opened: doing it here for every warehouse made this page slow.
+  // The archive stays a plain register.
+  const byCycle = new Map<string, Stocktake[]>();
+  for (const s of archived ? [] : list)
+    if (s.kind !== 'assets') {
+      const key = s.cycle_id ?? s.id;
+      byCycle.set(key, [...(byCycle.get(key) ?? []), s]);
+    }
+  const rowOf = new Map(rows.map((r) => [r.id, r]));
+  const inside = new Set<string>();
+  for (const group of byCycle.values()) {
+    const real = group.filter((s) => !s.form_kind);
+    const parent = real[0] && rowOf.get(real[0].id);
+    // No ordinary stocktake here (a search for the form's number): own row.
+    if (!parent) continue;
+    const forms = group.filter((s) => s.form_kind);
+    parent.forms = forms.map((s) => ({
+      id: s.id,
+      number: s.number,
+      kind: s.form_kind as string,
+      skus: rowOf.get(s.id)?.skus ?? 0,
+    }));
+    for (const f of forms) inside.add(f.id);
+    if (!(real[0].cycle_id && cycleOf.get(real[0].cycle_id)?.closed_at))
+      parent.poolIds = [...real, ...forms].map((s) => s.id);
   }
-  const pools = await inTurns([...groups.values()], 2, async ({ name, since, ids }) => ({
-    name,
-    since,
-    ids,
-    p: await poolStats<Pool>(() => supabase.rpc('stocktake_pool_stats', { p_ids: ids })),
-  }));
-  const pinned: StRow[] = [];
-  for (const { name, since, ids, p } of pools) {
-    if (!p) continue;
-    const label = `${name}${since ? ` · ${since}` : ''} · ${ids.length} ინვენტარიზაცია`;
-    if (Number(p.missed_skus) > 0)
-      pinned.push({
-        ...blank,
-        id: `missed-${name}`,
-        warehouse: label,
-        left: true,
-        ids,
-        skus: Number(p.missed_skus),
-        counted: Number(p.missed_qty),
-        diffSum: Number(p.missed_sum),
-      });
-    // The re-check row waits until nothing is missed any more: while products
-    // are still uncounted, its differences are not final.
-    if (Number(p.review_skus) > 0 && Number(p.missed_skus) === 0)
-      pinned.push({
-        ...blank,
-        id: `review-${name}`,
-        warehouse: label,
-        review: true,
-        ids,
-        zeroed: Number(p.zeroed_skus),
-        moved: Number(p.moved_skus),
-        skus: Number(p.review_skus),
-        plusQty: Number(p.plus_qty),
-        plusSum: Number(p.plus_sum),
-        minusQty: Number(p.minus_qty),
-        minusSum: Number(p.minus_sum),
-        diffSum: Number(p.plus_sum) - Number(p.minus_sum),
-      });
-  }
+  const shown = rows.filter((r) => !inside.has(r.id));
 
   return (
     <div className="grid gap-6 rounded-2xl bg-paper-sunk p-5">
@@ -300,9 +235,7 @@ export default async function StocktakesView({
           )}
         </div>
         {list.length === 0 && <p className="text-ink-soft">ჯერ არცერთი არ არის.</p>}
-        {list.length > 0 && (
-          <StocktakesGrid rows={rows} left={pinned} assetsOnly={kind === 'assets'} />
-        )}
+        {list.length > 0 && <StocktakesGrid rows={shown} assetsOnly={kind === 'assets'} />}
       </section>
     </div>
   );

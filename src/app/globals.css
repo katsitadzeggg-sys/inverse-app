@@ -1036,15 +1036,6 @@ select:focus {
   background-image: repeating-linear-gradient(-45deg, #d7dfda 0 4px, transparent 4px 9px);
   border: 1px solid #d7dfda;
 }
-/* The pinned "still to count" rows of the stocktake table, in violet. */
-.ag-row.st-left-row {
-  background-color: #f3efff;
-  color: #5b21b6;
-}
-.ag-row.st-review-row {
-  background-color: #fff4e5;
-  color: #b45309;
-}
 /* Main buttons in the dashboard are its green, white type. */
 .theme-light .btn-primary {
   background-color: var(--color-accent);
