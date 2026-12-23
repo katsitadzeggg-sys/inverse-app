@@ -67,7 +67,7 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
     ? await supabase.from('sites').select('name').in('id', mySites).returns<{ name: string }[]>()
     : { data: null };
   const allowedBranches = allowedSites ? new Set(allowedSites.map((x) => x.name)) : null;
-  const open = (data ?? []).filter(
+  const mine = (data ?? []).filter(
     (s) =>
       s.status === 'open' &&
       kinds.includes(s.kind) &&
@@ -75,6 +75,11 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
         ((!allowedBranches || allowedBranches.has(s.branch ?? '')) &&
           (!assigned.has(s.id) || assigned.get(s.id)!.has(userId)))),
   );
+  // A "missed" / "re-check" form is not a stocktake of its own here: it is
+  // pinned inside its warehouse's stocktake (Giorgi, 23.12). It is listed only
+  // when that one is closed or not this person's.
+  const parents = new Set(mine.filter((s) => !s.form_kind && s.cycle_id).map((s) => s.cycle_id));
+  const open = mine.filter((s) => !s.form_kind || !parents.has(s.cycle_id));
 
   return (
     // While the new-stocktake form is open, the list of earlier ones is hidden.
