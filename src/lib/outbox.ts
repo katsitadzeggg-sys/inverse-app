@@ -53,6 +53,8 @@ export type EntryJob = {
   input: EntryInput;
   /** What the counter saw: the product and its code, for the list of refused lines. */
   label?: string;
+  /** The line's photo, not sent yet; goes to input.newPhoto before the line. */
+  photo?: Blob;
   at: number;
 };
 
@@ -157,6 +159,7 @@ export async function queueEntry(
   locationId: string,
   input: EntryInput,
   label?: string,
+  photo?: Blob,
 ): Promise<void> {
   await tx(JOBS, 'readwrite', (s) =>
     s.put({
@@ -166,6 +169,7 @@ export async function queueEntry(
       locationId,
       input,
       label,
+      photo,
       at: Date.now(),
     } satisfies EntryJob),
   );
@@ -290,6 +294,17 @@ export const flushOutbox = oneAtATime(async () => {
     for (const job of jobs) {
       if (job.refused) continue;
       if (job.type === 'entry') {
+        if (job.photo && job.input.newPhoto) {
+          const { error } = await supabase.storage
+            .from('stocktake-media')
+            .upload(job.input.newPhoto, job.photo, { contentType: 'image/jpeg' });
+          // Already there: an earlier try got this far.
+          if (error && !/exists|duplicate/i.test(error.message)) {
+            if (isOffline(error)) throw error;
+            await refuse(job, error.message);
+            continue;
+          }
+        }
         const res = await addEntry(job.stocktakeId, job.locationId, job.input);
         if (res.error) {
           await refuse(job, res.error);

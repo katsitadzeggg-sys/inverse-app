@@ -91,7 +91,12 @@ export function useMissed(stocktakeId: string, withPhotos = false) {
       if (!old && (!withPhotos || now.photos)) return;
       const [guesses, photos] = await Promise.all([
         old ? missedGuesses(stocktakeId).catch(() => null) : now.guesses,
-        withPhotos ? missedPhotos(now.items.map((i) => i.id)).catch(() => null) : now.photos,
+        withPhotos
+          ? missedPhotos(
+              stocktakeId,
+              now.items.map((i) => i.id),
+            ).catch(() => null)
+          : now.photos,
       ]);
       if (off) return;
       const cur = latest.current ?? now;
@@ -108,6 +113,21 @@ export function useMissed(stocktakeId: string, withPhotos = false) {
       off = true;
     };
   }, [stocktakeId, key, withPhotos, reload, put]);
+
+  // Several people look through one list: what the others wrote comes in by
+  // itself, every half minute and when the app is opened again.
+  useEffect(() => {
+    if (!withPhotos) return;
+    const ask = () => {
+      if (document.visibilityState === 'visible') void reload().then((ok) => ok && setState('ok'));
+    };
+    const t = setInterval(ask, 30_000);
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', ask);
+    };
+  }, [withPhotos, reload]);
 
   /** Shows a line as written at once, before the server's list comes. */
   const mark = useCallback(
