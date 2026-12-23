@@ -58,6 +58,9 @@ export async function allPoolMarks(
     for (const r of whole as PoolMark[]) out.set(r.product_id, r);
     return out;
   }
+  // In pages only while the function is not there: after a timeout the same
+  // work again would just double the wait.
+  if (noWhole && noWhole.code !== 'PGRST202') return out;
   const PAGE = 1000;
   for (let from = 0; from < 200_000; from += PAGE) {
     const { data, error } = await supabase

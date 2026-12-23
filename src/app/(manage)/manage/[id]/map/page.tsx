@@ -107,7 +107,7 @@ export default async function StocktakeMap({
   if (focus) {
     const lines = await allPoolLines(supabase, pool.ids);
     const pids = lines
-      .filter((l) => l.status === focus)
+      .filter((l) => l.status === focus && !(focus === 'missed' && l.zeroed))
       .map((l) => l.product_id)
       .slice(0, 2000);
     const [where, prods] = await Promise.all([

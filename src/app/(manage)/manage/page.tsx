@@ -248,6 +248,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
   }
   type Pool = {
     missed_skus: number;
+    zeroed_skus: number;
     missed_sum: number;
     review_skus: number;
     plus_qty: number;
@@ -285,7 +286,8 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
         ? ai.reduce((n, a) => n + Number(a.confidence) * Number(a.checked), 0) / checked
         : 0;
       const book = bookSkus ?? 0;
-      const missed = Number(p?.missed_skus ?? 0);
+      // Without those whose balance is 0 by now: they are not to be looked for.
+      const missed = Math.max(0, Number(p?.missed_skus ?? 0) - Number(p?.zeroed_skus ?? 0));
       return {
         ...g,
         book,
