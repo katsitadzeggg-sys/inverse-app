@@ -6,6 +6,7 @@ import type { Stocktake, StocktakeZone } from '@/types/database';
 import ZoneOpener from './zone-opener';
 import { FEATURES } from '@/lib/features';
 import RoomOpener from './room-opener';
+import MissedList from './missed-list';
 import { finishRoom, setMyCountFinished } from '../actions';
 
 type ZoneRow = StocktakeZone & { locations: { code: string } | null };
@@ -251,6 +252,10 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
             />
           )}
         </div>
+      )}
+
+      {stocktake.form_kind === 'missed' && stocktake.status === 'open' && !finishedAt && (
+        <MissedList stocktakeId={id} />
       )}
 
       {(mine.length > 0 || (seconds?.length ?? 0) > 0) && (
