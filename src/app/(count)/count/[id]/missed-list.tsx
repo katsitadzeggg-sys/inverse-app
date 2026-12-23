@@ -72,8 +72,8 @@ function WriteCard({
   shelf: string;
   setShelf: (v: string) => void;
   shelves: Shelf[];
-  /** `photo`: the picture just taken; `lost`: it could not be sent (no connection). */
-  onDone: (qty: number, shelf: string, photo?: string, lost?: boolean) => void;
+  /** `photo`: the picture just taken; `waiting`: kept on the phone until there is a connection. */
+  onDone: (qty: number, shelf: string, photo?: string, waiting?: boolean) => void;
   onClose: () => void;
 }) {
   const [qty, setQty] = useState('');
@@ -89,8 +89,10 @@ function WriteCard({
     by: string[];
     mine: boolean;
   } | null>(null);
-  // Taken before saving, if wanted (Giorgi, 23.12); kept with the line.
+  // Taken before saving, required (Giorgi, 23.12); kept with the line. Only a
+  // correction of what is written already may go without a new one.
   const [photo, setPhoto] = useState<{ file: File; url: string; path?: string } | null>(null);
+  const needPhoto = !photo && !item.found;
   // One key per card: a slow save tapped twice is still one line.
   const [clientKey] = useState(() => crypto.randomUUID());
   const codes = useMemo(() => shelves.map((s) => s.code), [shelves]);
@@ -99,6 +101,7 @@ function WriteCard({
 
   async function save(opt: { create?: boolean; move?: boolean; add?: boolean } = {}) {
     if (!ready || busy) return;
+    if (!photo && (!item.found || opt.add)) return setError('ჯერ ფოტო გადაიღე.');
     if (isBarcode(shelf)) return setError('თაროს ველში შტრიხკოდი წერია — ჩაწერე თარო, მაგ. AB2.');
     const known = shelves.find((s) => normKey(s.code) === normKey(shelf));
     if (item.at?.length && !item.at.some((s) => normKey(s) === normKey(shelf)))
@@ -153,8 +156,12 @@ function WriteCard({
             boxes: null,
             perBox: null,
             clientKey,
+            newPhoto: photo
+              ? `${companyId}/${stocktakeId}/missed/${crypto.randomUUID()}.jpg`
+              : null,
           },
           `${item.name} · ${item.code}`,
+          photo ? await shrink(photo.file) : undefined,
         );
         return onDone(value, known.code, photo?.url, !!photo);
       }
@@ -275,8 +282,10 @@ function WriteCard({
             )}
           </div>
           <div className="flex items-center gap-3">
-            <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-control border border-rule-strong px-4 py-3 text-base font-semibold">
-              📷 {photo ? 'ფოტოს თავიდან გადაღება' : 'ფოტოს გადაღება'}
+            <label
+              className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-control border-2 px-4 py-4 text-base font-semibold ${needPhoto ? 'border-review text-review' : 'border-rule-strong'}`}
+            >
+              📷 {photo ? 'თავიდან გადაღება' : 'ფოტოს გადაღება'}
               <input
                 type="file"
                 accept="image/*"
@@ -372,10 +381,10 @@ function WriteCard({
           ) : (
             <button
               type="submit"
-              disabled={!ready || busy}
+              disabled={!ready || needPhoto || busy}
               className={`${big} bg-match py-5 text-xl text-white`}
             >
-              {busy ? '…' : '✓ ჩაწერა'}
+              {busy ? '…' : needPhoto && ready ? 'ჯერ ფოტო გადაიღე' : '✓ ჩაწერა'}
             </button>
           )}
         </form>
@@ -600,13 +609,13 @@ export default function MissedList({
           setShelf={setShelf}
           shelves={shelves}
           onClose={() => setChosen(null)}
-          onDone={(qty, s, photo, lost) => {
-            if (photo && !lost) setTaken((t) => ({ ...t, [item.id]: photo }));
+          onDone={(qty, s, photo, waiting) => {
+            if (photo) setTaken((t) => ({ ...t, [item.id]: photo }));
             keepShelf(s);
             mark(item.id, qty, s);
             setNote({
-              ok: !lost,
-              text: `✓ ${item.name}: ${n(qty)} · თარო ${s}${lost ? ' — ქსელი არ არის: რაოდენობა შენახულია, ფოტო ვერ შეინახა.' : ''}`,
+              ok: true,
+              text: `✓ ${item.name}: ${n(qty)} · თარო ${s}${waiting ? ' — ქსელი არ არის, ტელეფონშია შენახული და თავისით გაიგზავნება.' : ''}`,
             });
             setChosen(null);
             void reload();

@@ -163,7 +163,7 @@ export async function writeMissed(
     /** It stands on this shelf too: the counter has seen what is written already. */
     add?: boolean;
     clientKey?: string;
-    /** The photo taken before saving (stocktake-media, the company's own folder). */
+    /** The photo taken before saving, required (Giorgi, 23.12) (stocktake-media, the company's own folder). */
     photo?: string;
   },
 ): Promise<{
@@ -271,6 +271,10 @@ export async function writeMissed(
           old.slice(1).map((e) => e.id),
         );
   } else {
+    if (!line.photo)
+      return {
+        error: 'ჯერ ფოტო გადაიღე. ფოტოს ღილაკი თუ არ ჩანს, აპი დახურე და თავიდან გახსენი.',
+      };
     const r = await addEntry(stocktakeId, shelf.id, {
       productId: line.productId,
       unknownLabel: null,
