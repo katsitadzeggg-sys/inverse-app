@@ -183,7 +183,31 @@ export async function pendingEntries(locationId: string): Promise<EntryJob[]> {
 export async function keepCatalog(rows: ProductHit[]): Promise<void> {
   try {
     await tx(REG, 'readwrite', (s) => s.put(rows, 'products'));
+    await tx(REG, 'readwrite', (s) => s.put(Date.now(), 'products-at'));
   } catch {}
+}
+
+/** How old the kept list may be before a shelf asks for a new one. */
+const CATALOG_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * The product list for this shelf: the phone's own copy at once, and a fresh
+ * one only when that is over two hours old — it used to come down whole (12 000
+ * products) for every shelf opened. A product missing in it is still found
+ * online when scanned.
+ */
+export async function catalogNow(show: (rows: ProductHit[]) => void): Promise<void> {
+  const kept = await storedCatalog();
+  if (kept.length) show(kept);
+  const at = Number(
+    (await tx<number>(REG, 'readonly', (s) => s.get('products-at')).catch(() => 0)) ?? 0,
+  );
+  if (kept.length && Date.now() - at < CATALOG_MS) return;
+  const res = await fetch('/api/catalog').catch(() => null);
+  if (!res?.ok || !res.headers.get('content-type')?.includes('json')) return;
+  const rows = (await res.json()) as ProductHit[];
+  show(rows);
+  await keepCatalog(rows);
 }
 
 export async function storedCatalog(): Promise<ProductHit[]> {

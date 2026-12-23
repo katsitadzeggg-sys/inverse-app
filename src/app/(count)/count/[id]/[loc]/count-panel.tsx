@@ -12,7 +12,6 @@ import {
   shelfCodeList,
   findProducts,
   linkBarcode,
-  productCatalog,
   productGroups,
   nameProduct,
   setShelfQty,
@@ -22,7 +21,7 @@ import {
 } from '../../actions';
 import { identifyByPhoto } from '../../ai-actions';
 import { lineKey, type LineKey } from '@/lib/outbox-rules';
-import { isOffline, keepCatalog, pendingEntries, queueEntry, storedCatalog } from '@/lib/outbox';
+import { isOffline, catalogNow, pendingEntries, queueEntry } from '@/lib/outbox';
 import ComboInput from '@/components/combo-input';
 import SerialField from './serial-field';
 import ExistingPicker from './existing-picker';
@@ -203,12 +202,7 @@ export default function CountPanel({
     shelfBook(stocktakeId, locationId)
       .then(setBook)
       .catch(() => {});
-    productCatalog()
-      .then((rows) => {
-        setCatalog(rows);
-        keepCatalog(rows);
-      })
-      .catch(() => storedCatalog().then(setCatalog));
+    catalogNow(setCatalog).catch(() => {});
   }, [stocktakeId, locationId]);
 
   /** Lookup in the products kept on the phone (no connection). */

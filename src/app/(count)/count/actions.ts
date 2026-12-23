@@ -5,6 +5,7 @@ import { redirect, RedirectType } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { isTemporary, isUuid } from '@/lib/outbox-rules';
 import { requireSession } from '@/lib/session';
+import { codeFilters } from '@/lib/code-filters';
 import { CATALOG_MARK } from '@/lib/catalog';
 import { barcodeVariants, fixDashes, mkhedruli, upperLatin } from '@/lib/text';
 import type { Product } from '@/types/database';
@@ -522,7 +523,7 @@ export async function findProducts(
     .eq('active', true)
     .or(
       barcodeVariants(q.replace(/[,()%]/g, ''))
-        .flatMap((v) => [`barcode.eq.${v}`, `sku.ilike.${v}`])
+        .flatMap(codeFilters)
         .join(','),
     )
     .limit(5);
@@ -1030,6 +1031,18 @@ function normUnit(u: string): string {
  * at a time): the first part replaces the old book, the rest are appended.
  */
 type Sb = Awaited<ReturnType<typeof createClient>>;
+
+/** A request the busy database gave up on is sent again, twice at most. */
+async function whenBusy<R extends { error: { message: string } | null }>(
+  ask: () => PromiseLike<R>,
+): Promise<R> {
+  let res = await ask();
+  for (let n = 1; n <= 2 && res.error && isTemporary(res.error.message); n++) {
+    await new Promise((r) => setTimeout(r, 1500 * n));
+    res = await ask();
+  }
+  return res;
+}
 
 /**
  * Many products changed in one request each 500 (upsert on id), not one
@@ -1593,37 +1606,55 @@ export async function importBook(
         lastPrice.set(pid, cost);
       }
     };
-    for (let i = 0; i < want.length; i += 300) {
-      const part = want.slice(i, i + 300);
-      // Newest first, one request: 1000 rows are the last few balances of these
-      // 300 products. Reading the whole history (a daily balance adds 300 rows
-      // to it each time) took so long that the upload itself timed out (23.12).
-      let rest = part;
-      for (let round = 0; round < 3 && rest.length; round++) {
-        const { data } = await supabase
-          .from('stocktake_book_log')
-          .select('product_id, unit_cost, loaded_at')
+    // The company's last few balances first: they are found by index and hold
+    // nearly every price. Only products missing there are looked up in the whole
+    // history (116 000 lines and growing), newest first, one request. Reading
+    // all of it for every product timed out and stopped the upload (23.12).
+    const { data: vers } = want.length
+      ? await supabase
+          .from('stocktake_book_versions')
+          .select('id')
           .eq('company_id', company)
-          .gt('unit_cost', 0)
-          .in('product_id', rest)
-          .order('loaded_at', { ascending: false, nullsFirst: false })
-          .limit(1000);
-        for (const l of data ?? [])
-          take(l.product_id as string, Number(l.unit_cost), String(l.loaded_at ?? ''));
-        // Everything there is has been read, or nobody is left to ask for.
-        if (!data || data.length < 1000) break;
-        rest = rest.filter((id) => !lastPrice.has(id));
-      }
-      const { data: books } = await supabase
-        .from('stocktake_book')
-        .select('product_id, unit_cost, created_at')
+          .neq('status', 'cancelled')
+          .order('loaded_at', { ascending: false })
+          .limit(4)
+      : { data: [] };
+    const recent = (vers ?? []).map((v) => v.id as string);
+    const history = (ids: string[], versions: string[] | null) => {
+      let q = supabase
+        .from('stocktake_book_log')
+        .select('product_id, unit_cost, loaded_at')
         .eq('company_id', company)
         .gt('unit_cost', 0)
-        .in('product_id', part)
-        .order('created_at', { ascending: false })
-        .limit(1000);
+        .in('product_id', ids);
+      if (versions) q = q.in('version_id', versions);
+      return q.order('loaded_at', { ascending: false, nullsFirst: false }).limit(1000);
+    };
+    for (let i = 0; i < want.length; i += 300) {
+      const part = want.slice(i, i + 300);
+      const { data: books, error: bErr } = await whenBusy(() =>
+        supabase
+          .from('stocktake_book')
+          .select('product_id, unit_cost, created_at')
+          .eq('company_id', company)
+          .gt('unit_cost', 0)
+          .in('product_id', part)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+      );
+      if (bErr) return { error: `ფასები ვერ წავიკითხე: ${bErr.message}` };
       for (const b of books ?? [])
         take(b.product_id as string, Number(b.unit_cost), String(b.created_at ?? ''));
+      for (const versions of [recent, null]) {
+        // The last balances for everyone (a newer price wins), the history for the rest.
+        const ids = versions ? part : part.filter((id) => !lastPrice.has(id));
+        if (!ids.length || versions?.length === 0) continue;
+        const { data, error } = await whenBusy(() => history(ids, versions));
+        // Said out loud: lines without a price would read as "0 ₾".
+        if (error) return { error: `ფასები ვერ წავიკითხე: ${error.message}` };
+        for (const l of data ?? [])
+          take(l.product_id as string, Number(l.unit_cost), String(l.loaded_at ?? ''));
+      }
     }
   }
 
@@ -1677,14 +1708,11 @@ export async function importBook(
     stocktake_id: stocktakeId,
   }));
   for (let i = 0; i < lines.length; i += 1000) {
-    // A busy database: the same lines once more. A timed-out insert left nothing,
-    // and the unique index refuses a second copy of a line.
-    let error: { message: string } | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      ({ error } = await supabase.from('stocktake_book').insert(lines.slice(i, i + 1000)));
-      if (!error || !isTemporary(error.message)) break;
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-    }
+    // A timed-out insert left nothing, and the unique index refuses a second
+    // copy of a line: safe to send again.
+    const { error } = await whenBusy(() =>
+      supabase.from('stocktake_book').insert(lines.slice(i, i + 1000)),
+    );
     if (error) return { error: error.message };
   }
   revalidatePath(`/count/${stocktakeId}`);
@@ -1908,47 +1936,6 @@ export async function shelfCounts(
   const out: Record<string, number> = {};
   for (const r of data ?? [])
     out[r.product_id as string] = (out[r.product_id as string] ?? 0) + Number(r.quantity);
-  return out;
-}
-
-/** The company's products, kept on the phone so scans are recognised with no connection. */
-export async function productCatalog(): Promise<ProductHit[]> {
-  const session = await requireSession();
-  const supabase = await createClient();
-  const out: ProductHit[] = [];
-  for (let from = 0; from < 20000; from += 1000) {
-    const page = (cols: string) =>
-      supabase
-        .from('products')
-        .select(cols)
-        .eq('company_id', session.company.id)
-        .eq('active', true)
-        // Catalogue-only products: found online when scanned, not kept offline.
-        .or(`description.is.null,description.neq.${CATALOG_MARK}`)
-        .order('id')
-        .range(from, from + 999);
-    const first = await page('id, sku, barcode, name, variant, unit, alt_name');
-    // Before migration 0079 there is no alt_name.
-    const data = (first.error
-      ? (await page('id, sku, barcode, name, variant, unit')).data
-      : first.data) as unknown as ProductHit[] | null;
-    out.push(...((data ?? []) as ProductHit[]));
-    if (!data || data.length < 1000) break;
-  }
-  // Other barcodes, so they are recognised with no connection too.
-  const byId = new Map(out.map((p) => [p.id, p]));
-  for (let from = 0; from < 50000; from += 1000) {
-    const { data } = await supabase
-      .from('product_barcodes')
-      .select('product_id, barcode')
-      .eq('company_id', session.company.id)
-      .range(from, from + 999);
-    for (const r of data ?? []) {
-      const p = byId.get(r.product_id as string);
-      if (p) (p.codes ??= []).push(r.barcode as string);
-    }
-    if (!data || data.length < 1000) break;
-  }
   return out;
 }
 
