@@ -6,7 +6,6 @@ import { createClient } from '@/lib/supabase/server';
 import { isTemporary, isUuid } from '@/lib/outbox-rules';
 import { requireSession } from '@/lib/session';
 import { codeFilters } from '@/lib/code-filters';
-import { CATALOG_MARK } from '@/lib/catalog';
 import { barcodeVariants, fixDashes, mkhedruli, upperLatin } from '@/lib/text';
 import type { Product } from '@/types/database';
 
