@@ -11,6 +11,8 @@ export const metadata = { title: 'გამორჩენილი / გად�
 
 const CHUNK = 400;
 
+const TABS = { missed: '⏳ გამორჩენილი', review: '🔎 გადასამოწმებელი', zero: 'ნაშთი 0' };
+
 /**
  * A warehouse's missed (in the balance, counted nowhere) or to-re-check
  * products, read-only: what they are, where the balance puts them, how many
@@ -18,7 +20,10 @@ const CHUNK = 400;
  */
 export default async function PoolPage({ searchParams }: PageProps<'/manage/stocktakes/pool'>) {
   const sp = await searchParams;
-  const kind = sp.kind === 'review' ? 'review' : 'missed';
+  // 'zero': uncounted products whose balance is 0 by now — nothing to look for
+  // on the shelves, so they are kept off the missed list (Giorgi, 23.12).
+  const tab = sp.kind === 'review' ? 'review' : sp.kind === 'zero' ? 'zero' : 'missed';
+  const kind = tab === 'review' ? 'review' : 'missed';
   const ids = String(sp.ids ?? '')
     .split(',')
     .filter((x) => /^[0-9a-f-]{36}$/.test(x));
@@ -45,7 +50,15 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
   if (!sts?.length) notFound();
   const warehouse = sts[0].branch ?? sts[0].client_name ?? sts[0].name;
 
-  const lines = (await allPoolLines(supabase, ids)).filter((l) => l.status === kind);
+  const all = await allPoolLines(supabase, ids);
+  const counts = {
+    missed: all.filter((l) => l.status === 'missed' && !l.zeroed).length,
+    review: all.filter((l) => l.status === 'review').length,
+    zero: all.filter((l) => l.status === 'missed' && l.zeroed).length,
+  };
+  const lines = all.filter(
+    (l) => l.status === kind && (tab === 'review' || l.zeroed === (tab === 'zero')),
+  );
   const pids = lines.map((l) => l.product_id);
   const marks = kind === 'review' ? await allPoolMarks(supabase, ids) : new Map();
 
@@ -122,7 +135,7 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
           ← დაბრუნება
         </Link>
         <h1 className={`text-xl font-semibold ${missed ? 'text-[#5b21b6]' : 'text-[#b45309]'}`}>
-          {missed ? '⏳ გამორჩენილი' : '🔎 გადასამოწმებელი'} · {warehouse}
+          {TABS[tab]} · {warehouse}
         </h1>
         <span className="text-sm text-ink-soft">
           {rows.length} პროდუქტი · {Math.round(total).toLocaleString('ka-GE')} ₾ · {sts.length}{' '}
@@ -135,28 +148,30 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
           >
             🗺 რუკაზე
           </Link>
-          <FormButton ids={ids} kind={kind} />
+          {tab !== 'zero' && <FormButton ids={ids} kind={kind} />}
         </span>
       </div>
       <nav className="flex gap-2">
-        {(['missed', 'review'] as const).map((k) => (
+        {(['missed', 'review', 'zero'] as const).map((k) => (
           <Link
             key={k}
             href={`/manage/stocktakes/pool?kind=${k}&ids=${ids.join(',')}`}
             prefetch={false}
-            aria-current={k === kind ? 'page' : undefined}
+            aria-current={k === tab ? 'page' : undefined}
             className={`rounded-control border px-3 py-1.5 text-sm font-medium ${
-              k === kind ? 'border-ink bg-ink text-paper' : 'border-rule-strong hover:bg-ink/5'
+              k === tab ? 'border-ink bg-ink text-paper' : 'border-rule-strong hover:bg-ink/5'
             }`}
           >
-            {k === 'missed' ? '⏳ გამორჩენილი' : '🔎 გადასამოწმებელი'}
+            {TABS[k]} · {counts[k]}
           </Link>
         ))}
       </nav>
       <p className="text-xs text-ink-soft">
-        {missed
-          ? 'ნაშთშია, მაგრამ ამ საწყობის არცერთ აღწერაში არ დაითვალა. სანახავად — აქ არაფერი იქმნება; დასათვლელად „ფორმის შექმნა“.'
-          : 'დათვლილია, მაგრამ ჯამი ნაშთს არ ემთხვევა, ერთი თაროს დათვლები ერთმანეთს არ ემთხვევა, ან დათვლის დღეს ნაშთი შეიცვალა.'}
+        {tab === 'zero'
+          ? 'ადრე ნაშთში იყო, ახლა ნაშთი 0-ია და არსად დათვლილა. თაროზე საძებნი არ არის — მხოლოდ სანახავად.'
+          : missed
+            ? 'ნაშთშია, მაგრამ ამ საწყობის არცერთ აღწერაში არ დაითვალა. სანახავად — აქ არაფერი იქმნება; დასათვლელად „ფორმის შექმნა“.'
+            : 'დათვლილია, მაგრამ ჯამი ნაშთს არ ემთხვევა, ერთი თაროს დათვლები ერთმანეთს არ ემთხვევა, ან დათვლის დღეს ნაშთი შეიცვალა.'}
       </p>
       <PoolGrid rows={rows} missed={missed} fileName={`${warehouse}-${kind}`} />
     </div>
