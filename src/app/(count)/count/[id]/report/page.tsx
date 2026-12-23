@@ -190,6 +190,8 @@ export default async function ReportPage({ params }: PageProps<'/count/[id]/repo
     .from('products')
     .select('id, name, barcode, sku, image_url')
     .like('image_url', `${stocktake.company_id}/${id}/%`)
+    // Photos of known products found by a "missed" form (0101) are not new products.
+    .not('image_url', 'like', '%/missed/%')
     .returns<
       { id: string; name: string; barcode: string | null; sku: string; image_url: string }[]
     >();

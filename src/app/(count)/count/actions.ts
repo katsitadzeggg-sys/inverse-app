@@ -775,6 +775,12 @@ export async function addEntry(
           ? 'ეს პროდუქტი ამ თაროზე გაყინულია — გადათვლის შემდეგაც არ დაემთხვა. შეცვლა მენეჯერს შეუძლია.'
           : error.message,
     };
+  // A product without a picture gets this one (0101); the line is saved either way.
+  if (input.newPhoto && table === 'stocktake_entries')
+    await supabase.rpc('keep_product_photo', {
+      p_stocktake: stocktakeId,
+      p_product: input.productId,
+    });
   revalidatePath(`/count/${stocktakeId}/${locationId}`);
   return { notice: 'ჩაიწერა' };
 }
