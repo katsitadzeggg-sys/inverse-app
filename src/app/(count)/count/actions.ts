@@ -3,8 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect, RedirectType } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { isUuid } from '@/lib/outbox-rules';
-import { readAll } from '@/lib/read-all';
+import { isTemporary, isUuid } from '@/lib/outbox-rules';
 import { requireSession } from '@/lib/session';
 import { CATALOG_MARK } from '@/lib/catalog';
 import { barcodeVariants, fixDashes, mkhedruli, upperLatin } from '@/lib/text';
@@ -1596,31 +1595,34 @@ export async function importBook(
     };
     for (let i = 0; i < want.length; i += 300) {
       const part = want.slice(i, i + 300);
-      const [logged, books] = await Promise.all([
-        readAll<{ product_id: string; unit_cost: number; loaded_at: string | null }>((a, b) =>
-          supabase
-            .from('stocktake_book_log')
-            .select('product_id, unit_cost, loaded_at')
-            .eq('company_id', company)
-            .gt('unit_cost', 0)
-            .in('product_id', part)
-            .order('id')
-            .range(a, b),
-        ),
-        readAll<{ product_id: string; unit_cost: number; created_at: string | null }>((a, b) =>
-          supabase
-            .from('stocktake_book')
-            .select('product_id, unit_cost, created_at')
-            .eq('company_id', company)
-            .gt('unit_cost', 0)
-            .in('product_id', part)
-            .order('id')
-            .range(a, b),
-        ),
-      ]);
-      for (const l of logged)
-        take(l.product_id as string, Number(l.unit_cost), String(l.loaded_at ?? ''));
-      for (const b of books)
+      // Newest first, one request: 1000 rows are the last few balances of these
+      // 300 products. Reading the whole history (a daily balance adds 300 rows
+      // to it each time) took so long that the upload itself timed out (23.12).
+      let rest = part;
+      for (let round = 0; round < 3 && rest.length; round++) {
+        const { data } = await supabase
+          .from('stocktake_book_log')
+          .select('product_id, unit_cost, loaded_at')
+          .eq('company_id', company)
+          .gt('unit_cost', 0)
+          .in('product_id', rest)
+          .order('loaded_at', { ascending: false, nullsFirst: false })
+          .limit(1000);
+        for (const l of data ?? [])
+          take(l.product_id as string, Number(l.unit_cost), String(l.loaded_at ?? ''));
+        // Everything there is has been read, or nobody is left to ask for.
+        if (!data || data.length < 1000) break;
+        rest = rest.filter((id) => !lastPrice.has(id));
+      }
+      const { data: books } = await supabase
+        .from('stocktake_book')
+        .select('product_id, unit_cost, created_at')
+        .eq('company_id', company)
+        .gt('unit_cost', 0)
+        .in('product_id', part)
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      for (const b of books ?? [])
         take(b.product_id as string, Number(b.unit_cost), String(b.created_at ?? ''));
     }
   }
@@ -1675,7 +1677,14 @@ export async function importBook(
     stocktake_id: stocktakeId,
   }));
   for (let i = 0; i < lines.length; i += 1000) {
-    const { error } = await supabase.from('stocktake_book').insert(lines.slice(i, i + 1000));
+    // A busy database: the same lines once more. A timed-out insert left nothing,
+    // and the unique index refuses a second copy of a line.
+    let error: { message: string } | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      ({ error } = await supabase.from('stocktake_book').insert(lines.slice(i, i + 1000)));
+      if (!error || !isTemporary(error.message)) break;
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }
     if (error) return { error: error.message };
   }
   revalidatePath(`/count/${stocktakeId}`);
