@@ -41,7 +41,7 @@ export function MissedRow({ item, guess }: { item: MissedItem; guess?: Guess }) 
                 <b className="shrink-0 text-ink">
                   {guess.sure ? '📍' : '❔'} {s}
                 </b>
-                <span className="min-w-0 truncate">იქ დგას: {guess.like?.[i]}</span>
+                <span className="min-w-0 truncate">იქ დევს: {guess.like?.[i]}</span>
               </span>
             ))}
           </span>

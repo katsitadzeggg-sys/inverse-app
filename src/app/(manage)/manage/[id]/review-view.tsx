@@ -80,7 +80,7 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
               className={`font-semibold ${STATUS[p.data.status][1]}`}
               title={
                 p.data.partly
-                  ? `ნაწილობრივ: იდგა ${p.data.shelves1.join(', ')}, გადათვლილია ${p.data.shelves2.join(', ')}`
+                  ? `ნაწილობრივ: იდო ${p.data.shelves1.join(', ')}, გადათვლილია ${p.data.shelves2.join(', ')}`
                   : undefined
               }
             >

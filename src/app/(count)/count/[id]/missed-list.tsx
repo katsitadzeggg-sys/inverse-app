@@ -263,7 +263,7 @@ function WriteCard({
             {item.shelves.length > 1 ? (
               <>
                 <p className="text-lg">
-                  📍 {item.shelves.length} თაროზე დგას —{' '}
+                  📍 {item.shelves.length} თაროზე დევს —{' '}
                   {item.shelves.length === 2 ? 'ორივე' : 'ყველა'} დათვალე
                 </p>
                 <p className="mt-1 flex flex-wrap gap-x-4">
@@ -290,7 +290,7 @@ function WriteCard({
           className="grid gap-3"
         >
           <label className="grid gap-1 text-sm text-ink-soft">
-            რამდენი დგას
+            რამდენი დევს
             <input
               autoFocus
               value={qty}
@@ -352,7 +352,7 @@ function WriteCard({
             />
             {!!guess?.shelves.length && (
               <span className="flex flex-wrap items-center gap-2 pt-1">
-                მსგავსი დგას:
+                მსგავსი დევს:
                 {guess.shelves.map((s) => (
                   <button
                     key={s}
@@ -435,7 +435,7 @@ function WriteCard({
                   onClick={() => void save({ add: true })}
                   className={`${big} bg-match text-white`}
                 >
-                  ამ თაროზეც დგას — დაემატოს
+                  ამ თაროზეც დევს — დაემატოს
                 </button>
               )}
               <button
@@ -457,7 +457,7 @@ function WriteCard({
                 onClick={() => void save({ add: true })}
                 className={`${big} bg-match text-white`}
               >
-                ორივე თაროზე დგას — დაემატოს
+                ორივე თაროზე დევს — დაემატოს
               </button>
               <button
                 type="button"
@@ -720,7 +720,7 @@ export default function MissedList({
                     )}
                     {review && !i.found && (i.shelves?.length ?? 0) > 1 && (
                       <span className="mt-1 block w-fit rounded-control bg-review/20 px-2 py-1 text-sm font-semibold text-review">
-                        📍 {i.shelves!.length} თაროზე დგას: {i.shelves!.join(' + ')}
+                        📍 {i.shelves!.length} თაროზე დევს: {i.shelves!.join(' + ')}
                       </span>
                     )}
                     {shelvesLeft(i).length > 0 && (
