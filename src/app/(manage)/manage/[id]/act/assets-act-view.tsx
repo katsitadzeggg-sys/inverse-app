@@ -77,7 +77,10 @@ export default async function AssetsActView({
         </a>
       </div>
 
-      <article className="mx-auto w-full max-w-6xl overflow-hidden rounded-md border border-[#c5ccd6] bg-[#f4f6f9] text-[13px] text-[#1a202c] print:rounded-none print:border-0 print:bg-white">
+      <article
+        id="stock-act"
+        className="mx-auto w-full max-w-6xl overflow-hidden rounded-md border border-[#c5ccd6] bg-[#f4f6f9] text-[13px] text-[#1a202c] print:rounded-none print:border-0 print:bg-white"
+      >
         <div className="border-b border-[#c5ccd6] bg-white px-4 py-3">
           <h1 className="text-lg font-semibold">
             ძირითადი საშუალებების ინვენტარიზაციის აქტი {st.number}
