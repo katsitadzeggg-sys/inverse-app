@@ -12,7 +12,7 @@ import { isOffline, queueEntry } from '@/lib/outbox';
 import type { Guess } from '@/lib/shelf-guess';
 import Scanner from '../scanner';
 import { findProducts } from '../actions';
-import { writeMissed, type MissedItem } from '../missed-actions';
+import { writeMissed, type ListKind, type MissedItem } from '../missed-actions';
 
 const NO_GROUP = 'ჯგუფის გარეშე';
 const groupOf = (i: MissedItem) => i.group?.trim() || NO_GROUP;
@@ -21,6 +21,16 @@ const byGroup = (a: string, b: string) =>
   a === NO_GROUP ? 1 : b === NO_GROUP ? -1 : a.localeCompare(b, 'ka');
 
 type Shelf = { id: string; code: string };
+
+/** A re-check (0102): what differs by 10 GEL and more, one tap away. */
+const FIRST = '⭐ პირველ რიგში';
+/** It was counted on several shelves: these are still to be counted again. */
+const shelvesLeft = (i: MissedItem) =>
+  i.found && (i.shelves?.length ?? 0) > 1
+    ? i.shelves!.filter((s) => !i.at?.some((a) => normKey(a) === normKey(s)))
+    : [];
+/** Written, and on every shelf where it stood before. */
+const isDone = (i: MissedItem) => i.found && shelvesLeft(i).length === 0;
 /** Eight digits and more: a product's barcode, never a shelf. */
 const isBarcode = (c: string) => /^\d{8,}$/.test(c.trim());
 const n = (v: number) => v.toLocaleString('ka-GE', { maximumFractionDigits: 3 });
@@ -53,6 +63,7 @@ function Photo({ url, big = false }: { url?: string; big?: boolean }) {
 
 /** The product just scanned (or tapped): how many, and on which shelf it stands. */
 function WriteCard({
+  review,
   stocktakeId,
   companyId,
   item,
@@ -64,6 +75,7 @@ function WriteCard({
   onDone,
   onClose,
 }: {
+  review: boolean;
   stocktakeId: string;
   companyId: string;
   item: MissedItem;
@@ -92,16 +104,21 @@ function WriteCard({
   // Taken before saving, required (Giorgi, 23.12); kept with the line. Only a
   // correction of what is written already may go without a new one.
   const [photo, setPhoto] = useState<{ file: File; url: string; path?: string } | null>(null);
-  const needPhoto = !photo && !item.found;
   // One key per card: a slow save tapped twice is still one line.
   const [clientKey] = useState(() => crypto.randomUUID());
   const codes = useMemo(() => shelves.map((s) => s.code), [shelves]);
   const value = Number(qty.replace(',', '.'));
-  const ready = qty.trim() !== '' && Number.isFinite(value) && value > 0 && shelf.trim() !== '';
+  const none = review && qty.trim() !== '' && value === 0; // "there is none": nothing to photograph
+  const needPhoto = !photo && !item.found && !none;
+  const ready =
+    qty.trim() !== '' && Number.isFinite(value) && (value > 0 || none) && shelf.trim() !== '';
+  const left = shelvesLeft(item);
 
   async function save(opt: { create?: boolean; move?: boolean; add?: boolean } = {}) {
     if (!ready || busy) return;
-    if (!photo && (!item.found || opt.add)) return setError('ჯერ ფოტო გადაიღე.');
+    // The other shelf where it stood before: it is added, nothing to ask.
+    if (left.some((s) => normKey(s) === normKey(shelf))) opt = { ...opt, add: true };
+    if (!photo && !none && (!item.found || opt.add)) return setError('ჯერ ფოტო გადაიღე.');
     if (isBarcode(shelf)) return setError('თაროს ველში შტრიხკოდი წერია — ჩაწერე თარო, მაგ. AB2.');
     const known = shelves.find((s) => normKey(s.code) === normKey(shelf));
     if (item.at?.length && !item.at.some((s) => normKey(s) === normKey(shelf)))
@@ -218,6 +235,21 @@ function WriteCard({
             ჩაანაცვლებს.
           </p>
         )}
+        {review && item.book != null && (
+          <p className="text-xl font-semibold">
+            ნაშთი: {n(item.book)} {item.unit ?? ''}
+          </p>
+        )}
+        {review && !!item.shelves?.length && (
+          <p
+            className={`rounded-control px-3 py-2 text-sm font-semibold ${left.length ? 'bg-review/10 text-review' : 'bg-paper-sunk text-ink'}`}
+          >
+            {left.length
+              ? `კიდევ დასათვლელია თაროზე: ${left.join(', ')}`
+              : `ადრე დაითვალა თაროზე: ${item.shelves.join(', ')}`}
+            {!item.found && item.shelves.length > 1 ? ' — თითო თარო ცალ-ცალკე ჩაწერე.' : ''}
+          </p>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -236,6 +268,15 @@ function WriteCard({
               className={`${inputClass} py-4 text-center text-2xl font-semibold text-ink`}
             />
           </label>
+          {review && (
+            <button
+              type="button"
+              onClick={() => setQty('0')}
+              className="rounded-control border border-rule-strong px-4 py-3 text-base font-medium"
+            >
+              ამ თაროზე აღარ არის — 0
+            </button>
+          )}
           <div className="grid gap-1 text-sm text-ink-soft">
             რომელ თაროზე
             <ComboInput
@@ -398,17 +439,24 @@ function WriteCard({
  * and one camera button. A scan (or a tap on a line) opens the product; the
  * quantity and the shelf are written there, with no shelf to open or close
  * (Giorgi, 23.12). The balance's quantity is never shown.
+ *
+ * A "review" form (24.12) is the same list of what was counted and does not
+ * agree, with the balance's quantity and the shelf where it was counted
+ * (Giorgi, 24.12: the counter sees the balance). The earlier count is not shown.
  */
 export default function MissedList({
+  kind = 'missed',
   stocktakeId,
   companyId,
   shelves,
 }: {
+  kind?: ListKind;
   stocktakeId: string;
   companyId: string;
   shelves: Shelf[];
 }) {
-  const { items, guesses, photos, state, reload, mark } = useMissed(stocktakeId, true);
+  const review = kind === 'review';
+  const { items, guesses, photos, state, reload, mark } = useMissed(stocktakeId, true, kind);
   // Pictures just taken, for products that have none of their own.
   const [taken, setTaken] = useState<Record<string, string>>({});
   const [find, setFind] = useState('');
@@ -437,13 +485,19 @@ export default function MissedList({
   };
 
   const all = useMemo(() => items ?? [], [items]);
-  const left = all.filter((i) => !i.found).length;
+  const left = all.filter((i) => !isDone(i)).length;
   // By group (Giorgi, 23.12): what stands together is looked for together.
   const [group, setGroup] = useState<string | null>(null);
   const groups = useMemo(() => {
     const m = new Map<string, number>();
-    for (const i of all) if (!i.found) m.set(groupOf(i), (m.get(groupOf(i)) ?? 0) + 1);
-    return [...m].sort(([a], [b]) => byGroup(a, b));
+    let first = 0;
+    for (const i of all)
+      if (!isDone(i)) {
+        m.set(groupOf(i), (m.get(groupOf(i)) ?? 0) + 1);
+        if (i.step === 1) first++;
+      }
+    const list = [...m].sort(([a], [b]) => byGroup(a, b));
+    return first ? [[FIRST, first] as [string, number], ...list] : list;
   }, [all]);
   // The chosen group is finished: the whole list again.
   const only = group && groups.some(([g]) => g === group) ? group : null;
@@ -452,20 +506,36 @@ export default function MissedList({
     const m = new Map<string, MissedItem[]>();
     const done: MissedItem[] = [];
     for (const i of all) {
-      const text = `${i.name} ${i.code} ${i.group ?? ''} ${i.at?.join(' ') ?? ''}`.toLowerCase();
-      if (!words.every((w) => text.includes(w)) || (only && groupOf(i) !== only)) continue;
-      if (i.found) done.push(i);
+      const text =
+        `${i.name} ${i.code} ${i.group ?? ''} ${i.at?.join(' ') ?? ''} ${i.shelves?.join(' ') ?? ''}`.toLowerCase();
+      if (
+        !words.every((w) => text.includes(w)) ||
+        (only && !(only === FIRST ? i.step === 1 : groupOf(i) === only))
+      )
+        continue;
+      if (isDone(i)) done.push(i);
       else m.set(groupOf(i), [...(m.get(groupOf(i)) ?? []), i]);
     }
     const byName = (a: MissedItem, b: MissedItem) => a.name.localeCompare(b.name, 'ka');
     const out = [...m]
       .sort(([a], [b]) => byGroup(a, b))
-      .map(([title, list]) => ({ title, list: list.sort(byName) }));
+      .map(([title, list]) => ({
+        title,
+        // A re-check: what matters most is on top of its group.
+        list: list.sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || byName(a, b)),
+      }));
     // Written ones stay on the list, at the end.
     if (done.length) out.push({ title: '✓ ჩაწერილი', list: done.sort(byName) });
     return out;
   }, [all, find, only]);
   const item = chosen ? all.find((i) => i.id === chosen) : undefined;
+
+  function choose(i: MissedItem) {
+    // Re-check: the shelf where it was counted is offered at once.
+    const at = shelvesLeft(i)[0] ?? (i.found ? i.at?.[0] : i.shelves?.[0]);
+    if (review && at) setShelf(at);
+    setChosen(i.id);
+  }
 
   async function scanned(raw: string) {
     const code = raw.trim();
@@ -473,7 +543,7 @@ export default function MissedList({
     setNote(null);
     const same = new Set(barcodeVariants(code));
     const hit = all.find((i) => barcodeVariants(i.code).some((c) => same.has(c)));
-    if (hit) return setChosen(hit.id);
+    if (hit) return choose(hit);
     // A shelf's QR read here: the next products stand on it.
     const s = shelves.find((x) => normKey(x.code) === normKey(code));
     if (s) {
@@ -483,12 +553,14 @@ export default function MissedList({
     try {
       // Another barcode of a product on the list.
       const found = await findProducts(code, { partial: false });
-      const listed = found.find((p) => all.some((i) => i.id === p.id));
-      if (listed) return setChosen(listed.id);
+      const listed = all.find((i) => found.some((p) => p.id === i.id));
+      if (listed) return choose(listed);
       setNote({
         ok: false,
         text: found[0]
-          ? `„${found[0].name}“ სიაში არ არის: უკვე დათვლილია ან დღეს ნაშთში არ არის. არაფერი ჩაწერო.`
+          ? review
+            ? `„${found[0].name}“ გადასამოწმებელი არ არის. არაფერი ჩაწერო.`
+            : `„${found[0].name}“ სიაში არ არის: უკვე დათვლილია ან დღეს ნაშთში არ არის. არაფერი ჩაწერო.`
           : `კოდი ${code} ვერ მოიძებნა.`,
       });
     } catch {
@@ -499,15 +571,15 @@ export default function MissedList({
   if (!items)
     return (
       <p className="rounded-control border border-rule px-4 py-3 text-sm text-ink-soft">
-        {state === 'failed'
-          ? 'გამორჩენილების სია ვერ ჩაიტვირთა. განაახლე გვერდი.'
-          : 'გამორჩენილების სია იტვირთება…'}
+        {state === 'failed' ? 'სია ვერ ჩაიტვირთა. განაახლე გვერდი.' : 'სია იტვირთება…'}
       </p>
     );
   return (
     <section className="grid gap-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-semibold">⏳ საძებნია: {left}</h2>
+        <h2 className="text-lg font-semibold">
+          {review ? '🔎 გადასამოწმებელია' : '⏳ საძებნია'}: {left}
+        </h2>
         <span className="text-sm font-semibold text-match">✓ {all.length - left}</span>
       </div>
       <Scanner
@@ -559,7 +631,11 @@ export default function MissedList({
       )}
       {sections.length === 0 && (
         <p className="text-sm text-ink-soft">
-          {all.length ? 'ვერაფერი მოიძებნა.' : 'გამორჩენილი არ არის.'}
+          {all.length
+            ? 'ვერაფერი მოიძებნა.'
+            : review
+              ? 'გადასამოწმებელი არ არის.'
+              : 'გამორჩენილი არ არის.'}
         </p>
       )}
       {sections.map(({ title, list }) => (
@@ -575,14 +651,26 @@ export default function MissedList({
                   type="button"
                   onClick={() => {
                     setNote(null);
-                    setChosen(i.id);
+                    choose(i);
                   }}
-                  className={`flex w-full items-center gap-3 rounded-control border p-2 text-left ${i.found ? 'border-match/50 bg-match/5' : 'border-rule/70'}`}
+                  className={`flex w-full items-center gap-3 rounded-control border p-2 text-left ${isDone(i) ? 'border-match/50 bg-match/5' : 'border-rule/70'}`}
                 >
                   <Photo url={photos[i.id] ?? taken[i.id]} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium leading-tight">{i.name}</span>
                     <span className="mt-1 block text-sm tabular-nums text-ink-soft">{i.code}</span>
+                    {review && (
+                      <span className="mt-1 block text-sm font-semibold">
+                        {i.book != null && <>ნაშთი: {n(i.book)}</>}
+                        {i.book != null && !!i.shelves?.length && ' · '}
+                        {!!i.shelves?.length && <>თარო {i.shelves.join(', ')}</>}
+                      </span>
+                    )}
+                    {shelvesLeft(i).length > 0 && (
+                      <span className="mt-1 block text-sm font-semibold text-review">
+                        კიდევ დასათვლელია: {shelvesLeft(i).join(', ')}
+                      </span>
+                    )}
                     {i.found && (
                       <span className="mt-1 block text-sm font-semibold text-match">
                         ✓ {i.qty != null ? n(i.qty) : 'ჩაწერილია'}
@@ -600,6 +688,7 @@ export default function MissedList({
       {item && (
         <WriteCard
           key={item.id}
+          review={review}
           stocktakeId={stocktakeId}
           item={item}
           companyId={companyId}

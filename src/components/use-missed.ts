@@ -5,6 +5,7 @@ import {
   missedGuesses,
   missedItems,
   missedPhotos,
+  type ListKind,
   type MissedItem,
 } from '@/app/(count)/count/missed-actions';
 import { pendingJobs } from '@/lib/outbox';
@@ -47,7 +48,7 @@ const written = (i: MissedItem, qty: number, shelf: string): MissedItem => ({
  * The missed list, kept on the phone: it opens at once and without a
  * connection too, then the fresh one takes its place.
  */
-export function useMissed(stocktakeId: string, withPhotos = false) {
+export function useMissed(stocktakeId: string, withPhotos = false, kind: ListKind = 'missed') {
   const [data, setData] = useState<Kept | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading');
   const key = `missed3:${stocktakeId}`;
@@ -59,7 +60,7 @@ export function useMissed(stocktakeId: string, withPhotos = false) {
 
   /** Asks the server again (after a line was written). */
   const reload = useCallback(async () => {
-    let items = await missedItems(stocktakeId).catch(() => null);
+    let items = await missedItems(stocktakeId, kind).catch(() => null);
     if (!items) return false;
     // Written without a connection and still on the phone: written all the same.
     const waiting = (await pendingJobs().catch(() => [])).filter(
@@ -75,7 +76,7 @@ export function useMissed(stocktakeId: string, withPhotos = false) {
     put(next);
     keep(key, next);
     return true;
-  }, [stocktakeId, key, put]);
+  }, [stocktakeId, kind, key, put]);
 
   useEffect(() => {
     let off = false;
@@ -90,7 +91,8 @@ export function useMissed(stocktakeId: string, withPhotos = false) {
       const old = Date.now() - now.at > GUESS_MS;
       if (!old && (!withPhotos || now.photos)) return;
       const [guesses, photos] = await Promise.all([
-        old ? missedGuesses(stocktakeId).catch(() => null) : now.guesses,
+        // Re-check: the shelves are known, there is nothing to guess.
+        kind === 'review' ? {} : old ? missedGuesses(stocktakeId).catch(() => null) : now.guesses,
         withPhotos
           ? missedPhotos(
               stocktakeId,
@@ -112,7 +114,7 @@ export function useMissed(stocktakeId: string, withPhotos = false) {
     return () => {
       off = true;
     };
-  }, [stocktakeId, key, withPhotos, reload, put]);
+  }, [stocktakeId, kind, key, withPhotos, reload, put]);
 
   // Several people look through one list: what the others wrote comes in by
   // itself, every half minute and when the app is opened again.

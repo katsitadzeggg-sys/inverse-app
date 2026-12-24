@@ -22,8 +22,10 @@ export async function pinnedForms(supabase: Sb, st: Stocktake): Promise<Form[]> 
     (data ?? []).map(async (f): Promise<Form | null> => {
       const { data: allowed } = await supabase.rpc('can_count_in', { p_stocktake: f.id });
       if (allowed === false) return null;
-      if (f.form_kind !== 'missed') return { id: f.id, kind: f.form_kind, left: null };
-      const { data: list, error } = await supabase.rpc('missed_list', { p_stocktake: f.id });
+      const { data: list, error } = await supabase.rpc(
+        f.form_kind === 'review' ? 'review_list' : 'missed_list',
+        { p_stocktake: f.id },
+      );
       const left = error
         ? null
         : ((list ?? []) as { found: boolean }[]).filter((x) => !x.found).length;
@@ -67,7 +69,14 @@ export function PinnedForms({ forms }: { forms: Form[] }) {
             📌 {f.kind === 'missed' ? 'გამორჩენილი' : 'გადასამოწმებელი'}
           </span>
           <span className="shrink-0 font-semibold text-review">
-            {f.left == null ? 'გახსნა' : f.left ? `საძებნია ${f.left}` : '✓ ყველა ნაპოვნია'} →
+            {f.left == null
+              ? 'გახსნა'
+              : f.left
+                ? `${f.kind === 'missed' ? 'საძებნია' : 'დარჩა'} ${f.left}`
+                : f.kind === 'missed'
+                  ? '✓ ყველა ნაპოვნია'
+                  : '✓ ყველა შემოწმებულია'}{' '}
+            →
           </span>
         </Link>
       ))}
