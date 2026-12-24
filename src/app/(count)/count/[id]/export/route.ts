@@ -1,3 +1,4 @@
+import { missedFormsOf } from '@/lib/missed-forms';
 import { shelfName } from '@/lib/shelf-name';
 import { NextResponse } from 'next/server';
 import writeXlsxFile from 'write-excel-file/node';
@@ -19,6 +20,7 @@ type Entry = {
   created_at: string;
   expiry_date: string | null;
   products: { name: string; sku: string; barcode: string | null; unit: string } | null;
+  locations: { code: string } | null;
 };
 
 /**
@@ -50,15 +52,18 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
     });
   }
 
+  // The missed forms' lines are part of the count (Giorgi, 24.12).
+  const ids = [id, ...(await missedFormsOf(supabase, id)).map((f) => f.id)];
   const entries: Entry[] = [];
   for (let from = 0; ; from += 1000) {
     let q = supabase
       .from('stocktake_entries')
       .select(
-        'location_id, product_id, unknown_label, quantity, recounted, counter_id, created_at, expiry_date, products (name, sku, barcode, unit)',
+        'location_id, product_id, unknown_label, quantity, recounted, counter_id, created_at, expiry_date, products (name, sku, barcode, unit), locations (code)',
       )
-      .eq('stocktake_id', id)
+      .in('stocktake_id', ids)
       .order('created_at')
+      .order('id')
       .range(from, from + 999);
     if (shelf !== 'all') q = q.eq('location_id', shelf);
     const { data } = await q.returns<Entry[]>();
@@ -158,7 +163,15 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
 
   const shelfIds = shelf === 'all' ? [...new Set(entries.map((e) => e.location_id))] : [shelf];
   const counters = [
-    ...new Set(shelfIds.map((l) => who.get(zoneBy.get(l)?.counter_id ?? '') ?? '').filter(Boolean)),
+    ...new Set(
+      [
+        ...shelfIds.map((l) => zoneBy.get(l)?.counter_id),
+        // Who wrote the missed forms' lines.
+        ...(ids.length > 1 ? entries.map((e) => e.counter_id) : []),
+      ]
+        .map((x) => who.get(x ?? '') ?? '')
+        .filter(Boolean),
+    ),
   ];
   const shelfZone = shelf !== 'all' ? zoneBy.get(shelf) : undefined;
   const place =
@@ -199,7 +212,9 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
   ];
 
   entries.forEach((e, i) => {
-    const z = zoneBy.get(e.location_id);
+    // A shelf met only in a missed form has no session of its own here.
+    const code =
+      zoneBy.get(e.location_id)?.locations?.code ?? shelfName(st.branch, e.locations?.code);
     const c = e.product_id ? checkBy.get(`${e.location_id}|${e.product_id}`) : undefined;
     const recount = e.recounted || (c?.attempts ?? 0) > 0;
     const unit = e.products?.unit === 'pcs' || !e.products ? 'ცალი' : e.products.unit;
@@ -230,7 +245,7 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
     const h = rowHeight(
       [
         i + 1,
-        z?.locations?.code ?? '',
+        code,
         e.products?.name ?? `❓ ${e.unknown_label ?? ''}`,
         e.products?.barcode ?? e.products?.sku ?? '',
         Number(e.quantity),
@@ -241,7 +256,7 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
     );
     data.push([
       txt(i + 1, { align: 'center', ...border, ...fill }),
-      txt(z?.locations?.code ?? '', { ...border, ...fill }),
+      txt(code, { ...border, ...fill }),
       txt(e.products?.name ?? `❓ ${e.unknown_label ?? ''}`, {
         wrap: true,
         height: h,

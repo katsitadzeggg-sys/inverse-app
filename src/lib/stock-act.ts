@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { allPoolMarks } from './pool-lines';
+import { missedFormsOf } from './missed-forms';
 import { inTurns } from './pool-stats';
 
 /**
@@ -24,7 +25,17 @@ export type ActLine = {
   /** The product's group (category). */
   group: string;
   /** Shelves it was counted on; media = the shelf's own photos/videos. */
-  shelves: { id: string; code: string; media: number; photos: number; videos: number }[];
+  shelves: {
+    id: string;
+    code: string;
+    media: number;
+    photos: number;
+    videos: number;
+    /** Written on this shelf only in a missed form, not in the shelf's own count. */
+    form?: boolean;
+  }[];
+  /** Counted in missed forms: quantity by form. Part of `counted`. */
+  missed?: Record<string, number>;
   /** Link to the photo taken of this product in this stocktake (new products), if any. */
   photo: string | null;
   /** In the cycle (0073): times counted, counts differ, who re-checked it. */
@@ -42,7 +53,23 @@ export type ActLine = {
   photoCheck?: { detected: number; status: 'match' | 'mismatch' | 'partial' | 'unknown' };
 };
 
+/** A missed form as one document of the stocktake: several shelves, several counters. */
+export type ActForm = {
+  id: string;
+  number: string;
+  done: boolean;
+  counters: string[];
+  products: number;
+  shelves: number;
+  qty: number;
+  photos: number;
+  /** The last line written, ISO. */
+  at: string | null;
+};
+
 export type ActData = {
+  /** Missed forms counted into this stocktake (empty for most). */
+  forms: ActForm[];
   lines: ActLine[];
   hasCost: boolean;
   totals: {
@@ -78,6 +105,12 @@ type Entry = {
   quantity: number;
   location_id: string;
   updated_at?: string | null;
+  /** Its missed form; a line of the stocktake itself has none. */
+  form?: string;
+};
+type FormEntry = Entry & {
+  locations: { code: string } | null;
+  user_profiles: { full_name: string | null; email: string } | null;
 };
 
 /** Balance shows units in full words. */
@@ -102,7 +135,7 @@ export async function stockActData(
   /** false: without "counted twice / re-checked by" (slow, and the dashboard does not show them). */
   { marks: withMarks = true }: { marks?: boolean } = {},
 ): Promise<ActData> {
-  const [book, entries, { data: zones }] = await Promise.all([
+  const [book, entries, { data: zones }, forms] = await Promise.all([
     pages<Book>((a, b) =>
       supabase
         .from('stocktake_book')
@@ -129,12 +162,49 @@ export async function stockActData(
           user_profiles: { full_name: string | null; email: string } | null;
         }[]
       >(),
+    missedFormsOf(supabase, id),
   ]);
   const shelfCode = new Map((zones ?? []).map((z) => [z.location_id, z.locations?.code ?? '']));
   // A balance shelf never opened in the count (a provisional code from the
   // file; the real shelves got QR codes on site) counts as no shelf: compared
   // product by product over the whole warehouse (same rule as stocktake_stats4).
   for (const b of book) if (b.location_id && !shelfCode.has(b.location_id)) b.location_id = null;
+  // The missed forms' lines: counted like the rest. They have no shelf session
+  // to close, so each line counts as soon as it is written.
+  const formInfo: ActForm[] = [];
+  for (const f of forms) {
+    const lines = await pages<FormEntry>((a, b) =>
+      supabase
+        .from('stocktake_entries')
+        .select(
+          'product_id, unknown_label, quantity, location_id, photo_path, updated_at, locations (code), user_profiles (full_name, email)',
+        )
+        .eq('stocktake_id', f.id)
+        .order('id')
+        .range(a, b)
+        .returns<FormEntry[]>(),
+    );
+    const who = lines.map((l) => l.user_profiles?.full_name || l.user_profiles?.email || '');
+    formInfo.push({
+      id: f.id,
+      number: f.number,
+      done: f.status === 'closed',
+      counters: [...new Set(who.filter(Boolean))],
+      products: new Set(lines.map((l) => l.product_id ?? l.unknown_label)).size,
+      shelves: new Set(lines.map((l) => l.location_id).filter(Boolean)).size,
+      qty: lines.reduce((t, l) => t + Number(l.quantity), 0),
+      photos: lines.filter((l) => l.photo_path).length,
+      at: lines.reduce<string | null>(
+        (t, l) => (l.updated_at && (!t || l.updated_at > t) ? l.updated_at : t),
+        null,
+      ),
+    });
+    for (const l of lines) {
+      if (l.location_id && !shelfCode.has(l.location_id))
+        shelfCode.set(l.location_id, l.locations?.code ?? '');
+      entries.push({ ...l, form: f.id });
+    }
+  }
   const { data: stRow } = await supabase
     .from('stocktakes')
     .select('status')
@@ -145,6 +215,7 @@ export async function stockActData(
     (zones ?? []).filter((z) => z.status === 'done').map((z) => z.location_id),
   );
   const onClosed = (lid: string | null) => final || (!!lid && doneShelves.has(lid));
+  const counts = (e: Entry) => !!e.form || onClosed(e.location_id);
   // The difference comes from the product's whole balance (every shelf): it
   // is compared as soon as the product is counted on a closed shelf, or one
   // of its balance shelves is closed (not found there = shortage), or the
@@ -162,8 +233,7 @@ export async function stockActData(
     if (b.location_id && onClosed(b.location_id)) bookDone.add(b.product_id);
   }
   const countedDone = new Set<string>();
-  for (const e of entries)
-    if (e.product_id && onClosed(e.location_id)) countedDone.add(e.product_id);
+  for (const e of entries) if (e.product_id && counts(e)) countedDone.add(e.product_id);
   const engaged = (pid: string) => final || countedDone.has(pid) || bookDone.has(pid);
   const matched = new Map<string, number>();
   for (const [pid, q] of total) matched.set(pid, engaged(pid) ? q : 0);
@@ -231,21 +301,48 @@ export async function stockActData(
       });
     }
   }
-  const shelfList = (ids: Set<string>) =>
+  const shelfList = (ids: Set<string>, own?: Set<string>) =>
     [...ids]
       .map((lid) => {
         const c = mediaCount.get(lid) ?? { photos: 0, videos: 0 };
-        return { id: lid, code: shelfCode.get(lid) ?? '', media: c.photos + c.videos, ...c };
+        return {
+          id: lid,
+          code: shelfCode.get(lid) ?? '',
+          media: c.photos + c.videos,
+          ...c,
+          ...(own && !own.has(lid) ? { form: true } : {}),
+        };
       })
       .sort((a, b) => a.code.localeCompare(b.code, 'ka', { numeric: true }));
 
   const rows = new Map<
     string,
-    { book: number; counted: number; cost: number | null; shelves: Set<string>; at: string | null }
+    {
+      book: number;
+      counted: number;
+      cost: number | null;
+      shelves: Set<string>;
+      /** Shelves of the stocktake's own count (the rest come from missed forms). */
+      own: Set<string>;
+      missed: Record<string, number>;
+      at: string | null;
+    }
   >();
   const row = (pid: string) => {
     let r = rows.get(pid);
-    if (!r) rows.set(pid, (r = { book: 0, counted: 0, cost: null, shelves: new Set(), at: null }));
+    if (!r)
+      rows.set(
+        pid,
+        (r = {
+          book: 0,
+          counted: 0,
+          cost: null,
+          shelves: new Set(),
+          own: new Set(),
+          missed: {},
+          at: null,
+        }),
+      );
     return r;
   };
   // A price from any book line (a surplus found on a closed shelf may be
@@ -261,7 +358,7 @@ export async function stockActData(
   const unknown = new Map<string, { qty: number; shelves: Set<string> }>();
   for (const e of entries) {
     // Lines of a shelf still being counted wait until the shelf is closed.
-    if (!onClosed(e.location_id)) continue;
+    if (!counts(e)) continue;
     const code = e.location_id;
     if (!e.product_id) {
       const k = e.unknown_label ?? '?';
@@ -275,6 +372,8 @@ export async function stockActData(
     r.cost = r.cost ?? price.get(e.product_id) ?? null;
     r.counted += Number(e.quantity);
     if (code) r.shelves.add(code);
+    if (e.form) r.missed[e.form] = (r.missed[e.form] ?? 0) + Number(e.quantity);
+    else if (code) r.own.add(code);
     if (e.updated_at && (!r.at || e.updated_at > r.at)) r.at = e.updated_at;
   }
 
@@ -306,8 +405,7 @@ export async function stockActData(
     // the product's picture from some earlier count.
     const taken = new Map<string, string>();
     for (const e of entries)
-      if (e.product_id && e.photo_path && onClosed(e.location_id))
-        taken.set(e.product_id, e.photo_path);
+      if (e.product_id && e.photo_path && counts(e)) taken.set(e.product_id, e.photo_path);
     const want = [...taken.entries()].filter(([pid]) => rows.get(pid)?.counted);
     const stored = want.filter(([, path]) => !/^https?:\/\//.test(path));
     for (const [pid, path] of want) if (/^https?:\/\//.test(path)) photoOf.set(pid, path);
@@ -339,7 +437,8 @@ export async function stockActData(
         cost: r.cost,
         comment: '',
         group: p?.category_id ? (catName.get(p.category_id) ?? '') : '',
-        shelves: shelfList(r.shelves),
+        shelves: shelfList(r.shelves, r.own),
+        missed: Object.keys(r.missed).length ? r.missed : undefined,
         countedAt: r.at,
         photo: photoOf.get(pid) ?? null,
         wholeWarehouse: wholeWarehouse.has(pid) || undefined,
@@ -394,9 +493,10 @@ export async function stockActData(
   }
   const team = [
     ...new Set(
-      (zones ?? [])
-        .map((z) => z.user_profiles?.full_name ?? z.user_profiles?.email)
-        .filter(Boolean),
+      [
+        ...(zones ?? []).map((z) => z.user_profiles?.full_name ?? z.user_profiles?.email),
+        ...formInfo.flatMap((f) => f.counters),
+      ].filter(Boolean),
     ),
   ] as string[];
   // Small marks from the whole cycle: counted more than once, re-checked by.
@@ -429,5 +529,13 @@ export async function stockActData(
       if (note.length) l.comment = [l.comment, ...note].filter(Boolean).join('; ');
     }
   }
-  return { lines, hasCost: lines.some((l) => l.cost != null), totals, team, left, final };
+  return {
+    forms: formInfo,
+    lines,
+    hasCost: lines.some((l) => l.cost != null),
+    totals,
+    team,
+    left,
+    final,
+  };
 }

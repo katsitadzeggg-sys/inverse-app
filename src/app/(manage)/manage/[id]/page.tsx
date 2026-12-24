@@ -25,6 +25,15 @@ type ZoneRow = StocktakeZone & {
   user_profiles: { full_name: string | null; email: string } | null;
 };
 
+const stampOf = (t: string) =>
+  new Date(t).toLocaleString('ka-GE', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Tbilisi',
+  });
+
 /**
  * Everything the manager receives from one stocktake: details, book import,
  * differences, downloads, and every shelf with who counted it, when, where,
@@ -118,6 +127,8 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
       : await stockActData(supabase, id).then((d) => ({
           hasCost: d.hasCost,
           final: d.final,
+          // The time is written here: the browser's own format may differ.
+          forms: d.forms.map((f) => ({ ...f, at: f.at && stampOf(f.at) })),
           // Counted lines; while open also the shortages of closed shelves.
           lines: d.lines
             .filter((l) => l.shelves.length > 0 || l.counted !== 0 || (!d.final && l.diff !== 0))
@@ -146,7 +157,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
   const differ = new Map<string, number>();
   for (const l of balance?.lines ?? [])
     if (l.diff !== 0)
-      for (const sid of new Set(l.shelves.map((s) => s.id)))
+      for (const sid of new Set(l.shelves.filter((s) => !s.form).map((s) => s.id)))
         differ.set(sid, (differ.get(sid) ?? 0) + 1);
   const shelfRows: ShelfRow[] = list
     .map((z) => ({
@@ -156,13 +167,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
       email: z.user_profiles?.email ?? '',
       done: z.status === 'done',
       atMs: new Date(z.done_at ?? z.started_at).getTime(),
-      at: new Date(z.done_at ?? z.started_at).toLocaleString('ka-GE', {
-        day: '2-digit',
-        month: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Tbilisi',
-      }),
+      at: stampOf(z.done_at ?? z.started_at),
       entries: Number(tally.get(z.location_id)?.entries ?? 0),
       qty: Number(tally.get(z.location_id)?.qty ?? 0),
       diffs: differ.get(z.location_id) ?? 0,
@@ -393,6 +398,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
           id={id}
           shelves={shelfRows}
           lines={balance.lines}
+          forms={balance.forms}
           hasCost={balance.hasCost}
           fileName={st.number}
           ai={aiLines}

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import type { ActLine } from '@/lib/stock-act';
+import type { ActForm, ActLine } from '@/lib/stock-act';
 import ButtonGroup from './button-group';
 import ExportBox from './export-box';
 import LinesGrid, { type AiLine } from './lines-grid';
@@ -38,6 +38,7 @@ export default function ShelvesView({
   id,
   shelves,
   lines,
+  forms = [],
   hasCost,
   fileName,
   ai,
@@ -46,6 +47,8 @@ export default function ShelvesView({
   id: string;
   shelves: ShelfRow[];
   lines: ActLine[];
+  /** Missed forms: each one document in the list, with its own shelves and counters. */
+  forms?: ActForm[];
   hasCost: boolean;
   fileName: string;
   ai: Record<string, AiLine>;
@@ -97,9 +100,13 @@ export default function ShelvesView({
     const none: ActLine[] = [];
     for (const l of lines) {
       const ids = new Set(
-        l.shelves.map((s) => (s.code ? s.id : (codeOf.get(s.id) ?? s.id))).filter(Boolean),
+        // What only a missed form wrote is listed under the form, not the shelf.
+        l.shelves
+          .filter((s) => !s.form)
+          .map((s) => (s.code ? s.id : (codeOf.get(s.id) ?? s.id)))
+          .filter(Boolean),
       );
-      if (!ids.size) none.push(l);
+      if (!ids.size && !l.missed) none.push(l);
       for (const sid of ids) m.set(sid, [...(m.get(sid) ?? []), l]);
     }
     return { m, none };
@@ -130,7 +137,7 @@ export default function ShelvesView({
       on ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-ink/5'
     }`;
   const totals = {
-    qty: shelves.reduce((t, s) => t + s.qty, 0),
+    qty: shelves.reduce((t, s) => t + s.qty, 0) + forms.reduce((t, f) => t + f.qty, 0),
     // A product on two shelves is one difference.
     diffs: lines.filter((l) => l.diff !== 0).length,
   };
@@ -211,6 +218,69 @@ export default function ShelvesView({
               📷
             </span>
           </div>
+          {forms
+            .filter((f) => f.products > 0)
+            .map((f) => {
+              const ls = lines.filter((l) => l.missed?.[f.id] != null);
+              const isOpen = open.has(f.id);
+              return (
+                <div
+                  key={f.id}
+                  className={
+                    isOpen
+                      ? 'my-2 overflow-clip rounded-xl border-[3px] border-[#5b21b6]'
+                      : 'border-t border-rule/60 bg-[#ece5ff]/50'
+                  }
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggle(f.id)}
+                    className={`grid w-full grid-cols-[1.5rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] items-center gap-2 px-3 py-2.5 text-left text-sm max-md:grid-cols-[1.5rem_8rem_1fr_4rem] ${isOpen ? 'sticky top-0 z-20 bg-[#5b21b6] text-white [&_span]:text-white!' : 'hover:bg-[#ece5ff]'}`}
+                  >
+                    <span className="text-ink-faint">{isOpen ? '▾' : '▸'}</span>
+                    <span className="font-semibold text-[#5b21b6]">
+                      ⏳ გამორჩენილი
+                      <span className="block text-xs font-normal">
+                        {f.number.replace(/^INV-\d{4}-/, '№')} · {f.shelves} თარო
+                      </span>
+                    </span>
+                    <span className="truncate" title={f.counters.join(', ')}>
+                      {f.counters.join(', ') || '—'}
+                    </span>
+                    <span className={`max-md:hidden ${f.done ? 'text-match' : 'text-review'}`}>
+                      {f.done ? `✓ ${f.at ?? ''}` : 'ითვლება'}
+                      {!f.done && f.at && <span className="block text-xs">ბოლო: {f.at}</span>}
+                    </span>
+                    <span className="text-right tabular-nums max-md:hidden">{f.products}</span>
+                    <span className="text-right tabular-nums">{q(f.qty)}</span>
+                    <span
+                      className={`text-right tabular-nums max-md:hidden ${ls.some((l) => l.diff !== 0) ? 'font-semibold text-mismatch' : 'text-ink-faint'}`}
+                    >
+                      {ls.filter((l) => l.diff !== 0).length}
+                    </span>
+                    <span className="text-right text-ink-faint max-md:hidden">—</span>
+                    <span className="text-right text-ink-soft max-md:hidden">
+                      {f.photos ? `📷 ${f.photos}` : ''}
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="grid gap-2 bg-[#5b21b6]/8 p-2">
+                      <Link href={`/manage/${f.id}`} className="text-xs font-semibold underline">
+                        დოკუმენტის გვერდი: ვინ ითვლის, დახურვა →
+                      </Link>
+                      <LinesGrid
+                        id={id}
+                        ai={ai}
+                        lines={ls}
+                        hasCost={hasCost}
+                        fileName={`${fileName}-${f.number}`}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           {sorted.map((s) => {
             const ls = byShelf.m.get(s.locationId) ?? [];
             const a = aiOf(ls);
