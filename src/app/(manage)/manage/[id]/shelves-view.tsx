@@ -169,13 +169,14 @@ export default function ShelvesView({
           />
         </ButtonGroup>
       </div>
-      {mode === 'shelves' && shelves.length > 1 && (
+      {/* "Open all" is gone: 321 shelves at once froze the page (Giorgi, 24.12). */}
+      {mode === 'shelves' && open.size > 1 && (
         <button
           type="button"
           className="justify-self-end text-xs text-ink-soft underline"
-          onClick={() => setOpen(open.size ? new Set() : new Set(shelves.map((s) => s.locationId)))}
+          onClick={() => setOpen(new Set())}
         >
-          {open.size ? 'ყველას დახურვა' : 'ყველას გახსნა'}
+          ყველას დახურვა ({open.size})
         </button>
       )}
 
