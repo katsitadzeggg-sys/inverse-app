@@ -1051,3 +1051,24 @@ select:focus {
     display: none !important;
   }
 }
+
+/* A table whose rows are separate cards (stocktakes, one per warehouse): the
+   row is cut 5px short above and below, so the page shows between two rows. */
+.ag-row.row-card {
+  clip-path: inset(5px 0 5px 0 round 14px);
+  background-color: var(--color-paper);
+  border-bottom: none;
+}
+.ag-row.row-card::after {
+  content: '';
+  position: absolute;
+  inset: 5px 0;
+  border: 1px solid var(--color-rule-strong);
+  border-left: 6px solid var(--color-accent);
+  border-radius: 14px;
+  background: none;
+  pointer-events: none;
+}
+.ag-row.row-card-closed::after {
+  border-left-color: var(--color-ink-faint);
+}
