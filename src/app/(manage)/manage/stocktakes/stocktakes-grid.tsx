@@ -53,18 +53,31 @@ const hm = (t: string) => fmt(t, { hour: '2-digit', minute: '2-digit', hourCycle
 function Actions({ data }: ICellRendererParams<StRow>) {
   if (!data) return null;
   if (data.kind === 'assets') return null;
-  // One under the other, each drawn as a button (Giorgi, 23.12).
+  // Each drawn as a button (Giorgi, 23.12).
   const a =
     'flex h-6 w-full items-center justify-center rounded-md border px-2 text-xs font-semibold leading-none';
   const green = `${a} border-[#1f7a4d] bg-white text-[#155c39] hover:bg-[#e8f3ed]`;
   return (
     <span className="flex w-full max-w-40 flex-col gap-1 whitespace-nowrap">
-      <Link href={`/manage/${data.id}/act`} className={green}>
-        აქტი
-      </Link>
-      <a href={`/manage/${data.id}/act/xlsx`} className={green}>
-        Excel
-      </a>
+      <span className="grid grid-cols-2 gap-1">
+        <Link href={`/manage/${data.id}/act`} className={green}>
+          აქტი
+        </Link>
+        <a href={`/manage/${data.id}/act/xlsx`} className={green}>
+          Excel
+        </a>
+      </span>
+      {/* Two lists of products to go and look for (Giorgi, 24.12). */}
+      {data.poolIds && (
+        <Link
+          href={`/manage/stocktakes/pool?kind=missed&ids=${data.poolIds.join(',')}`}
+          prefetch={false}
+          title="ნაშთშია, მაგრამ არსად დათვლილა"
+          className={`${a} border-[#6d3fd1] bg-white text-[#5b21b6] hover:bg-[#ece5ff]`}
+        >
+          ⏳ გამორჩენილი
+        </Link>
+      )}
       {data.poolIds && (
         <Link
           href={`/manage/stocktakes/pool?kind=review&ids=${data.poolIds.join(',')}`}
