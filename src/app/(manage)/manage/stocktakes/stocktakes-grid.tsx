@@ -67,10 +67,9 @@ function Actions({ data }: ICellRendererParams<StRow>) {
       </a>
       {data.poolIds && (
         <Link
-          // The missed ones are the tab beside it (Giorgi, 24.12).
           href={`/manage/stocktakes/pool?kind=review&ids=${data.poolIds.join(',')}`}
           prefetch={false}
-          title="დათვლილია, მაგრამ ნაშთს არ ემთხვევა. გამორჩენილი — იმავე გვერდზე, გვერდით ჩანართში"
+          title="დათვლილია, მაგრამ ნაშთს არ ემთხვევა"
           className={`${a} border-[#f3cf9f] bg-white text-[#b45309] hover:bg-[#ffe8cc]`}
         >
           🔎 გადასამოწმებელი

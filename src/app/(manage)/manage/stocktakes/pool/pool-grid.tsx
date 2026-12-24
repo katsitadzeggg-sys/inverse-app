@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { ColDef } from 'ag-grid-community';
 import DataGrid from '@/components/data-grid';
 
@@ -28,12 +28,15 @@ const money = (v: number) =>
 export default function PoolGrid({
   rows,
   missed,
-  fileName,
+  back,
+  actions,
 }: {
   rows: PoolRow[];
   missed: boolean;
-  fileName: string;
+  back: ReactNode;
+  actions: ReactNode;
 }) {
+  const [find, setFind] = useState('');
   const columns = useMemo<ColDef<PoolRow>[]>(() => {
     const num: ColDef<PoolRow> = {
       type: 'numericColumn',
@@ -96,13 +99,27 @@ export default function PoolGrid({
     return [{ name: `სულ · ${rows.length} პოზიცია`, ...t } as Partial<PoolRow>];
   }, [rows]);
   return (
-    <DataGrid
-      rows={rows}
-      columns={columns}
-      totals={totals}
-      rowId={(r) => r.id}
-      fileName={fileName}
-      height={Math.min(680, 150 + rows.length * 40)}
-    />
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        {back}
+        <input
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+          placeholder="ძებნა ცხრილში…"
+          aria-label="ძებნა ცხრილში"
+          className="min-w-40 flex-1 rounded-full border border-rule bg-paper px-4 py-2 text-sm focus:border-accent focus:outline-none sm:max-w-xs"
+        />
+        <span className="ml-auto flex flex-wrap items-center gap-2">{actions}</span>
+      </div>
+      <DataGrid
+        rows={rows}
+        columns={columns}
+        totals={totals}
+        rowId={(r) => r.id}
+        bare
+        quickFilter={find}
+        height={Math.min(680, 150 + rows.length * 40)}
+      />
+    </>
   );
 }

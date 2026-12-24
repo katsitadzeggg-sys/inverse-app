@@ -8,23 +8,19 @@ import { unitWord } from '@/lib/stock-act';
 import PoolGrid, { type PoolRow } from './pool-grid';
 import FormButton from './form-button';
 
-export const metadata = { title: 'გამორჩენილი / გადასამოწმებელი' };
+export const metadata = { title: 'გადასამოწმებელი' };
 
 const CHUNK = 400;
-
-const TABS = { missed: '⏳ გამორჩენილი', review: '🔎 გადასამოწმებელი', zero: 'ნაშთი 0' };
 
 /**
  * A warehouse's missed (in the balance, counted nowhere) or to-re-check
  * products, read-only: what they are, where the balance puts them, how many
- * and for how much. Making a form to count them is a separate button.
+ * and for how much. Only back, search, map and the form button above the table:
+ * the tabs and explanations were taken off (Giorgi, 24.12).
  */
 export default async function PoolPage({ searchParams }: PageProps<'/manage/stocktakes/pool'>) {
   const sp = await searchParams;
-  // 'zero': uncounted products whose balance is 0 by now — nothing to look for
-  // on the shelves, so they are kept off the missed list (Giorgi, 23.12).
-  const tab = sp.kind === 'review' ? 'review' : sp.kind === 'zero' ? 'zero' : 'missed';
-  const kind = tab === 'review' ? 'review' : 'missed';
+  const kind = sp.kind === 'review' ? 'review' : 'missed';
   const ids = String(sp.ids ?? '')
     .split(',')
     .filter((x) => /^[0-9a-f-]{36}$/.test(x));
@@ -52,14 +48,8 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
   const warehouse = sts[0].branch ?? sts[0].client_name ?? sts[0].name;
 
   const all = await allPoolLines(supabase, ids);
-  const counts = {
-    missed: all.filter((l) => l.status === 'missed' && !l.zeroed).length,
-    review: all.filter((l) => l.status === 'review').length,
-    zero: all.filter((l) => l.status === 'missed' && l.zeroed).length,
-  };
-  const lines = all.filter(
-    (l) => l.status === kind && (tab === 'review' || l.zeroed === (tab === 'zero')),
-  );
+  // Uncounted products whose balance is 0 by now are not looked for (Giorgi, 23.12).
+  const lines = all.filter((l) => l.status === kind && (kind === 'review' || !l.zeroed));
   const pids = lines.map((l) => l.product_id);
   const marks = kind === 'review' ? await allPoolMarks(supabase, ids) : new Map();
 
@@ -125,57 +115,34 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'ka'));
 
-  const total = rows.reduce((a, r) => a + r.sum, 0);
-  const missed = kind === 'missed';
   return (
     <div className="grid gap-3 rounded-2xl bg-paper-sunk p-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <Link
-          href="/manage/stocktakes?kind=stock"
-          className="rounded-control border border-rule-strong px-3 py-1.5 text-sm font-medium"
-        >
-          ← დაბრუნება
-        </Link>
-        <h1 className={`text-xl font-semibold ${missed ? 'text-[#5b21b6]' : 'text-[#b45309]'}`}>
-          {TABS[tab]} · {warehouse}
-        </h1>
-        <span className="text-sm text-ink-soft">
-          {rows.length} პროდუქტი · {Math.round(total).toLocaleString('ka-GE')} ₾ · {sts.length}{' '}
-          ინვენტარიზაცია
-        </span>
-        <span className="ml-auto flex flex-wrap gap-2">
+      <h1 className="sr-only">
+        {kind === 'review' ? 'გადასამოწმებელი' : 'გამორჩენილი'} · {warehouse}
+      </h1>
+      <PoolGrid
+        rows={rows}
+        missed={kind === 'missed'}
+        back={
           <Link
-            href={`/manage/${ids[0]}/map?view=3d&focus=${kind}`}
-            className="rounded-full border border-rule-strong px-3 py-1.5 text-sm font-medium"
+            href="/manage/stocktakes?kind=stock"
+            className="rounded-control border border-rule-strong px-3 py-1.5 text-sm font-medium"
           >
-            🗺 რუკაზე
+            ← დაბრუნება
           </Link>
-          {tab !== 'zero' && <FormButton ids={ids} kind={kind} />}
-        </span>
-      </div>
-      <nav className="flex gap-2">
-        {(['missed', 'review', 'zero'] as const).map((k) => (
-          <Link
-            key={k}
-            href={`/manage/stocktakes/pool?kind=${k}&ids=${ids.join(',')}`}
-            prefetch={false}
-            aria-current={k === tab ? 'page' : undefined}
-            className={`rounded-control border px-3 py-1.5 text-sm font-medium ${
-              k === tab ? 'border-ink bg-ink text-paper' : 'border-rule-strong hover:bg-ink/5'
-            }`}
-          >
-            {TABS[k]} · {counts[k]}
-          </Link>
-        ))}
-      </nav>
-      <p className="text-xs text-ink-soft">
-        {tab === 'zero'
-          ? 'ადრე ნაშთში იყო, ახლა ნაშთი 0-ია და არსად დათვლილა. თაროზე საძებნი არ არის — მხოლოდ სანახავად.'
-          : missed
-            ? 'ნაშთშია, მაგრამ ამ საწყობის არცერთ აღწერაში არ დაითვალა. სანახავად — აქ არაფერი იქმნება; დასათვლელად „ფორმის შექმნა“.'
-            : 'დათვლილია, მაგრამ ჯამი ნაშთს არ ემთხვევა, ერთი თაროს დათვლები ერთმანეთს არ ემთხვევა, ან დათვლის დღეს ნაშთი შეიცვალა.'}
-      </p>
-      <PoolGrid rows={rows} missed={missed} fileName={`${warehouse}-${kind}`} />
+        }
+        actions={
+          <>
+            <Link
+              href={`/manage/${ids[0]}/map?view=3d&focus=${kind}`}
+              className="rounded-full border border-rule-strong px-3 py-1.5 text-sm font-medium"
+            >
+              🗺 რუკაზე
+            </Link>
+            <FormButton ids={ids} kind={kind} />
+          </>
+        }
+      />
     </div>
   );
 }
