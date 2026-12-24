@@ -59,7 +59,9 @@ export default function ListWindow({
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
-      className="m-auto max-h-[92dvh] w-[min(96vw,1400px)] max-w-none overflow-hidden rounded-2xl border-0 bg-paper p-0 text-ink shadow-2xl backdrop:bg-black/50"
+      // Always from the same height, short list or long (Giorgi, 24.12): the ← →
+      // buttons stay under the mouse.
+      className="mx-auto mt-[4dvh] mb-auto max-h-[92dvh] w-[min(96vw,1400px)] max-w-none overflow-hidden rounded-2xl border-0 bg-paper p-0 text-ink shadow-2xl backdrop:bg-black/50"
     >
       <div className="flex max-h-[92dvh] flex-col">
         <div
