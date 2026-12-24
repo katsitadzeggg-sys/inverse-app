@@ -72,7 +72,12 @@ type Item = {
 export default function ManageNav({ platform, open }: { platform: boolean; open: number }) {
   const pathname = usePathname();
   const menu: Item[] = [
-    { href: '/manage', label: 'დეშბორდი', icon: 'grid', active: pathname === '/manage' },
+    {
+      href: '/manage',
+      label: 'მთავარი',
+      icon: 'grid',
+      active: pathname === '/manage' || pathname === '/manage/figures',
+    },
     {
       href: '/manage/stocktakes',
       label: 'ინვენტარიზაციები',
