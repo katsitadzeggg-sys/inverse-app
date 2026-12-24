@@ -5,8 +5,10 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { analyzeShelfImages, type ShelfImage } from '@/lib/verification/analyze';
 import { mergedQuantity } from '@/lib/verification/merge';
+import { catalogueParts, joinParts } from '@/lib/verification/parts';
+import { inTurns } from '@/lib/pool-stats';
 import type { CatalogueEntry } from '@/lib/verification/prompt';
-import type { Box } from '@/lib/verification/schema';
+import type { Box, ShelfAnalysis } from '@/lib/verification/schema';
 import { grade } from '@/lib/verification/grade';
 import { identifyProduct, IDENTIFY_MODEL, type Candidate } from '@/lib/verification/identify';
 import { aiUnavailable } from '@/lib/ai-error';
@@ -192,12 +194,48 @@ export async function aiCheckShelf(
   let result: AiResult | undefined;
 
   try {
-    const { analysis, model, inputTokens, outputTokens } = await analyzeShelfImages({
-      images,
-      location: { code: location.code, name: location.name },
-      catalogue,
-      perImage: manager,
-    });
+    // A shelf of many products goes in parts, three at a time: one request for
+    // 115 of them wrote its answer for more than two minutes and was cut off.
+    const parts = catalogueParts(catalogue);
+    const done: { i: number; skus: string[]; analysis: ShelfAnalysis }[] = [];
+    const failed = new Set<string>();
+    let cause: unknown;
+    let model = '';
+    let inputTokens = 0;
+    let outputTokens = 0;
+    // Ends before the route's own limit (300 s), so the parts that did answer are kept.
+    const signal = AbortSignal.timeout(260_000);
+    await inTurns(
+      parts.map((part, i) => ({ part, i })),
+      3,
+      async ({ part, i }) => {
+        const skus = part.map((c) => c.sku);
+        try {
+          const r = await analyzeShelfImages({
+            images,
+            location: { code: location.code, name: location.name },
+            catalogue: part,
+            others:
+              parts.length > 1
+                ? parts.filter((p) => p !== part).flatMap((p) => p.map((c) => c.name))
+                : [],
+            reportUnknown: i === 0,
+            perImage: manager,
+            signal,
+          });
+          model = r.model;
+          inputTokens += r.inputTokens;
+          outputTokens += r.outputTokens;
+          done.push({ i, skus, analysis: r.analysis });
+        } catch (e) {
+          cause = e;
+          for (const s of skus) failed.add(s);
+        }
+      },
+    );
+    if (!done.length) throw cause;
+    if (failed.size) aiUnavailable('check', cause, manager); // to the log only
+    const analysis = joinParts(done.sort((a, b) => a.i - b.i));
     // Managers: the total of each product from the per-image counts (merge.ts).
     if (manager)
       for (const o of analysis.observations)
@@ -233,12 +271,16 @@ export async function aiCheckShelf(
           confidence: 0,
           status: 'partial',
           needsBarcode: false,
-          notes: 'ფოტოებზე ვერ ვნახე — შეიძლება კადრში არ მოხვდა.',
+          notes: failed.has(c.sku)
+            ? 'ეს პროდუქტი ამჯერად ვერ შემოწმდა — გაუშვი თავიდან.'
+            : 'ფოტოებზე ვერ ვნახე — შეიძლება კადრში არ მოხვდა.',
         });
     const order = { mismatch: 0, unknown: 1, partial: 2, match: 3 };
     items.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name, 'ka'));
     result = {
-      summary: analysis.summary,
+      summary: failed.size
+        ? `${catalogue.length}-დან ${failed.size} პროდუქტი ვერ შემოწმდა, გაუშვი თავიდან. ${analysis.summary}`
+        : analysis.summary,
       quality: analysis.image_quality,
       items,
       paths: sentPaths,

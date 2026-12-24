@@ -107,11 +107,18 @@ export async function analyzeShelfImages({
   images,
   location,
   catalogue,
+  others = [],
+  reportUnknown = true,
+  signal,
   perImage = false,
 }: {
   images: ShelfImage[];
   location: { code: string; name: string };
   catalogue: CatalogueEntry[];
+  /** A big shelf goes in parts: names of the rest of it, counted in other requests. */
+  others?: string[];
+  reportUnknown?: boolean;
+  signal?: AbortSignal;
   /**
    * Count each image on its own and say what it shows; the total is made in
    * code (merge.ts), not by the model adding overlapping images. Managers
@@ -119,54 +126,66 @@ export async function analyzeShelfImages({
    */
   perImage?: boolean;
 }): Promise<AnalyzeResult> {
-  const response = await getClient().messages.parse({
-    model: VISION_MODEL,
-    max_tokens: 16000,
-    system: SYSTEM_PROMPT,
-    output_config: {
-      format: zodOutputFormat(ShelfAnalysisSchema),
-    },
-    messages: [
-      {
-        role: 'user',
-        content: [
-          ...images.flatMap((im, i) => [
-            { type: 'text' as const, text: `Image ${i + 1}` },
-            {
-              type: 'image' as const,
-              source: {
-                type: 'base64' as const,
-                media_type: im.mediaType,
-                data: im.data.toString('base64'),
+  const response = await getClient().messages.parse(
+    {
+      model: VISION_MODEL,
+      max_tokens: 16000,
+      system: SYSTEM_PROMPT,
+      output_config: {
+        format: zodOutputFormat(ShelfAnalysisSchema),
+      },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            ...images.flatMap((im, i) => [
+              { type: 'text' as const, text: `Image ${i + 1}` },
+              {
+                type: 'image' as const,
+                source: {
+                  type: 'base64' as const,
+                  media_type: im.mediaType,
+                  data: im.data.toString('base64'),
+                },
               },
-            },
-          ]),
-          {
-            type: 'text',
-            text:
-              buildUserPrompt(location, catalogue, true) +
-              `
+            ]),
+            {
+              type: 'text',
+              text:
+                buildUserPrompt(location, catalogue, true) +
+                `
 
 There are ${images.length} images of this same shelf (photos, and frames taken from videos).
 They overlap: give ONE total per product for the whole shelf, never adding up the same units seen in two images.${
-                perImage
-                  ? `
+                  perImage
+                    ? `
 Also, for every image say in "views" what it shows: "whole" (the whole shelf), "part" (one section of it —
 left, right or one level) or "closeup" (one or a few products up close). And for every product give
 "per_image": how many units THAT image alone shows (only images where the product is visible). Count each
 image on its own, as if it were the only one.`
-                  : ''
-              }
+                    : ''
+                }
 You are not told how many were counted: count independently, from the images only.
 For each product also give boxes: on every image where it is visible, one tight box around each
 group of its units (at most 6 boxes per product per image), as fractions of that image's width and
 height. Use the image number written before each image.
+${
+  others.length
+    ? `
+The catalogue above is one PART of this shelf's list. These other products also stand on the shelf and are
+counted separately: do not report them, and do not take them for a listed product:
+${others.map((o) => `- ${o}`).join('\n')}
+${reportUnknown ? 'Report as "UNKNOWN" only what is in neither list.' : 'Do not report "UNKNOWN" items at all.'}`
+    : ''
+}
 Write notes and summary in Georgian, short and plain.`,
-          },
-        ],
-      },
-    ],
-  });
+            },
+          ],
+        },
+      ],
+    },
+    { signal },
+  );
 
   if (response.stop_reason === 'refusal') {
     throw new Error('მოდელმა ფოტოების შემოწმებაზე უარი თქვა.');
