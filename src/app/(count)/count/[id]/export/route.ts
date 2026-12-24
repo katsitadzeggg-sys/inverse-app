@@ -1,3 +1,4 @@
+import { shelfName } from '@/lib/shelf-name';
 import { NextResponse } from 'next/server';
 import writeXlsxFile from 'write-excel-file/node';
 import { createClient } from '@/lib/supabase/server';
@@ -104,7 +105,12 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
     else c.photo += 1;
     mediaBy.set(m.location_id, c);
   }
-  const zoneBy = new Map((zones ?? []).map((z) => [z.location_id, z]));
+  const zoneBy = new Map(
+    (zones ?? []).map((z) => [
+      z.location_id,
+      { ...z, locations: z.locations && { code: shelfName(st.branch, z.locations.code) } },
+    ]),
+  );
   // Expiry-date act: lines grouped by expiry date, soonest first, unknown last.
   const isExpiry = st.kind === 'expiry';
   if (isExpiry)
@@ -219,7 +225,7 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
         : recount
           ? `გადათვლილი${c?.attempts ? ` (${c.attempts})` : ''}`
           : status;
-    const widths = isExpiry ? [4, 8, 20, 13, 6, 10, 14] : [4, 9, 24, 13, 6, 5, 14];
+    const widths = isExpiry ? [4, 14, 20, 13, 6, 10, 14] : [4, 14, 24, 13, 6, 5, 14];
     const noteText = exp ? [EXPIRY_LABEL[exp], note].filter(Boolean).join(', ') : note;
     const h = rowHeight(
       [
@@ -316,7 +322,7 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
     columns: isExpiry
       ? [
           { width: 4 },
-          { width: 8 },
+          { width: 14 },
           { width: 20 },
           { width: 13 },
           { width: 6 },
@@ -325,7 +331,7 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
         ]
       : [
           { width: 4 },
-          { width: 9 },
+          { width: 14 },
           { width: 24 },
           { width: 13 },
           { width: 6 },

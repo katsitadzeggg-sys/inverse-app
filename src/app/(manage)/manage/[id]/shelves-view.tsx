@@ -6,6 +6,8 @@ import type { ActLine } from '@/lib/stock-act';
 import ButtonGroup from './button-group';
 import ExportBox from './export-box';
 import LinesGrid, { type AiLine } from './lines-grid';
+import { ShelfMediaLinks } from './media-links';
+import WhenSeen from './when-seen';
 
 /** One shelf of the stocktake, as the manager's first level. */
 export type ShelfRow = {
@@ -127,10 +129,11 @@ export default function ShelvesView({
     `rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
       on ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-ink/5'
     }`;
-  const totals = shelves.reduce(
-    (t, s) => ({ entries: t.entries + s.entries, qty: t.qty + s.qty, diffs: t.diffs + s.diffs }),
-    { entries: 0, qty: 0, diffs: 0 },
-  );
+  const totals = {
+    qty: shelves.reduce((t, s) => t + s.qty, 0),
+    // A product on two shelves is one difference.
+    diffs: lines.filter((l) => l.diff !== 0).length,
+  };
 
   return (
     <section className="@container grid gap-2">
@@ -166,13 +169,14 @@ export default function ShelvesView({
           />
         </ButtonGroup>
       </div>
-      {mode === 'shelves' && shelves.length > 1 && (
+      {/* "Open all" is gone: 321 shelves at once froze the page (Giorgi, 24.12). */}
+      {mode === 'shelves' && open.size > 1 && (
         <button
           type="button"
           className="justify-self-end text-xs text-ink-soft underline"
-          onClick={() => setOpen(open.size ? new Set() : new Set(shelves.map((s) => s.locationId)))}
+          onClick={() => setOpen(new Set())}
         >
-          {open.size ? 'ყველას დახურვა' : 'ყველას გახსნა'}
+          ყველას დახურვა ({open.size})
         </button>
       )}
 
@@ -184,16 +188,28 @@ export default function ShelvesView({
         )
       ) : (
         <div className="overflow-clip rounded-control border border-rule/70">
-          <div className="grid grid-cols-[1.5rem_5rem_1fr_7rem_4rem_5rem_4rem_4.5rem_3rem] gap-2 bg-paper-sunk px-3 py-2 text-xs text-ink-faint max-md:hidden">
+          <div className="grid grid-cols-[1.5rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 bg-paper-sunk px-3 py-2 text-xs text-ink-faint max-md:hidden">
             <span />
             {head('code', 'თარო')}
             {head('counter', 'თანამშრომელი')}
             {head('at', 'სტატუსი / დრო')}
             {head('entries', 'პოზ.', true)}
             {head('qty', 'რაოდ.', true)}
-            {head('diffs', 'სხვაობა', true)}
-            <span className="text-right">ფოტო %</span>
-            <span className="text-right">📷</span>
+            <span
+              className="text-right"
+              title="ამ თაროს რამდენ პროდუქტს აქვს სხვაობა მთელი საწყობის ნაშთთან"
+            >
+              {head('diffs', 'სხვაობა', true)}
+            </span>
+            <span
+              className="text-right"
+              title="დამთხვევის ალბათობა. ჩანს მხოლოდ იმ თაროებზე, რომელთა ფოტოები შემოწმდა"
+            >
+              ფოტო %
+            </span>
+            <span className="text-right" title="თაროს ფოტოები — დააჭირე და გაიხსნება">
+              📷
+            </span>
           </div>
           {sorted.map((s) => {
             const ls = byShelf.m.get(s.locationId) ?? [];
@@ -210,42 +226,58 @@ export default function ShelvesView({
                     : 'border-t border-rule/60'
                 }
               >
-                <button
-                  type="button"
-                  onClick={() => toggle(s.locationId)}
-                  aria-expanded={isOpen}
-                  className={`grid w-full grid-cols-[1.5rem_5rem_1fr_7rem_4rem_5rem_4rem_4.5rem_3rem] items-center gap-2 px-3 py-2.5 text-left text-sm max-md:grid-cols-[1.5rem_5rem_1fr_4rem] ${isOpen ? 'sticky top-0 z-20 bg-[#1f7a4d] text-white [&_span]:text-white!' : 'hover:bg-ink/5'}`}
-                >
-                  <span className="text-ink-faint">{isOpen ? '▾' : '▸'}</span>
-                  <span className={isOpen ? 'text-lg font-bold' : 'font-semibold'}>{s.code}</span>
-                  <span className="truncate" title={s.email}>
-                    {s.counter || '—'}
-                    {s.note && (
-                      <span className="block truncate text-xs text-ink-soft">{s.note}</span>
-                    )}
-                  </span>
-                  <span className={`max-md:hidden ${s.done ? 'text-match' : 'text-review'}`}>
-                    {s.done ? `✓ ${s.at}` : 'ითვლება'}
-                  </span>
-                  <span className="text-right tabular-nums max-md:hidden">{ls.length}</span>
-                  <span className="text-right tabular-nums">{q(s.qty)}</span>
-                  <span
-                    className={`text-right tabular-nums max-md:hidden ${s.diffs ? 'font-semibold text-mismatch' : 'text-ink-faint'}`}
+                <div className={isOpen ? 'sticky top-0 z-20' : 'relative'}>
+                  <button
+                    type="button"
+                    onClick={() => toggle(s.locationId)}
+                    aria-expanded={isOpen}
+                    className={`grid w-full grid-cols-[1.5rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] items-center gap-2 px-3 py-2.5 text-left text-sm max-md:grid-cols-[1.5rem_8rem_1fr_4rem] ${isOpen ? 'bg-[#1f7a4d] text-white [&_span]:text-white!' : 'hover:bg-ink/5'}`}
                   >
-                    {s.diffs}
-                  </span>
-                  <span
-                    className="text-right tabular-nums max-md:hidden"
-                    title={a ? `${a.ok} / ${a.n} ემთხვევა` : 'ფოტოებით არ შემოწმებულა'}
-                  >
-                    {a ? (
-                      <span className={a.ok === a.n ? 'text-match' : 'text-review'}>{a.pct}%</span>
-                    ) : (
-                      <span className="text-ink-faint">—</span>
-                    )}
-                  </span>
-                  <span className="text-right text-ink-soft max-md:hidden">{s.shots || ''}</span>
-                </button>
+                    <span className="text-ink-faint">{isOpen ? '▾' : '▸'}</span>
+                    <span className={isOpen ? 'text-lg font-bold' : 'font-semibold'}>{s.code}</span>
+                    <span className="truncate" title={s.email}>
+                      {s.counter || '—'}
+                      {s.note && (
+                        <span className="block truncate text-xs text-ink-soft">{s.note}</span>
+                      )}
+                    </span>
+                    <span className={`max-md:hidden ${s.done ? 'text-match' : 'text-review'}`}>
+                      {s.done ? `✓ ${s.at}` : 'ითვლება'}
+                    </span>
+                    <span className="text-right tabular-nums max-md:hidden">{ls.length}</span>
+                    <span className="text-right tabular-nums">{q(s.qty)}</span>
+                    <span
+                      className={`text-right tabular-nums max-md:hidden ${s.diffs ? 'font-semibold text-mismatch' : 'text-ink-faint'}`}
+                    >
+                      {s.diffs}
+                    </span>
+                    <span
+                      className="text-right tabular-nums max-md:hidden"
+                      title={a ? `${a.ok} / ${a.n} ემთხვევა` : 'ფოტოებით არ შემოწმებულა'}
+                    >
+                      {a ? (
+                        <span className={a.ok === a.n ? 'text-match' : 'text-review'}>
+                          {a.pct}%
+                        </span>
+                      ) : (
+                        <span className="text-ink-faint">—</span>
+                      )}
+                    </span>
+                    <span />
+                  </button>
+                  {s.shots > 0 && (
+                    // Beside the row's own button, not inside it: opens the photos.
+                    <span
+                      className={`absolute inset-y-0 right-3 flex items-center text-sm max-md:hidden ${isOpen ? '[&_button]:text-white!' : ''}`}
+                    >
+                      <ShelfMediaLinks
+                        stocktakeId={id}
+                        shelves={[{ id: s.locationId, code: s.code, photos: s.shots, videos: 0 }]}
+                        compact
+                      />
+                    </span>
+                  )}
+                </div>
                 {isOpen && (
                   <div className="grid gap-2 bg-[#1f7a4d]/8 p-2">
                     <div className="flex flex-wrap gap-3 text-xs">
@@ -262,13 +294,17 @@ export default function ShelvesView({
                       )}
                     </div>
                     {ls.length ? (
-                      <LinesGrid
-                        id={id}
-                        ai={ai}
-                        lines={ls}
-                        hasCost={hasCost}
-                        fileName={`${fileName}-${s.code}`}
-                      />
+                      // Drawn when it comes into view: "open all" of 300 shelves
+                      // would otherwise draw 300 tables at once.
+                      <WhenSeen height={Math.min(640, 150 + ls.length * 40) + 50}>
+                        <LinesGrid
+                          id={id}
+                          ai={ai}
+                          lines={ls}
+                          hasCost={hasCost}
+                          fileName={`${fileName}-${s.code}`}
+                        />
+                      </WhenSeen>
                     ) : (
                       <p className="px-1 text-sm text-ink-soft">ამ თაროზე პროდუქტი არ ჩაწერილა.</p>
                     )}
@@ -302,7 +338,7 @@ export default function ShelvesView({
               )}
             </div>
           )}
-          <div className="grid grid-cols-[1.5rem_5rem_1fr_7rem_4rem_5rem_4rem_4.5rem_3rem] gap-2 border-t border-rule bg-paper-sunk px-3 py-2 text-sm font-semibold max-md:hidden">
+          <div className="grid grid-cols-[1.5rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 border-t border-rule bg-paper-sunk px-3 py-2 text-sm font-semibold max-md:hidden">
             <span />
             <span>სულ</span>
             <span />

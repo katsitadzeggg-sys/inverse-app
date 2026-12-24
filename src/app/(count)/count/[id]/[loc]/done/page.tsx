@@ -1,3 +1,4 @@
+import { shelfName } from '@/lib/shelf-name';
 import Link from 'next/link';
 import ShelfSummaryForm from './summary-form';
 import MediaUpload from './media-upload';
@@ -83,7 +84,7 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
         >
           ← დაბრუნება
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold">{location.code}</h1>
+        <h1 className="mt-1 text-2xl font-semibold">{shelfName(st.branch, location.code)}</h1>
       </div>
 
       {isAssets ? (

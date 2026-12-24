@@ -30,7 +30,7 @@ const shelvesLeft = (i: MissedItem) =>
   i.found && (i.shelves?.length ?? 0) > 1
     ? i.shelves!.filter((s) => !i.at?.some((a) => normKey(a) === normKey(s)))
     : [];
-/** What is written against the balance; null in a "missed" form (no balance there). */
+/** What is written against the balance; null while the balance is hidden. */
 const matchOf = (i: MissedItem) =>
   i.found ? reviewMatch(i.qty, i.book, shelvesLeft(i).length) : null;
 const signed = (d: number) => `${d > 0 ? '+' : '−'}${n(Math.abs(d))}`;
@@ -251,7 +251,7 @@ function WriteCard({
             ჩაანაცვლებს.
           </p>
         )}
-        {review && item.book != null && (
+        {item.book != null && (
           <p className="text-xl font-semibold">
             ნაშთი: {n(item.book)} {item.unit ?? ''}
           </p>
@@ -487,7 +487,8 @@ function WriteCard({
  * A "missed" form on the counter's phone: one list — photo, name, barcode —
  * and one camera button. A scan (or a tap on a line) opens the product; the
  * quantity and the shelf are written there, with no shelf to open or close
- * (Giorgi, 23.12). The balance's quantity is never shown.
+ * (Giorgi, 23.12). The balance's quantity is shown while the
+ * manager's switch and the employee's right allow it (0104).
  *
  * A "review" form (24.12) is the same list of what was counted and does not
  * agree, with the balance's quantity and the shelf where it was counted
@@ -710,7 +711,7 @@ export default function MissedList({
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium leading-tight">{i.name}</span>
                     <span className="mt-1 block text-sm tabular-nums text-ink-soft">{i.code}</span>
-                    {review && (
+                    {(review || i.book != null) && (
                       <span className="mt-1 block text-sm font-semibold">
                         {i.book != null && <>ნაშთი: {n(i.book)}</>}
                         {i.book != null && i.shelves?.length === 1 && ' · '}

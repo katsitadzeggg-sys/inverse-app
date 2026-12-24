@@ -1,3 +1,4 @@
+import { shelfName } from '@/lib/shelf-name';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -106,6 +107,7 @@ export default async function PoolPage({ searchParams }: PageProps<'/manage/stoc
         unit: p?.unit ?? '',
         shelf: [...(where.get(l.product_id) ?? [])]
           .sort((a, b) => a.localeCompare(b, 'ka', { numeric: true }))
+          .map((c) => shelfName(sts[0].branch, c))
           .join(', '),
         book: kind === 'missed' ? book : ref,
         counted,

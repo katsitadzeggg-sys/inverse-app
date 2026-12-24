@@ -39,7 +39,7 @@ async function counterNames(
   return new Map((data ?? []).map((u) => [u.id, u.full_name?.trim() || u.email]));
 }
 
-/** The products of this form; the book's quantity only in a re-check (0098, 0102). */
+/** The products of this form; the book's quantity only while it is shown to this counter (0104). */
 export async function missedItems(
   stocktakeId: string,
   kind: ListKind = 'missed',

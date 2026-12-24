@@ -17,6 +17,7 @@ import CountDate from './count-date';
 import MembersBox from './members-box';
 import { stockActData } from '@/lib/stock-act';
 import { readAll } from '@/lib/read-all';
+import { shelfName } from '@/lib/shelf-name';
 import ShelvesView, { type ShelfRow } from './shelves-view';
 
 type ZoneRow = StocktakeZone & {
@@ -40,6 +41,20 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
     .eq('id', id)
     .maybeSingle<Stocktake>();
   if (!st) notFound();
+  // A missed / re-check form follows the switch of its warehouse's stocktake (0104).
+  if (st.form_kind && st.cycle_id) {
+    const { data: main } = await supabase
+      .from('stocktakes')
+      .select('show_book')
+      .eq('cycle_id', st.cycle_id)
+      .eq('kind', st.kind)
+      .is('form_kind', null)
+      .is('archived_at', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle<{ show_book: boolean }>();
+    if (main) st.show_book = main.show_book;
+  }
   // Its cycle, shown beside the number ("· C4 2026 წლის ბოლო აღწერა").
   const { data: cy } = st.cycle_id
     ? await supabase
@@ -106,7 +121,11 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
           // Counted lines; while open also the shortages of closed shelves.
           lines: d.lines
             .filter((l) => l.shelves.length > 0 || l.counted !== 0 || (!d.final && l.diff !== 0))
-            .map((l, i) => ({ ...l, n: i + 1 })),
+            .map((l, i) => ({
+              ...l,
+              n: i + 1,
+              shelves: l.shelves.map((s) => ({ ...s, code: shelfName(st.branch, s.code) })),
+            })),
         }));
   // The shelves: who counted, when closed, lines, open differences, photos.
   // Added up in the database: read as rows, they stopped at the first 1000.
@@ -121,10 +140,18 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
       }>((a, b) => supabase.rpc('stocktake_shelf_tally', { p_stocktake: id }).range(a, b))
     ).map((r) => [r.location_id, r]),
   );
+  // Products of each shelf whose quantity differs from the balance. The shelf
+  // check's own figure was shown before; with a balance that has no shelves
+  // (the whole warehouse's) it was always 0 (Giorgi, 24.12).
+  const differ = new Map<string, number>();
+  for (const l of balance?.lines ?? [])
+    if (l.diff !== 0)
+      for (const sid of new Set(l.shelves.map((s) => s.id)))
+        differ.set(sid, (differ.get(sid) ?? 0) + 1);
   const shelfRows: ShelfRow[] = list
     .map((z) => ({
       locationId: z.location_id,
-      code: z.locations?.code ?? '',
+      code: shelfName(st.branch, z.locations?.code),
       counter: z.user_profiles?.full_name ?? '',
       email: z.user_profiles?.email ?? '',
       done: z.status === 'done',
@@ -138,7 +165,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
       }),
       entries: Number(tally.get(z.location_id)?.entries ?? 0),
       qty: Number(tally.get(z.location_id)?.qty ?? 0),
-      diffs: Number(tally.get(z.location_id)?.diffs ?? 0),
+      diffs: differ.get(z.location_id) ?? 0,
       shots: Number(tally.get(z.location_id)?.shots ?? 0),
       note: z.note,
     }))
@@ -239,8 +266,8 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
                 aria-checked={st.show_book}
                 title={
                   st.show_book
-                    ? 'დააჭირე — ბრმა დათვლა'
-                    : 'დააჭირე — აღწერის თანამშრომელს ნაშთი გამოუჩნდება'
+                    ? 'დააჭირე — ბრმა დათვლა: პირველ დათვლაში, გამორჩენილსა და გადასამოწმებელში ნაშთი დაიმალება'
+                    : 'დააჭირე — ნაშთი გამოჩნდება პირველ დათვლაში, გამორჩენილსა და გადასამოწმებელში. თანამშრომელს „👁 ნაშთის ხედვაც“ უნდა ჰქონდეს ჩართული (გუნდი და როლები)'
                 }
                 className="flex items-center gap-2 rounded-full border border-rule px-3 py-1.5 text-sm text-ink-soft hover:bg-paper"
               >

@@ -93,7 +93,7 @@ export default function LinesGrid({
       { headerName: 'ჯგუფი', field: 'group', width: 140 },
       { headerName: 'ბარკოდი', field: 'barcode', width: 150 },
       { headerName: 'ერთ.', field: 'unit', width: 80 },
-      { headerName: 'თარო', field: 'shelf', width: 110 },
+      { headerName: 'თარო', field: 'shelf', width: 170 },
       ...((hasCost
         ? [
             {

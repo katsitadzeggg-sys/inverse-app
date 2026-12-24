@@ -1,3 +1,4 @@
+import { shelfName } from '@/lib/shelf-name';
 import { NextResponse } from 'next/server';
 import writeXlsxFile from 'write-excel-file/node';
 import { createClient } from '@/lib/supabase/server';
@@ -22,7 +23,11 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     .maybeSingle<Stocktake>();
   if (!st) return new NextResponse('Not found', { status: 404 });
 
-  const { lines: all, hasCost } = await stockActData(supabase, id);
+  const { lines: act, hasCost } = await stockActData(supabase, id);
+  const all = act.map((l) => ({
+    ...l,
+    shelves: l.shelves.map((s) => ({ ...s, code: shelfName(st.branch, s.code) })),
+  }));
   const lines = onlyDiff ? all.filter((l) => l.diff !== 0) : all;
   const head = (value: string) => ({
     value,
