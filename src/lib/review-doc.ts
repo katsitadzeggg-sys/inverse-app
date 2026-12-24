@@ -24,8 +24,7 @@ const CHUNK = 200;
 export async function loadReview(
   supabase: SupabaseClient,
   st: Pick<Stocktake, 'id' | 'cycle_id' | 'kind' | 'branch'>,
-  /** names: false — only the figures are wanted (the stocktakes list). */
-  { photos = false, names = true }: { photos?: boolean; names?: boolean } = {},
+  { photos = false }: { photos?: boolean } = {},
 ): Promise<ReviewLine[]> {
   const { data: sibs } = st.cycle_id
     ? await supabase
@@ -63,7 +62,7 @@ export async function loadReview(
     entries(before),
     entries([st.id]),
   ]);
-  const pids = names ? [...new Set(book.map((b) => b.product_id))] : [];
+  const pids = [...new Set(book.map((b) => b.product_id))];
   const parts = Array.from({ length: Math.ceil(pids.length / CHUNK) }, (_, i) =>
     pids.slice(i * CHUNK, (i + 1) * CHUNK),
   );
