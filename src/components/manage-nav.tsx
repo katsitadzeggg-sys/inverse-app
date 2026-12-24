@@ -48,7 +48,7 @@ const GROUPS = [
   { title: '', hrefs: ['/manage', '/manage/assistant'] },
   {
     title: 'აღწერა',
-    hrefs: ['/manage/stocktakes', '/manage/cycles', '/manage/archive'],
+    hrefs: ['/manage/stocktakes', '/count', '/manage/cycles', '/manage/archive'],
   },
   {
     title: 'საწყობი',
@@ -90,6 +90,13 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       badge: open > 0 ? open : undefined,
     },
     {
+      // The counting screens; stock opens at /stock, assets at /count.
+      href: '/count',
+      label: 'დათვლა',
+      icon: 'phone',
+      active: pathname.startsWith('/count') || pathname.startsWith('/stock'),
+    },
+    {
       href: '/manage/sites',
       label: 'ობიექტები',
       icon: 'box',
@@ -114,7 +121,7 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       active: pathname.startsWith('/manage/expiry'),
     },
     {
-      // 📥 Putaway opens on the phone screen (counter layout), for managers too.
+      // 📥 Putaway is in the counter layout; on a computer the menu stays beside it.
       href: '/putaway',
       label: 'თაროზე დადება',
       icon: 'box',
@@ -190,7 +197,7 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       key={l.href}
       href={l.href}
       aria-current={l.active ? 'page' : undefined}
-      className={`relative flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-[15px] transition lg:whitespace-normal lg:leading-tight ${
+      className={`relative flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-[15px] transition lg:py-[5px] lg:whitespace-normal lg:leading-tight ${
         l.active
           ? 'bg-[#23804f] font-semibold text-white'
           : 'text-ink-soft hover:bg-paper hover:text-ink'
@@ -206,7 +213,7 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
     </Link>
   );
   const heading = (t: string) => (
-    <p className="mb-1 px-3 text-xs font-medium uppercase tracking-wider text-ink-faint">{t}</p>
+    <p className="px-3 text-xs font-medium uppercase tracking-wider text-ink-faint">{t}</p>
   );
   return (
     <>
@@ -217,7 +224,7 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
         {GROUPS.map((g, i) => (
           <div
             key={g.title}
-            className={`grid grid-cols-[minmax(0,1fr)] gap-0.5 ${i ? 'mt-2.5 border-t border-rule pt-2.5' : ''}`}
+            className={`grid grid-cols-[minmax(0,1fr)] gap-0.5 ${i ? 'mt-2 border-t border-rule pt-2' : ''}`}
           >
             {g.title && heading(g.title)}
             {menu.filter((l) => g.hrefs.includes(l.href)).map(link)}

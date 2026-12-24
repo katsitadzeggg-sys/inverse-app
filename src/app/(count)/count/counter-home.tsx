@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import NewStocktakeForm from '@/app/(manage)/manage/new-stocktake-form';
+import TopbarSlot from '@/components/topbar-slot';
 import { FEATURES } from '@/lib/features';
 
 /** Which home-screen app opened this screen (/count green, /stock orange). */
@@ -84,6 +85,11 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
   return (
     // While the new-stocktake form is open, the list of earlier ones is hidden.
     <div className="grid gap-5 [&:has(details[open])>.old]:hidden">
+      {manager && (
+        <TopbarSlot>
+          <h1 className="text-2xl font-semibold">დათვლა</h1>
+        </TopbarSlot>
+      )}
       {mods.length > 1 && (
         <nav
           className="old grid gap-2"

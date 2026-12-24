@@ -1,5 +1,6 @@
 'use client';
 
+import { when } from '@/lib/when';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { aiCheckShelf, AiResult } from '../../../ai-actions';
@@ -230,8 +231,14 @@ export default function AiCheck({
       {last && (
         <>
           <p className="text-sm text-ink-soft">
-            {new Date(last.at).toLocaleString('ka-GE', { timeZone: 'Asia/Tbilisi' })} ·{' '}
-            {last.images} კადრი · {flagged ? `⚠ გადასამოწმებელი: ${flagged}` : '✓ ყველა ემთხვევა'}
+            {when(last.at, {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}{' '}
+            · {last.images} კადრი · {flagged ? `⚠ გადასამოწმებელი: ${flagged}` : '✓ ყველა ემთხვევა'}
             {last.result.quality === 'poor' && ' · ფოტოები ცუდი ხარისხისაა'}
           </p>
           <p className="text-sm">{last.result.summary}</p>

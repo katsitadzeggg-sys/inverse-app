@@ -1,5 +1,6 @@
 'use client';
 
+import { when } from '@/lib/when';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
@@ -38,7 +39,7 @@ export default function PutawayList({
       <div>
         <h2 className="text-lg font-semibold">📋 რა დაიდო</h2>
         <p className="text-sm text-ink-soft">
-          ქვემოთ — უკვე დადებული პროდუქტები. აირჩიე პერიოდი და საწყობი.
+          უკვე დადებული პროდუქტები. აირჩიე პერიოდი და საწყობი.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -106,12 +107,11 @@ export default function PutawayList({
                 </p>
                 <p className="text-xs text-ink-faint">
                   {l.site_name} · {l.who ?? '—'} ·{' '}
-                  {new Date(l.created_at).toLocaleString('ka-GE', {
+                  {when(l.created_at, {
                     day: '2-digit',
                     month: '2-digit',
                     hour: '2-digit',
                     minute: '2-digit',
-                    timeZone: 'Asia/Tbilisi',
                   })}
                   {l.note ? ` · ${l.note}` : ''}
                   {l.voided_at ? ' · გაუქმებული' : ''}

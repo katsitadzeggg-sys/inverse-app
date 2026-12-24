@@ -1,5 +1,6 @@
 import { requireSession } from '@/lib/session';
 import { listPutaways, putawaySites } from './actions';
+import TopbarSlot from '@/components/topbar-slot';
 import PutawayForm from './putaway-form';
 import PutawayList from './putaway-list';
 
@@ -16,14 +17,24 @@ export default async function PutawayPage({
   searchParams: Promise<{ site?: string; days?: string }>;
 }) {
   const { site, days } = await searchParams;
-  const { company, canWrite } = await requireSession();
+  const { profile, company, canWrite } = await requireSession();
+  const manager = profile.role === 'owner' || profile.role === 'admin';
   const sites = await putawaySites();
   const nDays = [1, 7, 30].includes(Number(days)) ? Number(days) : 1;
   const list = await listPutaways({ siteId: site || undefined, days: nDays });
 
   return (
-    <div className="grid gap-5">
-      <h1 className="text-xl font-semibold">📥 თაროზე დადება</h1>
+    // A manager on a computer: the form on the left, what was put away on the right.
+    <div
+      data-wide={manager ? '' : undefined}
+      className={`grid gap-5 ${manager ? 'mx-auto w-full max-w-xl lg:max-w-none lg:grid-cols-2 lg:items-start' : ''}`}
+    >
+      {manager && (
+        <TopbarSlot>
+          <h1 className="text-2xl font-semibold">📥 თაროზე დადება</h1>
+        </TopbarSlot>
+      )}
+      <h1 className={`text-xl font-semibold ${manager ? 'lg:hidden' : ''}`}>📥 თაროზე დადება</h1>
       {list.error ? (
         <p className="rounded-control border border-rule/70 bg-paper-sunk px-3 py-3 text-sm">
           {list.error}

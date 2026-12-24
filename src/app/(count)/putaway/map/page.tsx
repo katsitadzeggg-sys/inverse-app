@@ -46,7 +46,7 @@ export default async function PutawayMapPage({
   const lit = shelves.filter((s) => s.tip).map((s) => s.id);
 
   return (
-    <div className="grid gap-3">
+    <div data-wide className="grid gap-3">
       {back}
       <h1 className="text-xl font-semibold">📊 {site.name} — თაროების სისავსე</h1>
       <p className="text-sm text-ink-soft">

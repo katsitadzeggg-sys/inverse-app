@@ -1,5 +1,6 @@
 'use client';
 
+import { when } from '@/lib/when';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { markAllRead, setTheme } from '@/app/(manage)/manage/me-actions';
@@ -33,14 +34,7 @@ function useDropdown() {
 }
 
 const ago = (t: string) =>
-  new Date(t).toLocaleString('ka-GE', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'Asia/Tbilisi',
-  });
+  when(t, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const panel =
   'absolute right-0 top-[calc(100%+0.5rem)] z-40 rounded-2xl border border-rule bg-paper-sunk shadow-xl';
 
@@ -125,7 +119,8 @@ export function ProfileMenu({
   /** The sign-in email, so it is clear which account is in. */
   email?: string;
   initials: string;
-  theme: 'light' | 'dark';
+  /** Left out on the counting screens: they are light only. */
+  theme?: 'light' | 'dark';
 }) {
   const { open, setOpen, ref } = useDropdown();
   const [pending, start] = useTransition();
@@ -161,20 +156,22 @@ export function ProfileMenu({
           <Link href="/manage/profile" onClick={() => setOpen(false)} className={item}>
             👤 ჩემი პროფილი
           </Link>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => {
-              // Switch at once; the cookie keeps it for the next visit.
-              document
-                .querySelector('[data-manage-root]')
-                ?.classList.toggle('theme-dark', theme === 'light');
-              start(() => setTheme(theme === 'light' ? 'dark' : 'light'));
-            }}
-            className={item}
-          >
-            {theme === 'light' ? '🌙 მუქი თემა' : '☀️ ღია თემა'}
-          </button>
+          {theme && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                // Switch at once; the cookie keeps it for the next visit.
+                document
+                  .querySelector('[data-manage-root]')
+                  ?.classList.toggle('theme-dark', theme === 'light');
+                start(() => setTheme(theme === 'light' ? 'dark' : 'light'));
+              }}
+              className={item}
+            >
+              {theme === 'light' ? '🌙 მუქი თემა' : '☀️ ღია თემა'}
+            </button>
+          )}
           <form action="/auth/signout" method="post" className="mt-1 border-t border-rule pt-1">
             <button type="submit" className={`${item} text-mismatch`}>
               ↪ გასვლა

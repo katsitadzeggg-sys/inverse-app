@@ -1,5 +1,6 @@
 'use client';
 
+import { when } from '@/lib/when';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import type { ColDef, ICellRendererParams } from 'ag-grid-community';
@@ -48,10 +49,8 @@ const KIND_NAME: Record<string, string> = {
 };
 const n = (v: number) => Number(v).toLocaleString('ka-GE', { maximumFractionDigits: 2 });
 const gel = (v: number) => `${Number(v).toLocaleString('ka-GE', { maximumFractionDigits: 0 })} ₾`;
-const fmt = (t: string, o: Intl.DateTimeFormatOptions) =>
-  new Date(t).toLocaleString('ka-GE', { ...o, timeZone: 'Asia/Tbilisi' });
-const dayOf = (t: string) => fmt(t, { day: '2-digit', month: '2-digit', year: '2-digit' });
-const hm = (t: string) => fmt(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const dayOf = (t: string) => when(t, { day: '2-digit', month: '2-digit', year: '2-digit' });
+const hm = (t: string) => when(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 function Actions({ data }: ICellRendererParams<StRow>) {
   if (!data) return null;
   if (data.kind === 'assets') return null;
