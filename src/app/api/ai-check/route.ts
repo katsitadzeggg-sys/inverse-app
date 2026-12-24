@@ -7,7 +7,8 @@ import { aiCheckShelf } from '@/app/(count)/count/ai-actions';
  * fetch runs beside them. Same checks inside: session, company, role.
  */
 export const dynamic = 'force-dynamic';
-export const maxDuration = 120;
+// A big shelf is checked in parts (ai-actions.ts); it stops itself at 260 s.
+export const maxDuration = 300;
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {

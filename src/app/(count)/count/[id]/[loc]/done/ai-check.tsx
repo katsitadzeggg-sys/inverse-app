@@ -20,7 +20,13 @@ export async function requestAiCheck(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ stocktakeId, locationId, frames, auto }),
   });
-  if (!res.ok) return { error: `შემოწმება ვერ მოხერხდა (${res.status})` };
+  if (!res.ok)
+    return {
+      error:
+        res.status === 504
+          ? 'შემოწმებას ძალიან დიდი დრო დასჭირდა და შეწყდა. სცადე თავიდან.'
+          : `შემოწმება ვერ მოხერხდა (${res.status})`,
+    };
   return res.json();
 }
 
@@ -184,7 +190,7 @@ export default function AiCheck({
           lost += 1;
         }
       }
-      setMsg('ფოტოებს ვამოწმებ… (წუთამდე)');
+      setMsg('ფოტოებს ვამოწმებ… (1–2 წუთი, დიდ თაროზე 4-მდე). გვერდი არ დახურო.');
       const r = await requestAiCheck(stocktakeId, locationId, frames.slice(0, 16)).catch((e) => ({
         error: String(e).slice(0, 200),
         result: undefined,
