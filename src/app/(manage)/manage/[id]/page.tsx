@@ -427,6 +427,7 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
           fileName={st.number}
           ai={aiLines}
           pages={pages}
+          act={st.kind === 'stock' ? `/manage/${id}/act/xlsx` : undefined}
         />
       )}
 

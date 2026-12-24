@@ -183,7 +183,7 @@ export async function GET(request: Request, { params }: RouteContext<'/count/[id
 
   const data: Cell[][] = [
     full(
-      `${isExpiry ? 'ვადიანი პროდუქციის ინვენტარიზაციის აქტი' : 'ინვენტარიზაციის აქტი'} № ${st.number}`,
+      `${isExpiry ? 'ვადიანი პროდუქციის ინვენტარიზაციის აქტი' : shelf === 'all' ? 'ინვენტარიზაციის აქტი' : 'თაროს აღწერის ფურცელი'} № ${st.number}`,
       { fontWeight: 'bold', fontSize: 14, align: 'center', height: 24 },
     ),
     blank(),

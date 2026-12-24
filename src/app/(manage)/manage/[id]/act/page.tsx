@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import { stockActData } from '@/lib/stock-act';
+import { actSummary, actWork } from '@/lib/act-summary';
 import PrintButton from './print-button';
 import AssetsActView from './assets-act-view';
 import ReviewActView from './review-act-view';
@@ -37,7 +38,9 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
   if (st.form_kind === 'review')
     return <ReviewActView supabase={supabase} st={st} all={only === 'all'} />;
 
-  const { lines: act, hasCost, totals: t, left, final } = await stockActData(supabase, id);
+  const act0 = await stockActData(supabase, id);
+  const { lines: act, hasCost, totals: t, left, final } = act0;
+  const summary = actSummary(act0, await actWork(supabase, id, act0.forms));
   const all = act.map((l) => ({
     ...l,
     shelves: l.shelves.map((s) => ({ ...s, code: shelfName(st.branch, s.code) })),
@@ -117,6 +120,14 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
             ორგანიზაცია: <b className="text-[#1a202c]">{st.client_name ?? st.name}</b>
             {st.address && <> · {st.address}</>}
           </p>
+        </div>
+
+        {/* The act in words: dates, shelves, SKUs, surplus and shortage. */}
+        <div className="mx-4 mb-3 grid gap-1 rounded-[4px] border border-[#c5ccd6] bg-white px-4 py-3 text-[14px] leading-relaxed print:mx-1 print:mb-2 print:gap-0.5 print:border-0 print:p-0 print:text-[9pt] print:leading-snug">
+          <h2 className="font-semibold">მოკლე შინაარსი</h2>
+          {summary.map((p) => (
+            <p key={p}>{p}</p>
+          ))}
         </div>
 
         {/* Tabs: all lines / differences only */}

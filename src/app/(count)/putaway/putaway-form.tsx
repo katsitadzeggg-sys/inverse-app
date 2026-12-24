@@ -112,7 +112,16 @@ function DatePick({
  * shelf (scan) → photo → save. After saving, the warehouse and shelf stay for
  * the next product on the same shelf.
  */
-export default function PutawayForm({ companyId, sites }: { companyId: string; sites: Site[] }) {
+export default function PutawayForm({
+  companyId,
+  sites,
+  base,
+}: {
+  companyId: string;
+  sites: Site[];
+  /** The page it stands on: the map comes back to it. */
+  base: string;
+}) {
   const router = useRouter();
   const [siteId, setSiteId] = useState('');
   const [code, setCode] = useState('');
@@ -347,6 +356,7 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
                 href={`/putaway/map?${new URLSearchParams({
                   site: siteId,
                   tips: hints.shelves.map((t) => t.shelf).join(','),
+                  ...(base === '/putaway' ? {} : { in: 'count' }),
                 })}`}
                 className="mt-2 block text-xs text-ink-soft underline"
               >
