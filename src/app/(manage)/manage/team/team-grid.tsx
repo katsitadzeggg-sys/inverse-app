@@ -32,12 +32,12 @@ const ROLE: Record<string, string> = {
 };
 const MOD: [string, string][] = [
   ['stock', '📦 მარაგები'],
-  ['expiry', '⏳ ვადიანი'],
+  ['expiry', '⏳ ვადები'],
   ['assets', '🏷 ძირ. საშ.'],
 ];
 const MOD_TEXT: Record<string, string> = {
   stock: 'მარაგები',
-  expiry: 'ვადიანი',
+  expiry: 'ვადები',
   assets: 'ძირითადი საშუალებები',
 };
 const STATE: Record<TeamRow['state'], [string, string]> = {

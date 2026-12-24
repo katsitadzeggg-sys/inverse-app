@@ -13,7 +13,7 @@ type Mod = 'assets' | 'stock' | 'expiry';
 const MODS: { key: Mod; label: string }[] = [
   { key: 'assets', label: '🏷 ძირითადი საშუალებები' },
   { key: 'stock', label: '📦 მარაგები' },
-  { key: 'expiry', label: '⏳ ვადიანი' },
+  { key: 'expiry', label: '⏳ ვადები' },
 ];
 
 /**
@@ -82,6 +82,22 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
   const parents = new Set(mine.filter((s) => !s.form_kind && s.cycle_id).map((s) => s.cycle_id));
   const open = mine.filter((s) => !s.form_kind || !parents.has(s.cycle_id));
 
+  const putaway = allowedModules.has('stock') || allowedModules.has('expiry');
+  const tileCls =
+    'grid place-items-center rounded-control border px-2 py-3 text-center text-sm font-semibold leading-tight';
+  const tile = (x: (typeof MODS)[number]) => (
+    <Link
+      key={x.key}
+      href={`${x.key === 'assets' ? '/count' : '/stock'}?m=${x.key}`}
+      aria-current={x.key === current ? 'page' : undefined}
+      className={`${tileCls} ${
+        x.key === current ? 'border-match bg-match text-white' : 'border-rule-strong bg-paper-sunk'
+      }`}
+    >
+      {x.label}
+    </Link>
+  );
+
   return (
     // While the new-stocktake form is open, the list of earlier ones is hidden.
     <div className="grid gap-5 [&:has(details[open])>.old]:hidden">
@@ -90,25 +106,16 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
           <h1 className="text-2xl font-semibold">დათვლა</h1>
         </TopbarSlot>
       )}
-      {mods.length > 1 && (
-        <nav
-          className="old grid gap-2"
-          style={{ gridTemplateColumns: `repeat(${mods.length}, minmax(0, 1fr))` }}
-        >
-          {mods.map((x) => (
-            <Link
-              key={x.key}
-              href={`${x.key === 'assets' ? '/count' : '/stock'}?m=${x.key}`}
-              aria-current={x.key === current ? 'page' : undefined}
-              className={`rounded-control border px-2 py-3 text-center text-sm font-semibold leading-tight ${
-                x.key === current
-                  ? 'border-match bg-match text-white'
-                  : 'border-rule-strong bg-paper-sunk'
-              }`}
-            >
-              {x.label}
+      {mods.length + (putaway ? 1 : 0) > 1 && (
+        <nav className="old grid grid-cols-2 gap-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none">
+          {mods.filter((x) => x.key !== 'expiry').map(tile)}
+          {/* 📥 Goods that arrived, onto a shelf: before expiry (Giorgi, 24.12). */}
+          {putaway && (
+            <Link href="/putaway" className={`${tileCls} border-rule-strong bg-paper-sunk`}>
+              📥 თაროზე დადება
             </Link>
-          ))}
+          )}
+          {mods.filter((x) => x.key === 'expiry').map(tile)}
         </nav>
       )}
       {mods.length === 0 && (
@@ -170,16 +177,6 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
             </li>
           ))}
         </ul>
-      )}
-
-      {/* 📥 Putaway (19.12): goods that arrived, onto a shelf — a module of its own. */}
-      {(allowedModules.has('stock') || allowedModules.has('expiry')) && (
-        <Link
-          href="/putaway"
-          className="old flex items-center justify-center gap-2 rounded-control border border-rule/70 bg-paper-sunk px-4 py-3 font-semibold"
-        >
-          📥 თაროზე დადება
-        </Link>
       )}
 
       {FEATURES.counterLabels && (

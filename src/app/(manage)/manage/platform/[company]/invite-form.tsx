@@ -8,7 +8,7 @@ const EMPTY: PlatformState = {};
 export const MODULE_LABEL: Record<string, string> = {
   assets: '🏷 ძირითადი საშუალებები',
   stock: '📦 მარაგები',
-  expiry: '⏳ ვადიანი',
+  expiry: '⏳ ვადები',
 };
 
 export default function InviteForm({

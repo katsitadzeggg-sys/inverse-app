@@ -138,7 +138,7 @@ export default function StocktakesGrid({
         minWidth: 36,
         valueFormatter: (p) => KIND[p.value] ?? '',
         tooltipValueGetter: (p) => KIND_NAME[p.value as string],
-        headerTooltip: '📦 მარაგები · ⏳ ვადიანი · 🏷 ძირ. საშუალებები',
+        headerTooltip: '📦 მარაგები · ⏳ ვადები · 🏷 ძირ. საშუალებები',
         filter: false,
       },
       {

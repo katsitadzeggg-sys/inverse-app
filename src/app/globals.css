@@ -999,6 +999,7 @@ select:focus {
   select,
   label:has(input[type='checkbox']),
   label:has(input[type='radio']),
+  label:has(input[type='file']),
   input[type='checkbox'],
   input[type='radio'],
   input[type='file'] {
