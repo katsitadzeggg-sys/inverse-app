@@ -33,6 +33,16 @@ export default async function ReviewPage({
   const btn =
     'inline-flex items-center justify-center gap-1.5 rounded-full border border-rule-strong bg-paper px-4 py-2 text-sm font-medium text-ink';
   const open = st.status === 'open';
+  // Finished: a new list of what still differs, to make the next document from.
+  const { data: sibs } =
+    !open && st.cycle_id
+      ? await supabase
+          .from('stocktakes')
+          .select('id')
+          .eq('cycle_id', st.cycle_id)
+          .eq('kind', st.kind)
+          .is('archived_at', null)
+      : { data: null };
   return (
     <div className="grid gap-4">
       <TopbarSlot>
@@ -46,7 +56,7 @@ export default async function ReviewPage({
           </Link>
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold leading-tight">
-              🔎 გადამოწმება · {st.branch ?? st.client_name ?? st.name}
+              🔎 გადასამოწმებელი · {st.branch ?? st.client_name ?? st.name}
             </h1>
             <p className="mt-0.5 text-sm text-ink-faint">
               {st.number} · შეიქმნა {reviewStamp(st.created_at)} ·{' '}
@@ -58,7 +68,7 @@ export default async function ReviewPage({
         </div>
       </TopbarSlot>
       <div className="flex flex-wrap gap-4">
-        <ButtonGroup title="გადამოწმება">
+        <ButtonGroup title="გადასამოწმებელი">
           <div className="flex flex-wrap items-center gap-2">
             {open && (
               <Link
@@ -69,6 +79,15 @@ export default async function ReviewPage({
               </Link>
             )}
             {open && members}
+            {!!sibs?.length && (
+              <Link
+                href={`/manage/stocktakes/pool?kind=review&ids=${sibs.map((s) => s.id).join(',')}`}
+                prefetch={false}
+                className={btn}
+              >
+                ➕ ახალი გადამოწმება
+              </Link>
+            )}
             <Link href={`/manage/${st.id}?view=shelves`} className={btn}>
               🗂 თაროებით
             </Link>
