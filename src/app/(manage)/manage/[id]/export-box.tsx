@@ -15,6 +15,7 @@ export default function ExportBox({
   shelves,
   rooms = false,
   view,
+  find,
 }: {
   stocktakeId: string;
   number: string;
@@ -23,8 +24,14 @@ export default function ExportBox({
   rooms?: boolean;
   /** Stock: the by-shelf / full-list switch; the downloads and it make one two-row group. */
   view?: React.ReactNode;
+  /** Stock: typed, it narrows the list below; the shelf it names is the one downloaded. */
+  find?: { text: string; onText: (v: string) => void; onEnter: () => void; one?: string };
 }) {
-  const [shelf, setShelf] = useState('all');
+  const [picked, setShelf] = useState('all');
+  const shelf = find ? (find.one ?? 'all') : picked;
+  // Several shelves match: a download would take all of them, or one at random.
+  const unclear = !!find?.text.trim() && !find.one;
+  const pickOne = unclear ? 'ჩამოსატვირთად ერთი თარო ჩაწერე, მაგ. AH4' : undefined;
   const [busy, setBusy] = useState<string | null>(null);
   const unique = shelves
     .filter((s, i, a) => a.findIndex((x) => x.id === s.id) === i)
@@ -73,7 +80,7 @@ export default function ExportBox({
     <button
       type="button"
       onClick={() => downloadMedia(true)}
-      disabled={!!busy}
+      disabled={!!busy || unclear}
       className={key}
       title="მხოლოდ თაროების ფოტოები, ერთ საქაღალდეში — თაროს მოდელის გასაწვრთნელად"
     >
@@ -82,23 +89,68 @@ export default function ExportBox({
   );
   const first = (
     <>
-      <select
-        value={shelf}
-        onChange={(e) => setShelf(e.target.value)}
-        className={`w-36 border border-rule-strong bg-paper-sunk py-2 text-sm ${view ? 'rounded-full px-3' : 'rounded-lg px-2'}`}
-        aria-label="თარო"
+      {find ? (
+        <span className="relative">
+          <input
+            value={find.text}
+            onChange={(e) => find.onText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                // Or the same Enter would press the opened window's own button.
+                e.preventDefault();
+                find.onEnter();
+              }
+              if (e.key === 'Escape') find.onText('');
+            }}
+            placeholder="🔎 თარო, მაგ. AH4"
+            aria-label="თაროს ძებნა"
+            title="ჩაწერე თარო ან თანამშრომელი — სია გაიფილტრება. Enter გახსნის თაროს"
+            autoComplete="off"
+            spellCheck={false}
+            className="w-44 rounded-full border border-rule-strong bg-paper-sunk py-2 pl-3 pr-8 text-sm focus:border-accent focus:outline-none"
+          />
+          {find.text && (
+            <button
+              type="button"
+              onClick={() => find.onText('')}
+              aria-label="ძებნის გასუფთავება"
+              className="absolute inset-y-0 right-0 px-3 text-ink-soft hover:text-ink"
+            >
+              ✕
+            </button>
+          )}
+        </span>
+      ) : (
+        <select
+          value={shelf}
+          onChange={(e) => setShelf(e.target.value)}
+          className={`w-36 border border-rule-strong bg-paper-sunk py-2 text-sm ${view ? 'rounded-full px-3' : 'rounded-lg px-2'}`}
+          aria-label="თარო"
+        >
+          <option value="all">{rooms ? 'ყველა ოთახი' : 'ყველა თარო'}</option>
+          {unique.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.code}
+            </option>
+          ))}
+        </select>
+      )}
+      {unclear ? (
+        <button type="button" disabled title={pickOne} className={key}>
+          📊 Excel
+        </button>
+      ) : (
+        <a href={`/count/${stocktakeId}/export?shelf=${shelf}`} className={key}>
+          📊 Excel
+        </a>
+      )}
+      <button
+        type="button"
+        onClick={() => downloadMedia()}
+        disabled={!!busy || unclear}
+        title={pickOne}
+        className={key}
       >
-        <option value="all">{rooms ? 'ყველა ოთახი' : 'ყველა თარო'}</option>
-        {unique.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.code}
-          </option>
-        ))}
-      </select>
-      <a href={`/count/${stocktakeId}/export?shelf=${shelf}`} className={key}>
-        📊 Excel
-      </a>
-      <button type="button" onClick={() => downloadMedia()} disabled={!!busy} className={key}>
         {busy ?? '🖼 ფოტო/ვიდეო (ZIP)'}
       </button>
     </>

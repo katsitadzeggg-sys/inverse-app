@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { ActForm, ActLine } from '@/lib/stock-act';
 import ButtonGroup from './button-group';
+import { findShelves } from '@/lib/shelf-find';
 import ExportBox from './export-box';
 import LinesGrid, { type AiLine } from './lines-grid';
 import ListWindow from './list-window';
@@ -66,6 +67,17 @@ export default function ShelvesView({
   // Newest first by default; a header click sorts by it, a second click reverses (16.12).
   type SortKey = 'at' | 'code' | 'counter' | 'entries' | 'qty' | 'diffs';
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'at', desc: true });
+  // Typed in the box above: only the shelves (or counter) that match stay in the list.
+  const [text, setText] = useState('');
+  const finding = !!text.trim();
+  const found = useMemo(
+    () =>
+      findShelves(
+        shelves.map((s) => ({ id: s.locationId, code: s.code, who: s.counter })),
+        text,
+      ),
+    [shelves, text],
+  );
   const sorted = useMemo(() => {
     const v = (s: ShelfRow): number | string =>
       sort.key === 'at'
@@ -75,16 +87,18 @@ export default function ShelvesView({
           : sort.key === 'counter'
             ? s.counter
             : s[sort.key];
-    return [...shelves].sort((a, b) => {
-      const x = v(a);
-      const y = v(b);
-      const c =
-        typeof x === 'number' && typeof y === 'number'
-          ? x - y
-          : String(x).localeCompare(String(y), 'ka', { numeric: true });
-      return sort.desc ? -c : c;
-    });
-  }, [shelves, sort]);
+    return shelves
+      .filter((s) => found.ids.has(s.locationId))
+      .sort((a, b) => {
+        const x = v(a);
+        const y = v(b);
+        const c =
+          typeof x === 'number' && typeof y === 'number'
+            ? x - y
+            : String(x).localeCompare(String(y), 'ka', { numeric: true });
+        return sort.desc ? -c : c;
+      });
+  }, [shelves, sort, found]);
   const head = (key: SortKey, label: string, right = false) => (
     <button
       type="button"
@@ -142,7 +156,7 @@ export default function ShelvesView({
 
   const row =
     'grid w-full grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] items-center gap-2 px-3 py-px text-left text-xs leading-5 max-md:py-1.5 max-md:grid-cols-[1rem_8rem_1fr_4rem]';
-  const docs = forms.filter((f) => f.products > 0);
+  const docs = finding ? [] : forms.filter((f) => f.products > 0);
   const formLines = (fid: string) => lines.filter((l) => l.missed?.[fid] != null);
 
   // The window's line, and the ones before and after it in the list's order.
@@ -217,6 +231,15 @@ export default function ShelvesView({
             stocktakeId={id}
             number={fileName}
             shelves={shelves.map((s) => ({ id: s.locationId, code: s.code }))}
+            find={{
+              text,
+              onText: (v) => {
+                setText(v);
+                if (v.trim()) setMode('shelves');
+              },
+              onEnter: () => found.one && show(found.one.id),
+              one: found.one?.id,
+            }}
             view={
               <span className="inline-flex rounded-full border border-ink/40 bg-paper p-0.5">
                 <button
@@ -361,7 +384,15 @@ export default function ShelvesView({
               </div>
             );
           })}
-          {byShelf.none.length > 0 && (
+          {finding && (
+            <p className="border-t border-rule bg-paper-sunk px-3 py-1.5 text-xs font-semibold text-ink-soft">
+              {sorted.length ? `ნაპოვნია ${sorted.length} თარო` : 'ასეთი თარო ვერ მოიძებნა'} ·{' '}
+              <button type="button" onClick={() => setText('')} className="underline">
+                ყველას ჩვენება
+              </button>
+            </p>
+          )}
+          {!finding && byShelf.none.length > 0 && (
             <button
               type="button"
               onClick={() => show('none')}
@@ -373,7 +404,9 @@ export default function ShelvesView({
               </span>
             </button>
           )}
-          <div className="grid grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 border-t border-rule bg-paper-sunk px-3 py-1 text-xs font-semibold max-md:hidden">
+          <div
+            className={`grid grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 border-t border-rule bg-paper-sunk px-3 py-1 text-xs font-semibold max-md:hidden ${finding ? 'hidden' : ''}`}
+          >
             <span />
             <span>სულ</span>
             <span />
