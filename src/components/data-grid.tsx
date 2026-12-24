@@ -37,6 +37,8 @@ const theme = themeMaterial.withParams({
   rowHeight: 40,
   headerHeight: 44,
 });
+/** A long register: thin rows, as many as fit (Giorgi, 24.12). */
+const thin = theme.withParams({ fontSize: 12, spacing: 4, rowHeight: 24, headerHeight: 30 });
 
 /** Georgian words of the column menus and filters. */
 const KA: Record<string, string> = {
@@ -100,6 +102,7 @@ export default function DataGrid<T extends object>({
   context,
   rowHref,
   rowHeight,
+  dense = false,
   onExcel,
   bare = false,
   quickFilter,
@@ -123,6 +126,8 @@ export default function DataGrid<T extends object>({
   rowHref?: (row: T) => string | (() => void) | null;
   /** Taller rows for cells written on two lines; headers wrap onto two lines. */
   rowHeight?: number;
+  /** Thin one-line rows for long lists. */
+  dense?: boolean;
   /** "⬇ Excel" of exactly what is shown (search, filters and sort applied). */
   onExcel?: (rows: T[]) => void;
   /** No toolbar row: the page draws its own (search text and API come in/out below). */
@@ -242,7 +247,7 @@ export default function DataGrid<T extends object>({
       <div style={height === 'auto' ? undefined : { height }}>
         <AgGridReact<T>
           ref={grid}
-          theme={theme}
+          theme={dense ? thin : theme}
           rowHeight={rowHeight}
           rowData={rows}
           columnDefs={cols}
