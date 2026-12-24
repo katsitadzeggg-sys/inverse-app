@@ -581,7 +581,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
       </div>
 
       {/* Zone 2 — needs attention */}
-      <Card title="საჭიროებს ყურადღებას">
+      <Card title="საჭიროებს ყურადღებას" tone="red">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {attention.map((a) => (
             <Link
@@ -661,7 +661,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
           )}
         </Card>
 
-        <Card title="Inverse შემოწმება · ეს თვე">
+        <Card title="Inverse შემოწმება · ეს თვე" tone="blue">
           {aiMonth.checks === 0 ? (
             <p className="text-sm text-ink-faint">ამ თვეში ფოტოებით შემოწმება არ ყოფილა.</p>
           ) : (
@@ -703,7 +703,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
 
       {/* Zone 4 — money and expiry */}
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card title={`დანაკლისი${latest ? ` · ${latest.number}` : ''}`}>
+        <Card title={`დანაკლისი${latest ? ` · ${latest.number}` : ''}`} tone="red">
           {top.length === 0 ? (
             <p className="text-sm text-ink-faint">{act ? 'დანაკლისი არ არის.' : NOT_LOADED}</p>
           ) : (
@@ -722,7 +722,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
             </ul>
           )}
         </Card>
-        <Card title={`მეტობა${latest ? ` · ${latest.number}` : ''}`}>
+        <Card title={`მეტობა${latest ? ` · ${latest.number}` : ''}`} tone="blue">
           {topPlus.length === 0 ? (
             <p className="text-sm text-ink-faint">{act ? 'მეტობა არ არის.' : NOT_LOADED}</p>
           ) : (
@@ -741,7 +741,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
             </ul>
           )}
         </Card>
-        <Card title="ვადები">
+        <Card title="ვადები" tone="amber">
           {expired.length + soon.length === 0 ? (
             <p className="text-sm text-ink-faint">30 დღეში ვადაგასული პროდუქტი არ ჩაწერილა.</p>
           ) : (
@@ -770,7 +770,7 @@ export default async function ManageDashboard({ searchParams }: PageProps<'/mana
 
       {/* Zone 5 — team now */}
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card title="ახლა ითვლება">
+        <Card title="ახლა ითვლება" tone="violet">
           {nowOn.length === 0 ? (
             <p className="text-sm text-ink-faint">ამ წუთას არავინ ითვლის.</p>
           ) : (

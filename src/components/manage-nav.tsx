@@ -43,6 +43,20 @@ export function Icon({ name }: { name: keyof typeof I }) {
   );
 }
 
+/** The sidebar's groups, a line and a name between them (Giorgi, 24.12). */
+const GROUPS = [
+  { title: '', hrefs: ['/manage', '/manage/assistant'] },
+  {
+    title: 'აღწერა',
+    hrefs: ['/manage/stocktakes', '/manage/cycles', '/manage/archive'],
+  },
+  {
+    title: 'საწყობი',
+    hrefs: ['/manage/sites', '/putaway', '/manage/expiry', '/manage/labels'],
+  },
+  { title: 'პროდუქტები', hrefs: ['/manage/names', '/manage/barcodes'] },
+];
+
 type Item = {
   href: string;
   label: string;
@@ -53,7 +67,7 @@ type Item = {
 
 /**
  * The manager module's menu: a left sidebar on a wide screen, a scrolling row
- * of tabs on a phone. The active item carries a green bar on its left.
+ * of tabs on a phone. Dark, apart from the page; the active item is solid green.
  */
 export default function ManageNav({ platform, open }: { platform: boolean; open: number }) {
   const pathname = usePathname();
@@ -171,19 +185,16 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       key={l.href}
       href={l.href}
       aria-current={l.active ? 'page' : undefined}
-      className={`relative flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-[15px] transition ${
-        l.active ? 'font-semibold text-ink' : 'text-ink-faint hover:bg-paper hover:text-ink'
+      className={`relative flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-[15px] transition lg:whitespace-normal lg:leading-tight ${
+        l.active
+          ? 'bg-[#23804f] font-semibold text-white'
+          : 'text-ink-soft hover:bg-paper hover:text-ink'
       }`}
     >
-      {l.active && (
-        <span className="absolute -left-4 top-1/2 hidden h-7 w-1.5 -translate-y-1/2 rounded-r-full bg-accent lg:block" />
-      )}
-      <span className={l.active ? 'text-accent' : ''}>
-        <Icon name={l.icon} />
-      </span>
-      <span className="flex-1">{l.label}</span>
+      <Icon name={l.icon} />
+      <span className="min-w-0 flex-1">{l.label}</span>
       {l.badge != null && (
-        <span className="rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">
+        <span className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-bold text-[#11301f]">
           {l.badge}
         </span>
       )}
@@ -197,11 +208,18 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       {/* Phone / tablet: one row of tabs. */}
       <nav className="flex gap-1 overflow-x-auto lg:hidden">{[...menu, ...admin].map(link)}</nav>
       {/* Desktop sidebar: the menu on top, administration at the bottom. */}
-      <nav className="hidden lg:grid lg:gap-1">
-        {heading('მენიუ')}
-        {menu.map(link)}
+      <nav className="hidden min-h-0 content-start overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-0.5">
+        {GROUPS.map((g, i) => (
+          <div
+            key={g.title}
+            className={`grid grid-cols-[minmax(0,1fr)] gap-0.5 ${i ? 'mt-2.5 border-t border-rule pt-2.5' : ''}`}
+          >
+            {g.title && heading(g.title)}
+            {menu.filter((l) => g.hrefs.includes(l.href)).map(link)}
+          </div>
+        ))}
       </nav>
-      <nav className="mt-auto hidden border-t border-rule pt-4 lg:grid lg:gap-1">
+      <nav className="mt-auto hidden shrink-0 border-t border-rule pt-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-0.5">
         {heading('ადმინისტრაცია')}
         {admin.map(link)}
       </nav>

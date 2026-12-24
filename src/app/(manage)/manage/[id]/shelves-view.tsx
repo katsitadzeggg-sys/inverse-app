@@ -208,11 +208,11 @@ export default function ShelvesView({
   );
 
   return (
-    <section className="@container grid gap-2">
+    <section className="@container grid gap-4">
       {/* What opens the stocktake's pages on the left; downloads and the view on the right. */}
       <div className="grid gap-3 @min-[1080px]:grid-cols-[auto_auto] @min-[1080px]:justify-between">
         <ButtonGroup title="ინვენტარიზაცია">{pages}</ButtonGroup>
-        <ButtonGroup title="ჩამოტვირთვა და ხედი">
+        <ButtonGroup title="ჩამოტვირთვა და ხედი" tone="blue">
           <ExportBox
             stocktakeId={id}
             number={fileName}
@@ -248,8 +248,8 @@ export default function ShelvesView({
           <p className="text-sm text-ink-soft">ჯერ არაფერი დათვლილა.</p>
         )
       ) : (
-        <div className="overflow-clip rounded-control border border-rule/70">
-          <div className="grid grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 bg-paper-sunk px-3 py-1 text-xs text-ink-faint max-md:hidden">
+        <div className="overflow-clip rounded-control border-[1.5px] border-rule-strong bg-paper-sunk">
+          <div className="grid grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 border-b border-rule-strong bg-[var(--grid-head)] px-3 py-1.5 text-xs font-semibold text-ink-soft max-md:hidden">
             <span />
             {head('code', 'თარო')}
             {head('counter', 'თანამშრომელი')}

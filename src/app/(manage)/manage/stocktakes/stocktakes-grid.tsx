@@ -56,7 +56,7 @@ function Actions({ data }: ICellRendererParams<StRow>) {
   // One under the other, each drawn as a button (Giorgi, 23.12).
   const a =
     'flex h-6 w-full items-center justify-center rounded-md border px-2 text-xs font-semibold leading-none';
-  const green = `${a} border-[#b9d8c7] bg-white text-[#155c39] hover:bg-[#e8f3ed]`;
+  const green = `${a} border-[#1f7a4d] bg-white text-[#155c39] hover:bg-[#e8f3ed]`;
   return (
     <span className="flex w-full max-w-40 flex-col gap-1 whitespace-nowrap">
       <Link href={`/manage/${data.id}/act`} className={green}>
@@ -70,7 +70,7 @@ function Actions({ data }: ICellRendererParams<StRow>) {
           href={`/manage/stocktakes/pool?kind=review&ids=${data.poolIds.join(',')}`}
           prefetch={false}
           title="დათვლილია, მაგრამ ნაშთს არ ემთხვევა"
-          className={`${a} border-[#f3cf9f] bg-white text-[#b45309] hover:bg-[#ffe8cc]`}
+          className={`${a} border-[#d9780f] bg-white text-[#a3480a] hover:bg-[#ffe8cc]`}
         >
           🔎 გადასამოწმებელი
         </Link>
@@ -124,7 +124,7 @@ export default function StocktakesGrid({
         headerName: assetsOnly ? 'ობიექტი / ინვენტარიზაცია' : 'საწყობი / ინვენტარიზაცია',
         field: 'number',
         flex: 1.8,
-        minWidth: 300,
+        minWidth: 240,
         filterValueGetter: (p) =>
           `${p.data?.number ?? ''} ${p.data?.warehouse ?? ''} ${(p.data?.forms ?? []).map((f) => f.number).join(' ')}`,
         getQuickFilterText: (p) =>
@@ -350,7 +350,7 @@ export default function StocktakesGrid({
               headerName: 'სხვაობა ₾',
               field: 'diffSum',
               flex: 0.8,
-              minWidth: 95,
+              minWidth: 112,
               type: 'numericColumn',
               filter: 'agNumberColumnFilter',
               cellRenderer: (p: ICellRendererParams<StRow>) => {
@@ -381,7 +381,7 @@ export default function StocktakesGrid({
               headerTooltip:
                 'ფოტოებით შემოწმება: დამთხვევის საშუალო ალბათობა · ემთხვევა / შემოწმდა',
               flex: 0.6,
-              minWidth: 75,
+              minWidth: 92,
               type: 'numericColumn',
               filter: 'agNumberColumnFilter',
               valueGetter: (p) => p.data?.ai?.pct ?? null,

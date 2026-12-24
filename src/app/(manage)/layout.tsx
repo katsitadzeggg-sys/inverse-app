@@ -55,12 +55,12 @@ export default async function ManageLayout({ children }: LayoutProps<'/'>) {
   return (
     <div
       data-manage-root
-      className={`theme-light ${theme === 'dark' ? 'theme-dark' : ''} min-h-full p-3 lg:p-4`}
+      className={`theme-light ${theme === 'dark' ? 'theme-dark' : ''} min-h-full bg-paper p-3 lg:p-4`}
     >
       <FormHelpers />
-      <div className="mx-auto grid max-w-[1600px] gap-3 lg:grid-cols-[15.5rem_1fr] lg:gap-4">
-        <aside className="rounded-2xl bg-paper-sunk p-4 lg:sticky lg:top-4 lg:flex lg:h-[calc(100vh-2rem)] lg:flex-col">
-          <Link href="/manage" className="mb-3 flex items-center gap-2.5 px-2 lg:mb-8">
+      <div className="mx-auto grid max-w-[1600px] gap-4 lg:grid-cols-[17rem_1fr] lg:gap-5">
+        <aside className="side-menu rounded-2xl bg-paper-sunk p-4 lg:sticky lg:top-4 lg:flex lg:h-[calc(100vh-2rem)] lg:flex-col">
+          <Link href="/manage" className="mb-3 flex items-center gap-2.5 px-2 lg:mb-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/brand/ring-clear.webp"
@@ -74,7 +74,7 @@ export default async function ManageLayout({ children }: LayoutProps<'/'>) {
           </Suspense>
         </aside>
 
-        <div className="grid min-w-0 content-start gap-3 lg:gap-4">
+        <div className="grid min-w-0 content-start gap-4 lg:gap-5">
           <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper-sunk px-4 py-3">
             <div id="topbar-slot" className="flex min-w-0 flex-1 flex-wrap items-center gap-3" />
             <div className="ml-auto flex items-center gap-2">

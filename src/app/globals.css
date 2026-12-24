@@ -1084,3 +1084,140 @@ select:focus {
 .ag-row.row-card-assets.row-card-closed::after {
   border-left-color: #1f7a4d;
 }
+
+/* ---------------------------------------------------------------------------
+   The manager's side, sharply divided (Giorgi, 24.12: "ჩარჩოები და მოდულები
+   მკვეთრად იყოს გამიჯნული ხაზებით, ფერებით, სივრცით; ღილაკები განსაკუთრებით").
+   A darker ground, white modules in a real frame, a dark menu, and buttons that
+   look like buttons. Unlayered, so it outranks the utilities; only inside
+   [data-manage-root], so the counter's phone screens are not touched.
+   --------------------------------------------------------------------------- */
+.theme-light {
+  --grid-head: var(--color-paper-sunk);
+  --grid-line: var(--color-rule);
+}
+.theme-light[data-manage-root] {
+  --color-paper: #e3e9e6;
+  --color-rule: #c9d4ce;
+  --color-rule-strong: #93a69b;
+  --color-ink: #0f1c16;
+  --color-ink-soft: #3b4c43;
+  --color-ink-faint: #586a61;
+  --frame: #a9b9b0;
+  --frame-shadow: 0 1px 2px rgb(15 40 28 / 0.1), 0 4px 12px rgb(15 40 28 / 0.07);
+  --btn-bg: #ffffff;
+  --btn-line: #6f877b;
+  --btn-hover: #e2f1e8;
+  --grid-head: #d5e3db;
+  --grid-line: #d3dcd7;
+  --grid-odd: #f1f5f3;
+  --tone-mix: 16%;
+}
+.theme-light.theme-dark[data-manage-root] {
+  --color-paper: #0a110e;
+  --color-paper-sunk: #18241e;
+  --color-rule: #33473d;
+  --color-rule-strong: #57705f;
+  --color-ink: #eef4f0;
+  --color-ink-soft: #bccac2;
+  --color-ink-faint: #97a89f;
+  --frame: #46604f;
+  --frame-shadow: none;
+  --btn-bg: #22332a;
+  --btn-line: #6d8a7a;
+  --btn-hover: #2d4437;
+  --grid-head: #24382e;
+  --grid-line: #2f4238;
+  --grid-odd: #1d2b24;
+  --tone-mix: 28%;
+}
+
+/* A module: white, framed, lifted off the ground. */
+[data-manage-root] .rounded-2xl:is(.bg-paper-sunk, .module) {
+  border: 1.5px solid var(--frame);
+  box-shadow: var(--frame-shadow);
+}
+/* Its title is a coloured strip; the colour says what the module is about. */
+.module {
+  --tone: #1f7a4d;
+}
+.module[data-tone='red'] {
+  --tone: #d64545;
+}
+.module[data-tone='blue'] {
+  --tone: #2563eb;
+}
+.module[data-tone='amber'] {
+  --tone: #d98a06;
+}
+.module[data-tone='violet'] {
+  --tone: #6d3fd1;
+}
+.module-head {
+  background-color: color-mix(in srgb, var(--tone) var(--tone-mix), var(--color-paper-sunk));
+  border-bottom: 1.5px solid color-mix(in srgb, var(--tone) 45%, var(--color-paper-sunk));
+  box-shadow: inset 6px 0 0 var(--tone);
+  /* Not clipped by the module: its menus may open past the edge. */
+  border-radius: calc(1rem - 1.5px) calc(1rem - 1.5px) 0 0;
+}
+
+/* Buttons: white, a dark edge and a base line, so they never pass for text. */
+[data-manage-root]
+  :is(a, button):is(.border-rule-strong, .border-rule):is(.rounded-full, .rounded-control):not(
+    [class*='bg-[']
+  ) {
+  background-color: var(--btn-bg);
+  border-color: var(--btn-line);
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--btn-line) 55%, transparent);
+}
+[data-manage-root]
+  :is(a, button):is(.border-rule-strong, .border-rule):is(.rounded-full, .rounded-control):not(
+    [class*='bg-[']
+  ):hover:not(:disabled) {
+  background-color: var(--btn-hover);
+  border-color: var(--color-accent);
+}
+/* The main button of a page: solid green, the same base line. */
+[data-manage-root]
+  :is(a, button):is(.btn-primary, .bg-\[\#1f7a4d\]):is(.rounded-full, .rounded-control) {
+  font-weight: 700;
+  box-shadow: 0 2px 0 #0f4a2d;
+}
+[data-manage-root] :is(a, button):active:not(:disabled) {
+  box-shadow: none;
+}
+/* One corner for every button with words on it; round ones stay round. */
+[data-manage-root] :is(a, button).rounded-full:is(.px-3, .px-4, .px-5) {
+  border-radius: 0.625rem;
+}
+[data-manage-root] :is(input, select, textarea)[class*='border-rule'] {
+  border-color: var(--btn-line);
+}
+
+/* The menu on its own dark ground, so it is never read as part of the page. */
+[data-manage-root] .side-menu {
+  --color-paper-sunk: #11301f;
+  --color-paper: #1d4a32;
+  --color-ink: #ffffff;
+  --color-ink-soft: #d5e6dc;
+  --color-ink-faint: #b9d1c4;
+  --color-rule: #35614a;
+  --color-rule-strong: #4c7a61;
+  --frame: #0c2417;
+  color: var(--color-ink);
+}
+
+/* Warehouse cards in the stocktakes list: light, in a firm frame. */
+[data-manage-root] .ag-row.row-card:not(.row-card-assets) {
+  background-color: color-mix(in srgb, var(--color-paper) 30%, var(--color-paper-sunk));
+}
+[data-manage-root] .ag-row.row-card-assets {
+  background-color: color-mix(in srgb, #3b82f6 12%, var(--color-paper-sunk));
+}
+[data-manage-root] .ag-row.row-card:not(.row-card-assets)::after {
+  border-top-color: var(--color-rule-strong);
+  border-right-color: var(--color-rule-strong);
+  border-bottom-color: var(--color-rule-strong);
+}

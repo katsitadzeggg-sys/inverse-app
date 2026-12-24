@@ -7,7 +7,10 @@ export function Card({
   action,
   children,
   className = '',
+  tone = 'green',
 }: {
+  /** Colour of the title strip: what the module is about. */
+  tone?: 'green' | 'red' | 'blue' | 'amber' | 'violet';
   title?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
@@ -15,10 +18,11 @@ export function Card({
 }) {
   return (
     <section
-      className={`rounded-2xl border border-rule/70 bg-paper-sunk shadow-[0_1px_2px_rgba(16,40,28,0.04)] ${className}`}
+      data-tone={tone}
+      className={`module rounded-2xl border border-rule bg-paper-sunk ${className}`}
     >
       {(title || action) && (
-        <header className="flex items-center justify-between gap-4 px-5 pt-4 pb-1">
+        <header className="flex items-center justify-between gap-4 module-head px-5 py-3">
           <h2 className="text-base font-semibold text-ink">{title}</h2>
           {action}
         </header>
@@ -79,7 +83,7 @@ export function Stat({
   const cls = `block rounded-2xl px-5 py-4 transition ${
     featured
       ? 'bg-gradient-to-br from-[#1f7a4d] to-[#0f4a2d] text-white shadow-md'
-      : 'border border-rule/70 bg-paper-sunk hover:border-rule-strong'
+      : 'border border-rule bg-paper-sunk'
   }`;
   return href ? (
     <a href={href} className={cls}>
