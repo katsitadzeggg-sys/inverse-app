@@ -257,14 +257,30 @@ function WriteCard({
           </p>
         )}
         {review && !!item.shelves?.length && (
-          <p
-            className={`rounded-control px-3 py-2 text-sm font-semibold ${left.length ? 'bg-review/10 text-review' : 'bg-paper-sunk text-ink'}`}
+          <div
+            className={`rounded-control px-3 py-2 font-semibold ${item.shelves.length > 1 && (left.length || !item.found) ? 'border-2 border-review bg-review/10 text-review' : 'bg-paper-sunk text-sm text-ink'}`}
           >
-            {left.length
-              ? `კიდევ დასათვლელია თაროზე: ${left.join(', ')}`
-              : `ადრე დაითვალა თაროზე: ${item.shelves.join(', ')}`}
-            {!item.found && item.shelves.length > 1 ? ' — თითო თარო ცალ-ცალკე ჩაწერე.' : ''}
-          </p>
+            {item.shelves.length > 1 ? (
+              <>
+                <p className="text-lg">
+                  📍 {item.shelves.length} თაროზე დგას —{' '}
+                  {item.shelves.length === 2 ? 'ორივე' : 'ყველა'} დათვალე
+                </p>
+                <p className="mt-1 flex flex-wrap gap-x-4">
+                  {item.shelves.map((s) => {
+                    const written = item.at?.some((a) => same(a, s));
+                    return (
+                      <span key={s} className={written ? 'text-match' : ''}>
+                        {written ? '✓' : '○'} {s}
+                      </span>
+                    );
+                  })}
+                </p>
+              </>
+            ) : (
+              `ადრე დაითვალა თაროზე: ${item.shelves[0]}`
+            )}
+          </div>
         )}
         <form
           onSubmit={(e) => {
@@ -697,8 +713,13 @@ export default function MissedList({
                     {review && (
                       <span className="mt-1 block text-sm font-semibold">
                         {i.book != null && <>ნაშთი: {n(i.book)}</>}
-                        {i.book != null && !!i.shelves?.length && ' · '}
-                        {!!i.shelves?.length && <>თარო {i.shelves.join(', ')}</>}
+                        {i.book != null && i.shelves?.length === 1 && ' · '}
+                        {i.shelves?.length === 1 && <>თარო {i.shelves[0]}</>}
+                      </span>
+                    )}
+                    {review && !i.found && (i.shelves?.length ?? 0) > 1 && (
+                      <span className="mt-1 block w-fit rounded-control bg-review/20 px-2 py-1 text-sm font-semibold text-review">
+                        📍 {i.shelves!.length} თაროზე დგას: {i.shelves!.join(' + ')}
                       </span>
                     )}
                     {shelvesLeft(i).length > 0 && (
