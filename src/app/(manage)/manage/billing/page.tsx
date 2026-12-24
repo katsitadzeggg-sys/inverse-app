@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { Card, EmptyState, Stat } from '@/components/ui';
 import { STATUS, monthName, money, type Invoice } from '@/lib/billing';
+import { when } from '@/lib/when';
 import DetailsForm from './details-form';
 
 export const metadata = { title: 'გამოწერა' };
@@ -21,7 +22,7 @@ type MyBilling = {
   buyer_email: string | null;
 };
 
-const day = (d: string) => new Date(d).toLocaleDateString('ka-GE');
+const day = (d: string) => when(d, { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /**
  * The client's subscription (Giorgi, 22.12): the plan and what this month
@@ -31,7 +32,7 @@ const day = (d: string) => new Date(d).toLocaleDateString('ka-GE');
 export default async function BillingPage() {
   await requireSession();
   const supabase = await createClient();
-  const [{ data: b }, { data: inv }] = await Promise.all([
+  const [{ data: b, error: planError }, { data: inv, error: invError }] = await Promise.all([
     supabase.rpc('my_billing').maybeSingle<MyBilling>(),
     supabase
       .from('invoices')
@@ -42,6 +43,8 @@ export default async function BillingPage() {
         Pick<Invoice, 'id' | 'number' | 'period' | 'total' | 'status' | 'due_date' | 'issued_at'>[]
       >(),
   ]);
+  // Not loaded is an error page, never a default price shown as the real one.
+  if (planError || invError) throw new Error('billing: could not load');
   const plan = b ?? {
     active: false,
     base_price: 99,
@@ -87,6 +90,11 @@ export default async function BillingPage() {
       </p>
 
       <Card title="ინვოისის მონაცემები (მყიდველი)">
+        {(!plan.buyer_name || !plan.buyer_tax_id) && (
+          <p className="mb-3 text-sm text-ink-soft">
+            შეავსეთ სახელი და საიდენტიფიკაციო კოდი — ინვოისი ამ მონაცემებით გამოიწერება.
+          </p>
+        )}
         <DetailsForm
           name={plan.buyer_name}
           taxId={plan.buyer_tax_id}

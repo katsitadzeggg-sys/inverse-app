@@ -16,24 +16,40 @@ export default function DetailsForm({
   email: string | null;
 }) {
   const [state, action, pending] = useActionState<DetailsState, FormData>(saveDetails, {});
+  const v = state.values;
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2">
       <Field label="ორგანიზაციის სახელი">
-        <input name="name" defaultValue={name ?? ''} className={inputClass} />
+        <input
+          name="name"
+          required
+          defaultValue={v?.name ?? name ?? ''}
+          className={inputClass}
+        />
       </Field>
       <Field label="საიდენტიფიკაციო კოდი">
         <input
           name="tax_id"
           inputMode="numeric"
-          defaultValue={taxId ?? ''}
+          required
+          defaultValue={v?.taxId ?? taxId ?? ''}
           className={inputClass}
         />
       </Field>
       <Field label="მისამართი">
-        <input name="address" defaultValue={address ?? ''} className={inputClass} />
+        <input
+          name="address"
+          defaultValue={v?.address ?? address ?? ''}
+          className={inputClass}
+        />
       </Field>
       <Field label="ინვოისების მეილი">
-        <input name="email" type="email" defaultValue={email ?? ''} className={inputClass} />
+        <input
+          name="email"
+          type="email"
+          defaultValue={v?.email ?? email ?? ''}
+          className={inputClass}
+        />
       </Field>
       <div className="flex items-center gap-3 sm:col-span-2">
         <Button type="submit" disabled={pending}>

@@ -67,7 +67,7 @@ export const STATUS: Record<string, string> = {
  */
 export const SELLER = {
   name: 'შპს „ინვერსი“',
-  taxId: '404893488',
+  taxId: '404893499',
   address: 'ქავთარაძის N1, თბილისი, საქართველო',
   phone: '+995 558 12 34 55',
   email: 'info@inverse.ge',

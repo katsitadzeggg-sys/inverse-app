@@ -3,15 +3,12 @@ import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { SELLER, STATUS, monthName, money, vatSplit, type Invoice } from '@/lib/billing';
+import { when } from '@/lib/when';
 import PrintButton from './print-button';
 
 export const metadata = { title: 'ინვოისი' };
 
-const day = (d: string) => {
-  const x = new Date(d);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(x.getDate())}.${p(x.getMonth() + 1)}.${x.getFullYear()}`;
-};
+const day = (d: string) => when(d, { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /**
  * One invoice, A4, to print or save as PDF (Giorgi, 22.12). Its own company's
