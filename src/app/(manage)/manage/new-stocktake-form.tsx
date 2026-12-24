@@ -1,5 +1,6 @@
 'use client';
 
+import { when } from '@/lib/when';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { Alert, inputClass } from '@/components/ui';
 import { addressOf, currentPosition } from '@/lib/geo';
@@ -179,7 +180,9 @@ export default function NewStocktakeForm({
               )}
             </dd>
             <dt className="text-ink-faint">თარიღი</dt>
-            <dd className="font-semibold">{new Date().toLocaleDateString('ka-GE')}</dd>
+            <dd className="font-semibold">
+              {when(new Date(), { day: '2-digit', month: '2-digit', year: 'numeric' })}
+            </dd>
           </dl>
         </>
       ) : (

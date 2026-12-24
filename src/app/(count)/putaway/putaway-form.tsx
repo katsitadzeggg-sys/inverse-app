@@ -269,7 +269,7 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
 
       <div className="grid gap-2">
         <span className="text-sm font-semibold">1. პროდუქტი</span>
-        <Scanner label="📷 შტრიხკოდი" onCode={lookup} fullscreen closeOnCode />
+        <Scanner label="შტრიხკოდი" onCode={lookup} fullscreen closeOnCode />
         <input
           className={input}
           inputMode="numeric"
@@ -390,7 +390,7 @@ export default function PutawayForm({ companyId, sites }: { companyId: string; s
       <div className="grid gap-2">
         <span className="text-sm font-semibold">3. თარო</span>
         <Scanner
-          label="📷 თაროს QR"
+          label="თაროს QR"
           onCode={(c) => setShelf(c.trim())}
           fullscreen
           closeOnCode

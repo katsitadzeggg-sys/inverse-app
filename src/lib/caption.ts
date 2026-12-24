@@ -5,6 +5,7 @@
  * frame taken from a video. Runs in the phone's browser on a canvas, so the
  * picture leaves the phone already stamped.
  */
+import { when } from '@/lib/when';
 
 export type CaptionInfo = {
   when: Date;
@@ -17,12 +18,12 @@ export type CaptionInfo = {
 };
 
 export function captionLines(c: CaptionInfo): string[] {
-  const date = c.when.toLocaleDateString('ka-GE', {
+  const date = when(c.when, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
   });
-  const time = c.when.toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
+  const time = when(c.when, { hour: '2-digit', minute: '2-digit' });
   const lines = [
     `${date} ${time} · ${c.author}`,
     `${c.company}${c.branch ? ` / ${c.branch}` : ''} · ${c.shelf}`,

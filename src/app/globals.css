@@ -1197,7 +1197,7 @@ select:focus {
 }
 
 /* The menu on its own dark ground, so it is never read as part of the page. */
-[data-manage-root] .side-menu {
+:is([data-manage-root], [data-desk]) .side-menu {
   --color-paper-sunk: #11301f;
   --color-paper: #1d4a32;
   --color-ink: #ffffff;
@@ -1207,6 +1207,26 @@ select:focus {
   --color-rule-strong: #4c7a61;
   --frame: #0c2417;
   color: var(--color-ink);
+}
+
+/* The counting screens for a manager on a computer: the manager module's ground
+   and frames. A phone, and a counter anywhere, keep the plain screen. */
+@media (min-width: 64rem) {
+  .theme-light[data-desk] {
+    --color-paper: #e3e9e6;
+    --color-rule: #c9d4ce;
+    --color-rule-strong: #93a69b;
+    --frame: #a9b9b0;
+  }
+  [data-desk] .rounded-2xl.bg-paper-sunk {
+    border: 1.5px solid var(--frame);
+    box-shadow:
+      0 1px 2px rgb(15 40 28 / 0.1),
+      0 4px 12px rgb(15 40 28 / 0.07);
+  }
+  [data-desk] main :is(input, select, textarea).bg-paper {
+    background-color: #fff;
+  }
 }
 
 /* Warehouse cards in the stocktakes list: light, in a firm frame. */
