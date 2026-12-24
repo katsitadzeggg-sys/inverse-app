@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import writeXlsxFile from 'write-excel-file/node';
+import { headCell, withFilter } from '@/lib/xlsx-table';
 import type { Stocktake } from '@/types/database';
 import type { ReviewLine } from '@/lib/review-lines';
 
@@ -24,7 +25,7 @@ export async function reviewXlsx(lines: ReviewLine[], st: Stocktake) {
     v == null ? null : { type: Number, value: v, ...(format ? { format } : {}) };
   const txt = (v: string) => ({ type: String, value: v });
   const cols: [string, number, (l: ReviewLine, i: number) => unknown][] = [
-    ['N', 5, (_, i) => num(i + 1)],
+    ['N', 8, (_, i) => num(i + 1)],
     ['შედეგი', 24, (l) => txt(l.partly ? 'ნაწილობრივ გადათვლილი' : RESULT[l.status])],
     ['ნომენკლატურა', 42, (l) => txt(l.name)],
     ['ბარკოდი', 16, (l) => txt(l.code)],
@@ -48,16 +49,24 @@ export async function reviewXlsx(lines: ReviewLine[], st: Stocktake) {
   ];
   const buffer = await writeXlsxFile(
     [
-      cols.map(([value]) => ({ value, fontWeight: 'bold', backgroundColor: '#EEF1F5' })),
+      cols.map(([value]) => headCell(value)),
       ...sorted.map((l, i) => cols.map(([, , cell]) => cell(l, i))),
     ] as never,
-    { buffer: true, sheet: 'გადამოწმება', columns: cols.map(([, width]) => ({ width })) },
+    {
+      buffer: true,
+      stickyRowsCount: 1,
+      sheet: 'გადამოწმება',
+      columns: cols.map(([, width]) => ({ width })),
+    },
   );
   const name = `${st.number}_გადამოწმება.xlsx`;
-  return new NextResponse(new Uint8Array(buffer as Buffer), {
-    headers: {
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="${st.number}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+  return new NextResponse(
+    new Uint8Array(withFilter(new Uint8Array(buffer as Buffer), cols.length, sorted.length)),
+    {
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="${st.number}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      },
     },
-  });
+  );
 }

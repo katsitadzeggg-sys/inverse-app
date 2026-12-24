@@ -11,7 +11,7 @@ import { cycleLabel } from '@/lib/cycles';
 const KINDS = [
   { kind: 'all', label: 'ყველა' },
   { kind: 'stock', label: '📦 მარაგები' },
-  { kind: 'expiry', label: '⏳ ვადიანი' },
+  { kind: 'expiry', label: '⏳ ვადები' },
   { kind: 'assets', label: '🏷 ძირ. საშუალებები' },
 ];
 

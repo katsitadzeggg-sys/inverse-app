@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import { stockActData } from '@/lib/stock-act';
+import { headCell, withFilter } from '@/lib/xlsx-table';
 import { loadReview } from '@/lib/review-doc';
 import { reviewXlsx } from './review';
 
@@ -33,11 +34,6 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     shelves: l.shelves.map((s) => ({ ...s, code: shelfName(st.branch, s.code) })),
   }));
   const lines = onlyDiff ? all.filter((l) => l.diff !== 0) : all;
-  const head = (value: string) => ({
-    value,
-    fontWeight: 'bold' as const,
-    backgroundColor: '#EEF1F5',
-  });
   const headers = [
     'N',
     'სერიული ნომერი',
@@ -46,6 +42,7 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     'ბარკოდი',
     'ერთ.',
     'თარო',
+    'თაროს ფოტო',
     ...(hasCost ? ['ფასი'] : []),
     'ფაქტ. რაოდენობა',
     'ბუღალტრული ნაშთი',
@@ -90,7 +87,7 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     };
   };
   const data = [
-    headers.map(head),
+    headers.map(headCell),
     ...lines.map((l) => [
       num(l.n),
       txt(l.sku),
@@ -99,6 +96,7 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
       txt(l.barcode),
       txt(l.unit),
       txt(l.shelves.map((sh) => sh.code).join(', ')),
+      mediaCell(l.shelves),
       ...(hasCost ? [l.cost != null ? num(l.cost, '0.00') : null] : []),
       num(l.counted),
       num(l.book),
@@ -121,40 +119,50 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
       txt(l.comment),
     ]),
   ];
-  // Under the table: every shelf with its photos/videos, one link each.
-  const seenShelf = new Map<
-    string,
-    { id: string; code: string; media: number; photos: number; videos: number }
-  >();
+  // Every shelf with its photos/videos, one link each, on a sheet of its own:
+  // a product on several shelves has room for one link in its line.
+  const seenShelf = new Map<string, (typeof lines)[number]['shelves'][number]>();
   for (const l of lines) for (const sh of l.shelves) if (sh.media) seenShelf.set(sh.id, sh);
-  if (seenShelf.size) {
-    data.push([], [txt('თაროების ფოტო/ვიდეო:')]);
-    for (const sh of seenShelf.values()) data.push([mediaCell([sh])] as never);
-  }
-  const buffer = await writeXlsxFile(data as never, {
-    buffer: true,
-    sheet: 'ინვენტარიზაცია',
-    columns: [
-      { width: 5 },
-      { width: 16 },
-      { width: 40 },
-      { width: 18 },
-      { width: 16 },
-      { width: 7 },
-      { width: 12 },
-      ...(hasCost ? [{ width: 10 }] : []),
-      { width: 14 },
-      { width: 14 },
-      { width: 15 },
-      ...(hasCost ? [{ width: 14 }] : []),
-      { width: 12 },
-      { width: 18 },
-      { width: 17 },
-      { width: 18 },
-    ],
-  });
+  const links = [...seenShelf.values()].sort((a, b) =>
+    a.code.localeCompare(b.code, 'ka', { numeric: true }),
+  );
+  const columns = [
+    { width: 8 },
+    { width: 16 },
+    { width: 40 },
+    { width: 18 },
+    { width: 16 },
+    { width: 9 },
+    { width: 14 },
+    { width: 24 },
+    ...(hasCost ? [{ width: 11 }] : []),
+    { width: 15 },
+    { width: 16 },
+    { width: 14 },
+    ...(hasCost ? [{ width: 14 }] : []),
+    { width: 14 },
+    { width: 20 },
+    { width: 19 },
+    { width: 24 },
+  ];
+  const file = (await writeXlsxFile(
+    [
+      data,
+      [
+        [headCell('თარო'), headCell('ფოტო / ვიდეო')],
+        ...links.map((s) => [txt(s.code), mediaCell([s])]),
+      ],
+    ] as never,
+    {
+      buffer: true,
+      sheets: ['ინვენტარიზაცია', 'თაროების ფოტო'],
+      columns: [columns, [{ width: 18 }, { width: 34 }]],
+      stickyRowsCount: 1,
+    } as never,
+  )) as unknown as Buffer;
+  const buffer = withFilter(new Uint8Array(file), columns.length, lines.length);
   const name = `${st.number}_ინვენტარიზაცია${onlyDiff ? '_სხვაობები' : ''}.xlsx`;
-  return new NextResponse(new Uint8Array(buffer as Buffer), {
+  return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename="${st.number}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,

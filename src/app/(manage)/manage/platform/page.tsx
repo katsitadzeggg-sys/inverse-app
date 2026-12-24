@@ -73,7 +73,7 @@ export default async function PlatformPage() {
   const active = clients.filter((c) => c.active_30d).length;
   const modules = [
     { label: '📦 მარაგები', value: sum('stock_count'), color: 'bg-ink' },
-    { label: '⏳ ვადიანი', value: sum('expiry_count'), color: 'bg-review' },
+    { label: '⏳ ვადები', value: sum('expiry_count'), color: 'bg-review' },
     { label: '🏷 ძირ. საშუალებები', value: sum('assets_count'), color: 'bg-match' },
   ];
   const modTotal = Math.max(
