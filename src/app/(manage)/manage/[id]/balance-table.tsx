@@ -42,16 +42,47 @@ export default function BalanceTable({
     a.code.localeCompare(b.code, 'ka', { numeric: true }),
   );
   const th =
-    'border-b border-r border-[#c5ccd6] px-2 py-1.5 font-normal text-[#4a5568] last:border-r-0';
-  const td = 'border-b border-r border-[#e2e6ec] px-2 py-1 last:border-r-0';
+    'border-b border-r border-[#c5ccd6] px-1 py-1.5 text-[0.92em] font-normal leading-tight text-[#4a5568] last:border-r-0';
+  const td =
+    'border-b border-r border-[#e2e6ec] px-1 py-1 leading-tight [overflow-wrap:anywhere] last:border-r-0';
+  // Fixed widths, so every column is on the screen and on one A4 page across
+  // (Giorgi, 24.12). Links to photos and the hour of the count do not print.
+  const cols: [number, boolean?][] = [
+    [32], // N
+    [102], // article
+    [212], // name
+    [78], // group
+    [102], // barcode
+    [44], // unit
+    [64], // shelf
+    ...(hasCost ? ([[52]] as [number][]) : []), // price
+    [76], // counted
+    [76], // book
+    [62], // difference
+    ...(hasCost ? ([[66]] as [number][]) : []), // its amount
+    [44, true], // photo
+    [74, true], // photo check
+    [58, true], // time
+    [86], // comment
+  ];
+  const wide = cols.reduce((a, [w]) => a + w, 0);
   return (
     <div
-      className={`border-y border-[#c5ccd6] bg-white text-[13px] text-[#1a202c] ${scroll ? 'max-h-[70vh] overflow-auto' : 'overflow-x-auto'}`}
+      className={`border-y border-[#c5ccd6] bg-white text-[11.5px] text-[#1a202c] ${scroll ? 'max-h-[70vh] overflow-auto' : 'overflow-x-auto'}`}
     >
-      <table className="w-full min-w-[1100px] border-collapse">
+      <table className="w-full min-w-[1080px] table-fixed border-collapse">
+        <colgroup>
+          {cols.map(([w, screen], i) => (
+            <col
+              key={i}
+              style={{ width: `${(w / wide) * 100}%` }}
+              className={screen ? 'print:hidden' : ''}
+            />
+          ))}
+        </colgroup>
         <thead className="sticky top-0 z-10 bg-[#eef1f5] text-left">
           <tr>
-            <th className={`${th} w-10 text-center`}>N</th>
+            <th className={`${th} text-center`}>N</th>
             <th className={th}>სერიული ნომერი</th>
             <th className={th}>ნომენკლატურა</th>
             <th className={th}>ჯგუფი</th>
@@ -63,9 +94,9 @@ export default function BalanceTable({
             <th className={`${th} text-right`}>ბუღალტრული ნაშთი</th>
             <th className={`${th} text-right`}>სხვაობა (რაოდ.)</th>
             {hasCost && <th className={`${th} text-right`}>სხვაობის თანხა</th>}
-            <th className={th}>ფოტო</th>
-            <th className={th}>ფოტოთი შემოწმება</th>
-            <th className={th}>დათვლის დრო</th>
+            <th className={`${th} print:hidden`}>ფოტო</th>
+            <th className={`${th} print:hidden`}>ფოტოთი შემოწმება</th>
+            <th className={`${th} print:hidden`}>დათვლის დრო</th>
             <th className={th}>კომენტარები</th>
           </tr>
         </thead>
@@ -78,9 +109,7 @@ export default function BalanceTable({
               <td className={`${td} text-[#4a5568]`}>{l.group}</td>
               <td className={`${td} tabular-nums`}>{l.barcode}</td>
               <td className={td}>{l.unit}</td>
-              <td className={`${td} whitespace-nowrap`}>
-                {l.shelves.map((sh) => sh.code).join(', ')}
-              </td>
+              <td className={td}>{l.shelves.map((sh) => sh.code).join(', ')}</td>
               {hasCost && (
                 <td className={`${td} text-right tabular-nums`}>
                   {l.cost != null ? money(l.cost) : ''}
@@ -123,14 +152,14 @@ export default function BalanceTable({
                 </td>
               )}
               {/* The photo taken of this very product (separate from the shelf's photos). */}
-              <td className={`${td} text-center`}>
+              <td className={`${td} text-center print:hidden`}>
                 {l.photo && <LinePhoto url={l.photo} name={l.name} />}
               </td>
               {/* What the shelf's photo check saw (last check of each shelf). */}
-              <td className={`${td} whitespace-nowrap`}>
+              <td className={`${td} print:hidden`}>
                 {l.photoCheck && <PhotoCheck pc={l.photoCheck} />}
               </td>
-              <td className={`${td} whitespace-nowrap tabular-nums text-[#4a5568]`}>
+              <td className={`${td} tabular-nums text-[#4a5568] print:hidden`}>
                 {l.countedAt
                   ? new Date(l.countedAt).toLocaleString('ka-GE', {
                       day: '2-digit',
@@ -154,14 +183,14 @@ export default function BalanceTable({
             <td className={`${td} text-right tabular-nums`}>{q4(t.book)}</td>
             <td className={`${td} text-right tabular-nums`}>{q4(t.diff)}</td>
             {hasCost && <td className={`${td} text-right tabular-nums`}>{money(t.sum)}</td>}
-            <td className={td} />
-            <td className={td} />
-            <td className={td} />
+            <td className={`${td} print:hidden`} />
+            <td className={`${td} print:hidden`} />
+            <td className={`${td} print:hidden`} />
             <td className={td} />
           </tr>
           {shelves.length > 0 && (
-            <tr>
-              <td className={`${td} font-normal`} colSpan={99}>
+            <tr className="print:hidden">
+              <td className={`${td} font-normal`} colSpan={cols.length}>
                 <span className="mr-2 text-[#4a5568]">თაროების ფოტო/ვიდეო:</span>
                 <span className="inline-flex flex-wrap gap-x-4 gap-y-0.5">
                   <ShelfMediaLinks stocktakeId={id} shelves={shelves} />

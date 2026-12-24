@@ -878,26 +878,59 @@ select:focus {
   border-width: 3px;
 }
 
-/* Stock act: printing shows only the act. */
+/* An act (stock, re-check, fixed assets): printing shows only the act, on A4
+   turned sideways, so all its columns fit the page across (Giorgi, 24.12). */
+@page act {
+  size: A4 landscape;
+  margin: 8mm;
+}
 @media print {
-  @page {
-    size: A4;
-    margin: 12mm;
+  #stock-act {
+    page: act;
+    padding: 0 !important;
+    max-width: none !important;
+    overflow: visible !important;
+    font-size: 8pt;
   }
-  body:has(#stock-act) header,
-  body:has(#stock-act) .no-print {
+  body:has(#stock-act) :is(header, .side-menu, .no-print) {
     display: none !important;
   }
-  body:has(#stock-act) main {
-    padding: 0 !important;
+  body:has(#stock-act) :is([data-manage-root], [data-manage-root] > div, main) {
+    display: block !important;
     max-width: none !important;
-  }
-  body:has(#stock-act) #stock-act {
+    margin: 0 !important;
     padding: 0 !important;
-    max-width: none !important;
   }
-  body:has(#stock-act) {
+  html:has(#stock-act),
+  body:has(#stock-act),
+  body:has(#stock-act) [data-manage-root] {
     background: #fff !important;
+  }
+  #stock-act :is(div:has(> table), table) {
+    min-width: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    font-size: 7.5pt;
+  }
+  /* The column names on every page, the totals only at the end. */
+  #stock-act thead {
+    position: static;
+    display: table-header-group;
+  }
+  #stock-act tfoot {
+    display: table-row-group;
+  }
+  #stock-act tr {
+    break-inside: avoid;
+  }
+  #stock-act :is(td, th) {
+    padding-block: 1.5px;
+  }
+  /* The signatures are never alone on the last page. */
+  #stock-act > :nth-last-child(-n + 3):not(:has(table)) {
+    break-before: avoid;
+    break-inside: avoid;
+    padding-block: 6px;
   }
 }
 

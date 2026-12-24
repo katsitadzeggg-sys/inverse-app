@@ -79,7 +79,7 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
 
       <article
         id="stock-act"
-        className="mx-auto w-full max-w-6xl overflow-hidden rounded-md border border-[#c5ccd6] bg-[#f4f6f9] text-[13px] text-[#1a202c] print:rounded-none print:border-0 print:bg-white"
+        className="w-full overflow-hidden rounded-md border border-[#c5ccd6] bg-[#f4f6f9] text-[13px] text-[#1a202c] print:rounded-none print:border-0 print:bg-white"
       >
         {/* Title bar, as in Balance */}
         <div className="flex flex-wrap items-center gap-3 border-b border-[#c5ccd6] bg-white px-4 py-3">
