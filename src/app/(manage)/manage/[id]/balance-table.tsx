@@ -46,14 +46,15 @@ export default function BalanceTable({
   const td =
     'border-b border-r border-[#e2e6ec] px-1 py-1 leading-tight [overflow-wrap:anywhere] last:border-r-0';
   // Fixed widths, so every column is on the screen and on one A4 page across
-  // (Giorgi, 24.12). Links to photos and the hour of the count do not print.
+  // (Giorgi, 24.12). Links to photos, the hour of the
+  // count, group, unit and article do not print: a product takes one line on paper.
   const cols: [number, boolean?][] = [
     [32], // N
-    [102], // article
+    [102, true], // article
     [212], // name
-    [78], // group
-    [102], // barcode
-    [44], // unit
+    [78, true], // group
+    [102], // barcode; on paper also the article when it differs
+    [44, true], // unit
     [64], // shelf
     ...(hasCost ? ([[52]] as [number][]) : []), // price
     [76], // counted
@@ -76,18 +77,20 @@ export default function BalanceTable({
             <col
               key={i}
               style={{ width: `${(w / wide) * 100}%` }}
-              className={screen ? 'print:hidden' : ''}
+              className={screen ? 'print:hidden' : i === 2 ? 'print:!w-[34%]' : ''}
             />
           ))}
         </colgroup>
         <thead className="sticky top-0 z-10 bg-[#eef1f5] text-left">
           <tr>
             <th className={`${th} text-center`}>N</th>
-            <th className={th}>სერიული ნომერი</th>
+            <th className={`${th} print:hidden`}>სერიული ნომერი</th>
             <th className={th}>ნომენკლატურა</th>
-            <th className={th}>ჯგუფი</th>
-            <th className={th}>ბარკოდი</th>
-            <th className={th}>ერთ.</th>
+            <th className={`${th} print:hidden`}>ჯგუფი</th>
+            <th className={th}>
+              ბარკოდი<span className="hidden print:inline"> / სერიული №</span>
+            </th>
+            <th className={`${th} print:hidden`}>ერთ.</th>
             <th className={th}>თარო</th>
             {hasCost && <th className={`${th} text-right`}>ფასი</th>}
             <th className={`${th} text-right`}>ფაქტ. რაოდენობა</th>
@@ -104,11 +107,19 @@ export default function BalanceTable({
           {lines.map((l) => (
             <tr key={l.n} className="break-inside-avoid even:bg-[#fafbfc]">
               <td className={`${td} text-center text-[#718096]`}>{l.n}</td>
-              <td className={`${td} tabular-nums`}>{l.sku}</td>
+              <td className={`${td} tabular-nums print:hidden`}>{l.sku}</td>
               <td className={td}>{l.name}</td>
-              <td className={`${td} text-[#4a5568]`}>{l.group}</td>
-              <td className={`${td} tabular-nums`}>{l.barcode}</td>
-              <td className={td}>{l.unit}</td>
+              <td className={`${td} text-[#4a5568] print:hidden`}>{l.group}</td>
+              <td className={`${td} tabular-nums`}>
+                {l.barcode}
+                {l.sku && l.sku !== l.barcode && (
+                  <span className="hidden print:inline">
+                    {l.barcode ? ' / ' : ''}
+                    {l.sku}
+                  </span>
+                )}
+              </td>
+              <td className={`${td} print:hidden`}>{l.unit}</td>
               <td className={td}>{l.shelves.map((sh) => sh.code).join(', ')}</td>
               {hasCost && (
                 <td className={`${td} text-right tabular-nums`}>
@@ -117,6 +128,10 @@ export default function BalanceTable({
               )}
               <td className={`${td} text-right font-semibold tabular-nums`}>
                 {q4(l.counted)}
+                {/* The unit column does not print: a unit other than pieces goes here. */}
+                {l.unit && !/^ც(ალი)?\.?$/.test(l.unit.trim()) && (
+                  <span className="hidden font-normal print:inline"> {l.unit}</span>
+                )}
                 {/* Counted N times in the cycle; orange when the counts differ. */}
                 {(l.times ?? 1) > 1 && (
                   <sup
@@ -176,9 +191,15 @@ export default function BalanceTable({
         </tbody>
         <tfoot className="bg-[#eef1f5] font-semibold">
           <tr>
-            <td className={td} colSpan={hasCost ? 8 : 7}>
+            <td className={td} colSpan={2}>
               სულ
             </td>
+            <td className={`${td} print:hidden`} />
+            <td className={`${td} print:hidden`} />
+            <td className={td} />
+            <td className={`${td} print:hidden`} />
+            <td className={td} />
+            {hasCost && <td className={td} />}
             <td className={`${td} text-right tabular-nums`}>{q4(t.counted)}</td>
             <td className={`${td} text-right tabular-nums`}>{q4(t.book)}</td>
             <td className={`${td} text-right tabular-nums`}>{q4(t.diff)}</td>
