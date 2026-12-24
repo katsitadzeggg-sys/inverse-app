@@ -53,6 +53,8 @@ export async function missedItems(
     return null;
   }
   const items = (data ?? []) as MissedItem[];
+  // A product's barcode once opened as a shelf by mistake is no place to count at.
+  for (const i of items) if (i.shelves) i.shelves = i.shelves.filter((c) => !/^\d{8,}$/.test(c));
   // What was written stays on the list with its quantity and shelf (Giorgi, 23.12).
   const lines = await readAll<{
     product_id: string;

@@ -9,6 +9,7 @@ import { tidyShelf } from '@/lib/shelf-code';
 import { createClient } from '@/lib/supabase/client';
 import { shrink } from '@/lib/shrink-photo';
 import { isOffline, queueEntry } from '@/lib/outbox';
+import { reviewMatch, totalWith } from '@/lib/review-match';
 import type { Guess } from '@/lib/shelf-guess';
 import Scanner from '../scanner';
 import { findProducts } from '../actions';
@@ -29,6 +30,10 @@ const shelvesLeft = (i: MissedItem) =>
   i.found && (i.shelves?.length ?? 0) > 1
     ? i.shelves!.filter((s) => !i.at?.some((a) => normKey(a) === normKey(s)))
     : [];
+/** What is written against the balance; null in a "missed" form (no balance there). */
+const matchOf = (i: MissedItem) =>
+  i.found ? reviewMatch(i.qty, i.book, shelvesLeft(i).length) : null;
+const signed = (d: number) => `${d > 0 ? '+' : '−'}${n(Math.abs(d))}`;
 /** Written, and on every shelf where it stood before. */
 const isDone = (i: MissedItem) => i.found && shelvesLeft(i).length === 0;
 /** Eight digits and more: a product's barcode, never a shelf. */
@@ -113,6 +118,17 @@ function WriteCard({
   const ready =
     qty.trim() !== '' && Number.isFinite(value) && (value > 0 || none) && shelf.trim() !== '';
   const left = shelvesLeft(item);
+  // Red or green while typing, before it is saved.
+  const same = (a: string, b: string) => normKey(a) === normKey(b);
+  const others = item.found ? left : (item.shelves?.length ?? 0) > 1 ? item.shelves! : [];
+  const live =
+    qty.trim() !== '' && Number.isFinite(value)
+      ? reviewMatch(
+          totalWith(value, shelf, item, same),
+          item.book,
+          others.filter((x) => !same(x, shelf)).length,
+        )
+      : null;
 
   async function save(opt: { create?: boolean; move?: boolean; add?: boolean } = {}) {
     if (!ready || busy) return;
@@ -241,14 +257,30 @@ function WriteCard({
           </p>
         )}
         {review && !!item.shelves?.length && (
-          <p
-            className={`rounded-control px-3 py-2 text-sm font-semibold ${left.length ? 'bg-review/10 text-review' : 'bg-paper-sunk text-ink'}`}
+          <div
+            className={`rounded-control px-3 py-2 font-semibold ${item.shelves.length > 1 && (left.length || !item.found) ? 'border-2 border-review bg-review/10 text-review' : 'bg-paper-sunk text-sm text-ink'}`}
           >
-            {left.length
-              ? `კიდევ დასათვლელია თაროზე: ${left.join(', ')}`
-              : `ადრე დაითვალა თაროზე: ${item.shelves.join(', ')}`}
-            {!item.found && item.shelves.length > 1 ? ' — თითო თარო ცალ-ცალკე ჩაწერე.' : ''}
-          </p>
+            {item.shelves.length > 1 ? (
+              <>
+                <p className="text-lg">
+                  📍 {item.shelves.length} თაროზე დგას —{' '}
+                  {item.shelves.length === 2 ? 'ორივე' : 'ყველა'} დათვალე
+                </p>
+                <p className="mt-1 flex flex-wrap gap-x-4">
+                  {item.shelves.map((s) => {
+                    const written = item.at?.some((a) => same(a, s));
+                    return (
+                      <span key={s} className={written ? 'text-match' : ''}>
+                        {written ? '✓' : '○'} {s}
+                      </span>
+                    );
+                  })}
+                </p>
+              </>
+            ) : (
+              `ადრე დაითვალა თაროზე: ${item.shelves[0]}`
+            )}
+          </div>
         )}
         <form
           onSubmit={(e) => {
@@ -266,8 +298,25 @@ function WriteCard({
               inputMode="decimal"
               placeholder="რაოდენობა"
               className={`${inputClass} py-4 text-center text-2xl font-semibold text-ink`}
+              // Inline: the field's own green focus ring must not win over red.
+              style={
+                live
+                  ? {
+                      color: live.ok ? '#15803d' : '#dc2626',
+                      boxShadow: `0 0 0 4px ${live.ok ? '#22c55e' : '#ef4444'}`,
+                    }
+                  : undefined
+              }
             />
           </label>
+          {live && (
+            <p
+              role="status"
+              className={`rounded-control px-3 py-2 text-center text-lg font-semibold ${live.ok ? 'bg-match/15 text-match' : 'bg-mismatch/15 text-mismatch'}`}
+            >
+              {live.ok ? '✓ ემთხვევა ნაშთს' : `✗ არ ემთხვევა: ${signed(live.diff)}`}
+            </p>
+          )}
           {review && (
             <button
               type="button"
@@ -505,6 +554,7 @@ export default function MissedList({
     const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const m = new Map<string, MissedItem[]>();
     const done: MissedItem[] = [];
+    const wrong: MissedItem[] = [];
     for (const i of all) {
       const text =
         `${i.name} ${i.code} ${i.group ?? ''} ${i.at?.join(' ') ?? ''} ${i.shelves?.join(' ') ?? ''}`.toLowerCase();
@@ -513,7 +563,7 @@ export default function MissedList({
         (only && !(only === FIRST ? i.step === 1 : groupOf(i) === only))
       )
         continue;
-      if (isDone(i)) done.push(i);
+      if (isDone(i)) (matchOf(i)?.ok === false ? wrong : done).push(i);
       else m.set(groupOf(i), [...(m.get(groupOf(i)) ?? []), i]);
     }
     const byName = (a: MissedItem, b: MissedItem) => a.name.localeCompare(b.name, 'ka');
@@ -525,6 +575,7 @@ export default function MissedList({
         list: list.sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || byName(a, b)),
       }));
     // Written ones stay on the list, at the end.
+    if (wrong.length) out.push({ title: '✗ არ ემთხვევა ნაშთს', list: wrong.sort(byName) });
     if (done.length) out.push({ title: '✓ ჩაწერილი', list: done.sort(byName) });
     return out;
   }, [all, find, only]);
@@ -653,7 +704,7 @@ export default function MissedList({
                     setNote(null);
                     choose(i);
                   }}
-                  className={`flex w-full items-center gap-3 rounded-control border p-2 text-left ${isDone(i) ? 'border-match/50 bg-match/5' : 'border-rule/70'}`}
+                  className={`flex w-full items-center gap-3 rounded-control border p-2 text-left ${matchOf(i)?.ok === false ? 'border-mismatch bg-mismatch/10' : isDone(i) ? 'border-match/50 bg-match/5' : 'border-rule/70'}`}
                 >
                   <Photo url={photos[i.id] ?? taken[i.id]} />
                   <span className="min-w-0 flex-1">
@@ -662,8 +713,13 @@ export default function MissedList({
                     {review && (
                       <span className="mt-1 block text-sm font-semibold">
                         {i.book != null && <>ნაშთი: {n(i.book)}</>}
-                        {i.book != null && !!i.shelves?.length && ' · '}
-                        {!!i.shelves?.length && <>თარო {i.shelves.join(', ')}</>}
+                        {i.book != null && i.shelves?.length === 1 && ' · '}
+                        {i.shelves?.length === 1 && <>თარო {i.shelves[0]}</>}
+                      </span>
+                    )}
+                    {review && !i.found && (i.shelves?.length ?? 0) > 1 && (
+                      <span className="mt-1 block w-fit rounded-control bg-review/20 px-2 py-1 text-sm font-semibold text-review">
+                        📍 {i.shelves!.length} თაროზე დგას: {i.shelves!.join(' + ')}
                       </span>
                     )}
                     {shelvesLeft(i).length > 0 && (
@@ -672,8 +728,12 @@ export default function MissedList({
                       </span>
                     )}
                     {i.found && (
-                      <span className="mt-1 block text-sm font-semibold text-match">
-                        ✓ {i.qty != null ? n(i.qty) : 'ჩაწერილია'}
+                      <span
+                        className={`mt-1 block text-sm font-semibold ${matchOf(i)?.ok === false ? 'text-mismatch' : 'text-match'}`}
+                      >
+                        {matchOf(i)?.ok === false ? '✗' : '✓'}{' '}
+                        {i.qty != null ? n(i.qty) : 'ჩაწერილია'}
+                        {matchOf(i)?.ok === false ? ` (${signed(matchOf(i)!.diff)})` : ''}
                         {i.at?.length ? ` · თარო ${i.at.join(', ')}` : ''}
                         {i.by?.length ? ` · ${i.by.join(', ')}` : ''}
                       </span>
