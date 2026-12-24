@@ -1221,3 +1221,21 @@ select:focus {
   border-right-color: var(--color-rule-strong);
   border-bottom-color: var(--color-rule-strong);
 }
+
+/* Every item of the menu is a button too (Giorgi, 24.12). */
+.menu-btn {
+  background-color: #1f4f36;
+  border-color: #4f8468;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #091d12;
+}
+.menu-btn:hover {
+  background-color: #2a6647;
+  border-color: #8fc7a8;
+}
+/* The open page: white, so it is found at once. */
+.menu-btn.is-active {
+  background-color: #ffffff;
+  border-color: #ffffff;
+  color: #11301f;
+}

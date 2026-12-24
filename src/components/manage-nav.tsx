@@ -185,16 +185,14 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       key={l.href}
       href={l.href}
       aria-current={l.active ? 'page' : undefined}
-      className={`relative flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-[15px] transition lg:whitespace-normal lg:leading-tight ${
-        l.active
-          ? 'bg-[#23804f] font-semibold text-white'
-          : 'text-ink-soft hover:bg-paper hover:text-ink'
+      className={`menu-btn relative flex items-center gap-2.5 whitespace-nowrap rounded-[0.625rem] border px-2.5 py-1 text-sm font-semibold transition lg:min-h-[2.1rem] lg:whitespace-normal lg:leading-tight ${
+        l.active ? 'is-active' : ''
       }`}
     >
       <Icon name={l.icon} />
       <span className="min-w-0 flex-1">{l.label}</span>
       {l.badge != null && (
-        <span className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-bold text-[#11301f]">
+        <span className="rounded-md bg-[#f5c542] px-1.5 py-0.5 text-[11px] font-bold text-[#11301f]">
           {l.badge}
         </span>
       )}
@@ -208,18 +206,18 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       {/* Phone / tablet: one row of tabs. */}
       <nav className="flex gap-1 overflow-x-auto lg:hidden">{[...menu, ...admin].map(link)}</nav>
       {/* Desktop sidebar: the menu on top, administration at the bottom. */}
-      <nav className="hidden min-h-0 content-start overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-0.5">
+      <nav className="hidden min-h-0 content-start overflow-y-auto pb-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-1.5">
         {GROUPS.map((g, i) => (
           <div
             key={g.title}
-            className={`grid grid-cols-[minmax(0,1fr)] gap-0.5 ${i ? 'mt-2.5 border-t border-rule pt-2.5' : ''}`}
+            className={`grid grid-cols-[minmax(0,1fr)] gap-1.5 ${i ? 'mt-2 border-t border-rule pt-2' : ''}`}
           >
             {g.title && heading(g.title)}
             {menu.filter((l) => g.hrefs.includes(l.href)).map(link)}
           </div>
         ))}
       </nav>
-      <nav className="mt-auto hidden shrink-0 border-t border-rule pt-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-0.5">
+      <nav className="mt-auto hidden shrink-0 border-t border-rule pt-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-1.5">
         {heading('ადმინისტრაცია')}
         {admin.map(link)}
       </nav>
