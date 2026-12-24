@@ -251,7 +251,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
         >
           გააგრძელე {stocktake.kind === 'assets' ? 'ოთახი' : 'თარო'} {open.locations?.code} →
         </Link>
-      ) : stocktake.form_kind === 'missed' ? null : (
+      ) : stocktake.form_kind ? null : (
         <div id="shelf">
           {stocktake.kind === 'assets' ? (
             <RoomOpener stocktakeId={id} suggestions={rooms} />
@@ -273,11 +273,16 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
         </div>
       )}
 
-      {stocktake.form_kind === 'missed' && stocktake.status === 'open' && !finishedAt && (
-        <MissedList stocktakeId={id} companyId={company.id} shelves={shelfIds} />
+      {stocktake.form_kind && stocktake.status === 'open' && !finishedAt && (
+        <MissedList
+          kind={stocktake.form_kind}
+          stocktakeId={id}
+          companyId={company.id}
+          shelves={shelfIds}
+        />
       )}
 
-      {stocktake.form_kind !== 'missed' && (mine.length > 0 || (seconds?.length ?? 0) > 0) && (
+      {!stocktake.form_kind && (mine.length > 0 || (seconds?.length ?? 0) > 0) && (
         <section className="grid gap-2">
           <h2 className="text-sm font-semibold text-ink-faint">
             ჩემი {stocktake.kind === 'assets' ? 'ოთახები' : 'თაროები'}: {mine.length}

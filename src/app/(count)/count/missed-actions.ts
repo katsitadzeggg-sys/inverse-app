@@ -15,7 +15,13 @@ export type MissedItem = Wanted & {
   at?: string[];
   /** Who wrote it: several people look through one list. */
   by?: string[];
+  /** A "review" form (0102): where it was counted before, and how soon to check it. */
+  shelves?: string[];
+  step?: 1 | 2 | 3;
 };
+
+/** Which form the list belongs to: never counted, or counted and to be checked. */
+export type ListKind = 'missed' | 'review';
 
 async function counterNames(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -31,13 +37,17 @@ async function counterNames(
   return new Map((data ?? []).map((u) => [u.id, u.full_name?.trim() || u.email]));
 }
 
-/** The missed products of this form's warehouse; never the book's quantities (0098). */
-export async function missedItems(stocktakeId: string): Promise<MissedItem[] | null> {
+/** The products of this form; never the book's quantities (0098, 0102). */
+export async function missedItems(
+  stocktakeId: string,
+  kind: ListKind = 'missed',
+): Promise<MissedItem[] | null> {
   await requireSession();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('missed_list', { p_stocktake: stocktakeId });
+  const list = kind === 'review' ? 'review_list' : 'missed_list';
+  const { data, error } = await supabase.rpc(list, { p_stocktake: stocktakeId });
   if (error) {
-    console.error('missed_list', error.message);
+    console.error(list, error.message);
     return null;
   }
   const items = (data ?? []) as MissedItem[];
@@ -174,20 +184,22 @@ export async function writeMissed(
   already?: { qty: number; at: string[]; by: string[]; mine: boolean };
 }> {
   const session = await requireSession();
-  if (!Number.isFinite(line.quantity) || line.quantity <= 0)
+  if (!Number.isFinite(line.quantity) || line.quantity < 0)
     return { error: 'რაოდენობა არასწორია.' };
   if (line.photo && !line.photo.startsWith(`${session.company.id}/`))
     return { error: 'ფოტოს მისამართი არასწორია.' };
   const supabase = await createClient();
   const { data: form } = await supabase
     .from('stocktakes')
-    .select('id')
+    .select('form_kind')
     .eq('id', stocktakeId)
     .eq('company_id', session.company.id)
-    .eq('form_kind', 'missed')
+    .in('form_kind', ['missed', 'review'])
     .eq('status', 'open')
-    .maybeSingle();
+    .maybeSingle<{ form_kind: ListKind }>();
   if (!form) return { error: 'ეს ფორმა დახურულია.' };
+  // 0 is an answer only in a re-check: it was counted here, now there is none.
+  if (line.quantity === 0 && form.form_kind !== 'review') return { error: 'რაოდენობა არასწორია.' };
 
   let shelf = await matchShelf(line.shelf);
   if (!shelf) {
@@ -271,7 +283,7 @@ export async function writeMissed(
           old.slice(1).map((e) => e.id),
         );
   } else {
-    if (!line.photo)
+    if (!line.photo && line.quantity > 0)
       return {
         error: 'ჯერ ფოტო გადაიღე. ფოტოს ღილაკი თუ არ ჩანს, აპი დახურე და თავიდან გახსენი.',
       };
