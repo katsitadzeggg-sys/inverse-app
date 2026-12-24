@@ -120,11 +120,9 @@ export default function LinesGrid({
         valueFormatter: (p) => q(p.value),
         // Booked without a shelf: the figure is the whole warehouse's.
         cellRenderer: (p: ICellRendererParams<Row>) => (
-          <span className="flex flex-col items-end leading-tight">
+          <span className="whitespace-nowrap">
+            {p.data?.wholeWarehouse && <span className="text-[10px] text-[#718096]">სულ </span>}
             {q(p.value)}
-            {p.data?.wholeWarehouse && (
-              <span className="text-[10px] text-[#718096]">მთელ საწყობში</span>
-            )}
           </span>
         ),
         tooltipValueGetter: (p) =>
@@ -200,7 +198,9 @@ export default function LinesGrid({
         totals={totals}
         rowId={(r) => String(r.n)}
         fileName={fileName}
-        height={Math.min(640, 150 + rows.length * 40)}
+        dense
+        // Never lower than a column's filter needs.
+        height={Math.max(260, Math.min(680, 90 + rows.length * 24))}
         toolbar={
           <button
             type="button"

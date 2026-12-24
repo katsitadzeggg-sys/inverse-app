@@ -141,7 +141,7 @@ export default function ShelvesView({
   };
 
   const row =
-    'grid w-full grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] items-center gap-2 px-3 py-1 text-left text-[13px] leading-5 max-md:grid-cols-[1rem_8rem_1fr_4rem]';
+    'grid w-full grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] items-center gap-2 px-3 py-px text-left text-xs leading-5 max-md:py-1.5 max-md:grid-cols-[1rem_8rem_1fr_4rem]';
   const docs = forms.filter((f) => f.products > 0);
   const formLines = (fid: string) => lines.filter((l) => l.missed?.[fid] != null);
 
@@ -249,7 +249,7 @@ export default function ShelvesView({
         )
       ) : (
         <div className="overflow-clip rounded-control border border-rule/70">
-          <div className="grid grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 bg-paper-sunk px-3 py-2 text-xs text-ink-faint max-md:hidden">
+          <div className="grid grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 bg-paper-sunk px-3 py-1 text-xs text-ink-faint max-md:hidden">
             <span />
             {head('code', 'თარო')}
             {head('counter', 'თანამშრომელი')}
@@ -350,7 +350,7 @@ export default function ShelvesView({
                 </button>
                 {s.shots > 0 && (
                   // Beside the row's own button, not inside it: opens the photos.
-                  <span className="absolute inset-y-0 right-3 flex items-center text-[13px] max-md:hidden">
+                  <span className="absolute inset-y-0 right-3 flex items-center text-xs max-md:hidden">
                     <ShelfMediaLinks
                       stocktakeId={id}
                       shelves={[{ id: s.locationId, code: s.code, photos: s.shots, videos: 0 }]}
@@ -365,7 +365,7 @@ export default function ShelvesView({
             <button
               type="button"
               onClick={() => show('none')}
-              className="flex w-full items-center gap-2 border-t border-rule/60 px-3 py-1 text-left text-[13px] hover:bg-ink/5"
+              className="flex w-full items-center gap-2 border-t border-rule/60 px-3 py-px text-left text-xs leading-5 hover:bg-ink/5"
             >
               <span className="w-4 text-ink-faint">▸</span>
               <span className="font-semibold text-review">
@@ -373,7 +373,7 @@ export default function ShelvesView({
               </span>
             </button>
           )}
-          <div className="grid grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 border-t border-rule bg-paper-sunk px-3 py-2 text-sm font-semibold max-md:hidden">
+          <div className="grid grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] gap-2 border-t border-rule bg-paper-sunk px-3 py-1 text-xs font-semibold max-md:hidden">
             <span />
             <span>სულ</span>
             <span />
