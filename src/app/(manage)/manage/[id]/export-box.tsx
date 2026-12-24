@@ -14,12 +14,15 @@ export default function ExportBox({
   number,
   shelves,
   rooms = false,
+  view,
 }: {
   stocktakeId: string;
   number: string;
   shelves: { id: string; code: string }[];
   /** Fixed assets: rooms, not shelves. */
   rooms?: boolean;
+  /** Stock: the by-shelf / full-list switch; the downloads and it make one two-row group. */
+  view?: React.ReactNode;
 }) {
   const [shelf, setShelf] = useState('all');
   const [busy, setBusy] = useState<string | null>(null);
@@ -65,15 +68,24 @@ export default function ExportBox({
   }
 
   // Outlined green: downloads (the solid green ones open pages).
-  const key =
-    'rounded-xl border border-accent bg-paper-sunk px-4 py-2 text-center text-sm font-semibold text-accent shadow-sm transition hover:bg-accent/10 active:translate-y-px disabled:opacity-60';
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-ink-faint">⬇ ჩამოტვირთვა</span>
+  const key = `${view ? 'rounded-full' : 'rounded-xl'} border border-accent bg-paper-sunk px-4 py-2 text-center text-sm font-semibold text-accent shadow-sm transition hover:bg-accent/10 active:translate-y-px disabled:opacity-60`;
+  const training = !rooms && (
+    <button
+      type="button"
+      onClick={() => downloadMedia(true)}
+      disabled={!!busy}
+      className={key}
+      title="მხოლოდ თაროების ფოტოები, ერთ საქაღალდეში — თაროს მოდელის გასაწვრთნელად"
+    >
+      🧠 ფოტოები გაწვრთნისთვის
+    </button>
+  );
+  const first = (
+    <>
       <select
         value={shelf}
         onChange={(e) => setShelf(e.target.value)}
-        className="w-36 rounded-lg border border-rule-strong bg-paper-sunk px-2 py-2 text-sm"
+        className={`w-36 border border-rule-strong bg-paper-sunk py-2 text-sm ${view ? 'rounded-full px-3' : 'rounded-lg px-2'}`}
         aria-label="თარო"
       >
         <option value="all">{rooms ? 'ყველა ოთახი' : 'ყველა თარო'}</option>
@@ -89,17 +101,23 @@ export default function ExportBox({
       <button type="button" onClick={() => downloadMedia()} disabled={!!busy} className={key}>
         {busy ?? '🖼 ფოტო/ვიდეო (ZIP)'}
       </button>
-      {!rooms && (
-        <button
-          type="button"
-          onClick={() => downloadMedia(true)}
-          disabled={!!busy}
-          className={key}
-          title="მხოლოდ თაროების ფოტოები, ერთ საქაღალდეში — თაროს მოდელის გასაწვრთნელად"
-        >
-          🧠 ფოტოები გაწვრთნისთვის (ZIP)
-        </button>
-      )}
+    </>
+  );
+  if (view)
+    return (
+      <div className="grid gap-2">
+        <div className="flex flex-wrap items-center gap-2">{first}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          {training}
+          {view}
+        </div>
+      </div>
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-ink-faint">⬇ ჩამოტვირთვა</span>
+      {first}
+      {training}
     </div>
   );
 }

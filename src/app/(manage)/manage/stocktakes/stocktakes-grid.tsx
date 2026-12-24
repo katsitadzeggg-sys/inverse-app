@@ -58,7 +58,7 @@ function Actions({ data }: ICellRendererParams<StRow>) {
     'flex h-6 w-full items-center justify-center rounded-md border px-2 text-xs font-semibold leading-none';
   const green = `${a} border-[#b9d8c7] bg-white text-[#155c39] hover:bg-[#e8f3ed]`;
   return (
-    <span className="flex w-full max-w-36 flex-col gap-1 whitespace-nowrap">
+    <span className="flex w-full max-w-40 flex-col gap-1 whitespace-nowrap">
       <Link href={`/manage/${data.id}/act`} className={green}>
         აქტი
       </Link>
@@ -67,12 +67,13 @@ function Actions({ data }: ICellRendererParams<StRow>) {
       </a>
       {data.poolIds && (
         <Link
-          href={`/manage/stocktakes/pool?kind=missed&ids=${data.poolIds.join(',')}`}
+          // The missed ones are the tab beside it (Giorgi, 24.12).
+          href={`/manage/stocktakes/pool?kind=review&ids=${data.poolIds.join(',')}`}
           prefetch={false}
-          title="ნაშთშია, მაგრამ ჯერ არ დათვლილა — გახსენი, როცა საწყობის დათვლა მთავრდება"
-          className={`${a} border-[#cfc2f5] bg-white text-[#5b21b6] hover:bg-[#ece5ff]`}
+          title="დათვლილია, მაგრამ ნაშთს არ ემთხვევა. გამორჩენილი — იმავე გვერდზე, გვერდით ჩანართში"
+          className={`${a} border-[#f3cf9f] bg-white text-[#b45309] hover:bg-[#ffe8cc]`}
         >
-          ⏳ გამორჩენილი
+          🔎 გადასამოწმებელი
         </Link>
       )}
     </span>
@@ -124,7 +125,7 @@ export default function StocktakesGrid({
         headerName: assetsOnly ? 'ობიექტი / ინვენტარიზაცია' : 'საწყობი / ინვენტარიზაცია',
         field: 'number',
         flex: 1.8,
-        minWidth: 190,
+        minWidth: 300,
         filterValueGetter: (p) =>
           `${p.data?.number ?? ''} ${p.data?.warehouse ?? ''} ${(p.data?.forms ?? []).map((f) => f.number).join(' ')}`,
         getQuickFilterText: (p) =>
@@ -133,7 +134,7 @@ export default function StocktakesGrid({
           const d = p.data;
           if (!d) return null;
           return (
-            <span className="flex min-w-0 flex-col justify-center leading-tight">
+            <span className="flex w-full min-w-0 flex-col justify-center leading-tight">
               <span className="truncate text-[15px] font-semibold text-ink">{d.warehouse}</span>
               <span className="truncate text-xs text-ink-faint">
                 <span className="font-medium text-[#155c39]">{d.number}</span>
@@ -151,12 +152,12 @@ export default function StocktakesGrid({
                 )}
               </span>
               {!!d.forms?.length && (
-                <span className="mt-0.5 flex min-w-0 gap-1">
+                <span className="mt-1 flex min-w-0 flex-col items-start gap-1">
                   {d.forms.map((f) => (
                     <Link
                       key={f.id}
                       href={`/manage/${f.id}`}
-                      className={`truncate rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                      className={`max-w-full truncate rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
                         f.kind === 'missed'
                           ? 'bg-[#ece5ff] text-[#5b21b6]'
                           : 'bg-[#ffe8cc] text-[#b45309]'
@@ -387,7 +388,7 @@ export default function StocktakesGrid({
         headerName: '',
         colId: 'actions',
         flex: 0.8,
-        minWidth: 150,
+        minWidth: 190,
         sortable: false,
         filter: false,
         cellRenderer: Actions,
@@ -401,8 +402,10 @@ export default function StocktakesGrid({
       columns={columns}
       rowId={(r) => r.id}
       fileName="inventarizaciebi"
-      height={Math.min(760, 140 + rows.length * 96)}
-      rowHeight={96}
+      height={Math.min(860, 140 + rows.length * 118)}
+      rowHeight={118}
+      // Each warehouse is a card of its own, with a gap between (globals.css).
+      rowClass={(p) => (p.data?.status === 'closed' ? 'row-card row-card-closed' : 'row-card')}
       rowHref={(r) => (r.id ? `/manage/${r.id}` : null)}
     />
   );

@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { ActLine } from '@/lib/stock-act';
+import ButtonGroup from './button-group';
+import ExportBox from './export-box';
 import LinesGrid, { type AiLine } from './lines-grid';
 
 /** One shelf of the stocktake, as the manager's first level. */
@@ -37,6 +39,7 @@ export default function ShelvesView({
   hasCost,
   fileName,
   ai,
+  pages,
 }: {
   id: string;
   shelves: ShelfRow[];
@@ -44,6 +47,8 @@ export default function ShelvesView({
   hasCost: boolean;
   fileName: string;
   ai: Record<string, AiLine>;
+  /** The buttons of the stocktake's pages (differences, book, act…). */
+  pages: React.ReactNode;
 }) {
   const [mode, setMode] = useState<'shelves' | 'all'>('shelves');
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -119,8 +124,8 @@ export default function ShelvesView({
     });
 
   const tab = (on: boolean) =>
-    `rounded-full border px-3 py-1.5 text-sm font-medium ${
-      on ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white' : 'border-rule-strong hover:bg-ink/5'
+    `rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
+      on ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-ink/5'
     }`;
   const totals = shelves.reduce(
     (t, s) => ({ entries: t.entries + s.entries, qty: t.qty + s.qty, diffs: t.diffs + s.diffs }),
@@ -128,30 +133,48 @@ export default function ShelvesView({
   );
 
   return (
-    <section className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <section className="@container grid gap-2">
+      {/* What opens the stocktake's pages on the left; downloads and the view on the right. */}
+      <div className="grid gap-3 @min-[1080px]:grid-cols-[auto_auto] @min-[1080px]:justify-between">
+        <ButtonGroup title="ინვენტარიზაცია">{pages}</ButtonGroup>
+        <ButtonGroup title="ჩამოტვირთვა და ხედი">
+          <ExportBox
+            stocktakeId={id}
+            number={fileName}
+            shelves={shelves.map((s) => ({ id: s.locationId, code: s.code }))}
+            view={
+              <span className="inline-flex rounded-full border border-ink/40 bg-paper p-0.5">
+                <button
+                  type="button"
+                  aria-pressed={mode === 'shelves'}
+                  className={tab(mode === 'shelves')}
+                  onClick={() => setMode('shelves')}
+                >
+                  🗂 თაროებით ({shelves.length})
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === 'all'}
+                  className={tab(mode === 'all')}
+                  onClick={() => setMode('all')}
+                  title={`${lines.length} პოზიცია`}
+                >
+                  📋 სრული სია ({lines.length})
+                </button>
+              </span>
+            }
+          />
+        </ButtonGroup>
+      </div>
+      {mode === 'shelves' && shelves.length > 1 && (
         <button
           type="button"
-          className={tab(mode === 'shelves')}
-          onClick={() => setMode('shelves')}
+          className="justify-self-end text-xs text-ink-soft underline"
+          onClick={() => setOpen(open.size ? new Set() : new Set(shelves.map((s) => s.locationId)))}
         >
-          🗂 თაროებით ({shelves.length})
+          {open.size ? 'ყველას დახურვა' : 'ყველას გახსნა'}
         </button>
-        <button type="button" className={tab(mode === 'all')} onClick={() => setMode('all')}>
-          📋 სრული სია ({lines.length} პოზიცია)
-        </button>
-        {mode === 'shelves' && shelves.length > 1 && (
-          <button
-            type="button"
-            className="ml-auto text-xs text-ink-soft underline"
-            onClick={() =>
-              setOpen(open.size ? new Set() : new Set(shelves.map((s) => s.locationId)))
-            }
-          >
-            {open.size ? 'ყველას დახურვა' : 'ყველას გახსნა'}
-          </button>
-        )}
-      </div>
+      )}
 
       {mode === 'all' ? (
         lines.length ? (
@@ -160,7 +183,7 @@ export default function ShelvesView({
           <p className="text-sm text-ink-soft">ჯერ არაფერი დათვლილა.</p>
         )
       ) : (
-        <div className="overflow-hidden rounded-control border border-rule/70">
+        <div className="overflow-clip rounded-control border border-rule/70">
           <div className="grid grid-cols-[1.5rem_5rem_1fr_7rem_4rem_5rem_4rem_4.5rem_3rem] gap-2 bg-paper-sunk px-3 py-2 text-xs text-ink-faint max-md:hidden">
             <span />
             {head('code', 'თარო')}
@@ -177,14 +200,24 @@ export default function ShelvesView({
             const a = aiOf(ls);
             const isOpen = open.has(s.locationId);
             return (
-              <div key={s.locationId} className="border-t border-rule/60">
+              // An open shelf stands out: a green bar that stays on top while its
+              // products are scrolled, and a green frame around them (24.12).
+              <div
+                key={s.locationId}
+                className={
+                  isOpen
+                    ? 'my-2 overflow-clip rounded-xl border-[3px] border-[#1f7a4d]'
+                    : 'border-t border-rule/60'
+                }
+              >
                 <button
                   type="button"
                   onClick={() => toggle(s.locationId)}
-                  className="grid w-full grid-cols-[1.5rem_5rem_1fr_7rem_4rem_5rem_4rem_4.5rem_3rem] items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-ink/5 max-md:grid-cols-[1.5rem_5rem_1fr_4rem]"
+                  aria-expanded={isOpen}
+                  className={`grid w-full grid-cols-[1.5rem_5rem_1fr_7rem_4rem_5rem_4rem_4.5rem_3rem] items-center gap-2 px-3 py-2.5 text-left text-sm max-md:grid-cols-[1.5rem_5rem_1fr_4rem] ${isOpen ? 'sticky top-0 z-20 bg-[#1f7a4d] text-white [&_span]:text-white!' : 'hover:bg-ink/5'}`}
                 >
                   <span className="text-ink-faint">{isOpen ? '▾' : '▸'}</span>
-                  <span className="font-semibold">{s.code}</span>
+                  <span className={isOpen ? 'text-lg font-bold' : 'font-semibold'}>{s.code}</span>
                   <span className="truncate" title={s.email}>
                     {s.counter || '—'}
                     {s.note && (
@@ -214,7 +247,7 @@ export default function ShelvesView({
                   <span className="text-right text-ink-soft max-md:hidden">{s.shots || ''}</span>
                 </button>
                 {isOpen && (
-                  <div className="grid gap-2 border-t border-rule/60 bg-paper-sunk/50 p-2">
+                  <div className="grid gap-2 bg-[#1f7a4d]/8 p-2">
                     <div className="flex flex-wrap gap-3 text-xs">
                       <Link
                         href={`/manage/${id}/shelf/${s.locationId}`}
