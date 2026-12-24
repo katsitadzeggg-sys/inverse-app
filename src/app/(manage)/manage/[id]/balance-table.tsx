@@ -42,37 +42,42 @@ export default function BalanceTable({
     a.code.localeCompare(b.code, 'ka', { numeric: true }),
   );
   const th =
-    'border-b border-r border-[#c5ccd6] px-1 py-1.5 font-normal leading-tight text-[#4a5568] last:border-r-0';
+    'border-b border-r border-[#c5ccd6] px-1 py-1.5 text-[0.92em] font-normal leading-tight text-[#4a5568] last:border-r-0';
   const td =
     'border-b border-r border-[#e2e6ec] px-1 py-1 leading-tight [overflow-wrap:anywhere] last:border-r-0';
   // Fixed widths, so every column is on the screen and on one A4 page across
   // (Giorgi, 24.12). Links to photos and the hour of the count do not print.
   const cols: [number, boolean?][] = [
-    [34], // N
-    [94], // article
-    [230], // name
-    [84], // group
-    [94], // barcode
-    [38], // unit
-    [66], // shelf
-    ...(hasCost ? ([[56]] as [number][]) : []), // price
-    [56], // counted
-    [66], // book
-    [56], // difference
+    [32], // N
+    [102], // article
+    [212], // name
+    [78], // group
+    [102], // barcode
+    [44], // unit
+    [64], // shelf
+    ...(hasCost ? ([[52]] as [number][]) : []), // price
+    [76], // counted
+    [76], // book
+    [62], // difference
     ...(hasCost ? ([[66]] as [number][]) : []), // its amount
-    [40, true], // photo
-    [76, true], // photo check
-    [54, true], // time
+    [44, true], // photo
+    [74, true], // photo check
+    [58, true], // time
     [86], // comment
   ];
+  const wide = cols.reduce((a, [w]) => a + w, 0);
   return (
     <div
-      className={`border-y border-[#c5ccd6] bg-white text-[12px] text-[#1a202c] ${scroll ? 'max-h-[70vh] overflow-auto' : 'overflow-x-auto'}`}
+      className={`border-y border-[#c5ccd6] bg-white text-[11.5px] text-[#1a202c] ${scroll ? 'max-h-[70vh] overflow-auto' : 'overflow-x-auto'}`}
     >
-      <table className="w-full min-w-[1000px] table-fixed border-collapse">
+      <table className="w-full min-w-[1080px] table-fixed border-collapse">
         <colgroup>
           {cols.map(([w, screen], i) => (
-            <col key={i} style={{ width: w }} className={screen ? 'print:hidden' : ''} />
+            <col
+              key={i}
+              style={{ width: `${(w / wide) * 100}%` }}
+              className={screen ? 'print:hidden' : ''}
+            />
           ))}
         </colgroup>
         <thead className="sticky top-0 z-10 bg-[#eef1f5] text-left">

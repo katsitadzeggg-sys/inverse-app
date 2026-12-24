@@ -901,6 +901,7 @@ select:focus {
     margin: 0 !important;
     padding: 0 !important;
   }
+  html:has(#stock-act),
   body:has(#stock-act),
   body:has(#stock-act) [data-manage-root] {
     background: #fff !important;
@@ -921,6 +922,15 @@ select:focus {
   }
   #stock-act tr {
     break-inside: avoid;
+  }
+  #stock-act :is(td, th) {
+    padding-block: 1.5px;
+  }
+  /* The signatures are never alone on the last page. */
+  #stock-act > :nth-last-child(-n + 3):not(:has(table)) {
+    break-before: avoid;
+    break-inside: avoid;
+    padding-block: 6px;
   }
 }
 
