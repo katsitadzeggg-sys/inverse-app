@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import { stockActData } from '@/lib/stock-act';
+import { loadReview } from '@/lib/review-doc';
+import { reviewXlsx } from './review';
 
 /**
  * The stock act as a plain table in Balance's column order (first row =
@@ -22,6 +24,8 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     .eq('id', id)
     .maybeSingle<Stocktake>();
   if (!st) return new NextResponse('Not found', { status: 404 });
+
+  if (st.form_kind === 'review') return reviewXlsx(await loadReview(supabase, st), st);
 
   const { lines: act, hasCost } = await stockActData(supabase, id);
   const all = act.map((l) => ({

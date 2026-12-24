@@ -19,6 +19,7 @@ import { stockActData } from '@/lib/stock-act';
 import { readAll } from '@/lib/read-all';
 import { shelfName } from '@/lib/shelf-name';
 import ShelvesView, { type ShelfRow } from './shelves-view';
+import ReviewPage from './review-page';
 
 type ZoneRow = StocktakeZone & {
   locations: { code: string } | null;
@@ -39,8 +40,9 @@ const stampOf = (t: string) =>
  * differences, downloads, and every shelf with who counted it, when, where,
  * how many lines, open differences, notes and photos.
  */
-export default async function ManageStocktake({ params }: PageProps<'/manage/[id]'>) {
+export default async function ManageStocktake({ params, searchParams }: PageProps<'/manage/[id]'>) {
   const { id } = await params;
+  const { view } = await searchParams;
   const { company } = await requireSession();
   const supabase = await createClient();
 
@@ -94,6 +96,26 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
       .eq('stocktake_id', id)
       .returns<{ user_id: string }[]>(),
   ]);
+  // A re-check form is a document of its own; by shelves on request (Giorgi, 24.12).
+  if (st.form_kind === 'review' && view !== 'shelves')
+    return (
+      <ReviewPage
+        supabase={supabase}
+        st={st}
+        members={
+          <MembersBox
+            stocktakeId={id}
+            team={(teamRows ?? []).map((p) => ({
+              id: p.id,
+              name: p.full_name || p.email,
+              role: p.role,
+            }))}
+            members={(memberRows ?? []).map((m) => m.user_id)}
+            compact
+          />
+        }
+      />
+    );
   const done = list.filter((z) => z.status === 'done').length;
   // Fixed assets: the register table with photos (same as /inv).
   const registry = st.kind === 'assets' ? await loadRegistry(supabase, company.id, id) : null;
@@ -223,7 +245,9 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
       <TopbarSlot>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
           <Link
-            href={`/manage/stocktakes?kind=${st.kind}`}
+            href={
+              st.form_kind === 'review' ? `/manage/${id}` : `/manage/stocktakes?kind=${st.kind}`
+            }
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-rule-strong text-lg text-ink hover:bg-paper"
             aria-label="დაბრუნება"
             title="დაბრუნება"

@@ -1221,3 +1221,8 @@ select:focus {
   border-right-color: var(--color-rule-strong);
   border-bottom-color: var(--color-rule-strong);
 }
+
+/* A re-check document, under its warehouse (Giorgi, 24.12). */
+[data-manage-root] .ag-row.row-card-review:not(.row-card-assets) {
+  background-color: color-mix(in srgb, #f59e0b 13%, var(--color-paper-sunk));
+}

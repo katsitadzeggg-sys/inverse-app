@@ -5,6 +5,9 @@ import type { Stocktake } from '@/types/database';
 import StocktakesGrid, { type StRow } from './stocktakes-grid';
 import AddDrawer from '@/components/add-drawer';
 import NewStocktakeForm from '../new-stocktake-form';
+import { inTurns } from '@/lib/pool-stats';
+import { loadReview } from '@/lib/review-doc';
+import { reviewTotals } from '@/lib/review-lines';
 import { cycleCode, cycleName } from '@/lib/cycles';
 import { cycleLabel } from '@/lib/cycles';
 
@@ -184,6 +187,7 @@ export default async function StocktakesView({
     }
   const rowOf = new Map(rows.map((r) => [r.id, r]));
   const inside = new Set<string>();
+  const under = new Map<string, Stocktake[]>();
   for (const group of byCycle.values()) {
     const real = group.filter((s) => !s.form_kind);
     const parent = real[0] && rowOf.get(real[0].id);
@@ -196,11 +200,34 @@ export default async function StocktakesView({
       kind: s.form_kind as string,
       skus: rowOf.get(s.id)?.skus ?? 0,
     }));
-    for (const f of forms) inside.add(f.id);
+    // A re-check is a row of its own under its warehouse (Giorgi, 24.12).
+    parent.forms = parent.forms.filter((f) => f.kind !== 'review');
+    for (const f of forms)
+      if (f.form_kind !== 'review') inside.add(f.id);
+      else under.set(parent.id, [...(under.get(parent.id) ?? []), f]);
     if (!(real[0].cycle_id && cycleOf.get(real[0].cycle_id)?.closed_at))
       parent.poolIds = [...real, ...forms].map((s) => s.id);
   }
-  const shown = rows.filter((r) => !inside.has(r.id));
+  const reviews = [...under.values()].flat();
+  await inTurns(reviews, 2, async (s) => {
+    const row = rowOf.get(s.id);
+    if (!row) return;
+    // Not loaded: the row stays with its plain figures, the list still opens.
+    const lines = await loadReview(supabase, s, { names: false }).catch(() => null);
+    if (!lines) return;
+    const t = reviewTotals(lines);
+    row.review = { all: t.all, ok: t.ok, diff: t.diff, todo: t.todo };
+    row.plusQty = t.plusQty;
+    row.plusSum = t.plusSum;
+    row.plusNocost = t.noCost;
+    row.minusQty = t.minusQty;
+    row.minusSum = t.minusSum;
+    row.diffSum = t.plusSum - t.minusSum;
+  });
+  const placed = new Set(reviews.map((s) => s.id));
+  const shown = rows
+    .filter((r) => !inside.has(r.id) && !placed.has(r.id))
+    .flatMap((r) => [r, ...(under.get(r.id) ?? []).map((s) => rowOf.get(s.id)!)]);
 
   return (
     <div className="grid gap-6 rounded-2xl bg-paper-sunk p-5">

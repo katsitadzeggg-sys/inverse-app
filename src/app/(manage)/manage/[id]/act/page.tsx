@@ -7,6 +7,7 @@ import type { Stocktake } from '@/types/database';
 import { stockActData } from '@/lib/stock-act';
 import PrintButton from './print-button';
 import AssetsActView from './assets-act-view';
+import ReviewActView from './review-act-view';
 import BalanceTable from '../balance-table';
 import ActSignatures from './act-signatures';
 
@@ -21,7 +22,8 @@ const money = (n: number) =>
  */
 export default async function StockAct({ params, searchParams }: PageProps<'/manage/[id]/act'>) {
   const { id } = await params;
-  const onlyDiff = (await searchParams).only === 'diff';
+  const { only } = await searchParams;
+  const onlyDiff = only === 'diff';
   await requireSession();
   const supabase = await createClient();
   const { data: st } = await supabase
@@ -32,6 +34,8 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
   if (!st) notFound();
   if (st.kind === 'assets')
     return <AssetsActView supabase={supabase} st={st} onlyDiff={onlyDiff} />;
+  if (st.form_kind === 'review')
+    return <ReviewActView supabase={supabase} st={st} all={only === 'all'} />;
 
   const { lines: act, hasCost, totals: t, left, final } = await stockActData(supabase, id);
   const all = act.map((l) => ({

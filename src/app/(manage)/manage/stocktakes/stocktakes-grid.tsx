@@ -34,6 +34,8 @@ export type StRow = {
   forms?: { id: string; number: string; kind: string; skus: number }[];
   /** All stocktakes of the warehouse's open cycle: opens its missed list. */
   poolIds?: string[];
+  /** A re-check document: its products by result. */
+  review?: { all: number; ok: number; diff: number; todo: number };
   /** 'missed' / 'review': a form made from the pinned rows. */
   formKind?: string | null;
 };
@@ -148,7 +150,10 @@ export default function StocktakesGrid({
           return (
             <span className="flex w-full min-w-0 flex-col justify-center leading-tight">
               <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-[15px] font-semibold text-ink">{d.warehouse}</span>
+                <span className="truncate text-[15px] font-semibold text-ink">
+                  {d.formKind === 'review' && '🔎 გადამოწმება · '}
+                  {d.warehouse}
+                </span>
                 {d.kind === 'assets' && !assetsOnly && (
                   <span className="shrink-0 rounded-full bg-[#dbe7fb] px-2 py-0.5 text-[11px] font-semibold text-[#1e4f9c]">
                     🏷 ძირ. საშუალებები
@@ -164,7 +169,7 @@ export default function StocktakesGrid({
                     გამორჩენილი
                   </span>
                 )}
-                {d.formKind === 'review' && (
+                {d.formKind === 'review' && !d.review && (
                   <span className="ml-1 rounded-full bg-[#ffe8cc] px-1.5 text-[10px] text-[#b45309]">
                     გადამოწმება
                   </span>
@@ -307,6 +312,14 @@ export default function StocktakesGrid({
               cellRenderer: (p: ICellRendererParams<StRow>) => {
                 const d = p.data;
                 if (!d) return null;
+                if (d.review)
+                  return (
+                    <Two
+                      className="items-end tabular-nums"
+                      top={`${d.review.all - d.review.todo} / ${d.review.all} გადათვლილი`}
+                      sub={`✓ ${d.review.ok} · ⚠ ${d.review.diff} · ⏳ ${d.review.todo}`}
+                    />
+                  );
                 if (d.kind === 'assets')
                   return (
                     <Two
@@ -433,7 +446,7 @@ export default function StocktakesGrid({
       rowHeight={118}
       // Each warehouse is a card of its own, with a gap between (globals.css).
       rowClass={(p) =>
-        `row-card${p.data?.status === 'closed' ? ' row-card-closed' : ''}${p.data?.kind === 'assets' ? ' row-card-assets' : ''}`
+        `row-card${p.data?.status === 'closed' ? ' row-card-closed' : ''}${p.data?.kind === 'assets' ? ' row-card-assets' : ''}${p.data?.formKind === 'review' ? ' row-card-review' : ''}`
       }
       rowHref={(r) => (r.id ? `/manage/${r.id}` : null)}
     />
