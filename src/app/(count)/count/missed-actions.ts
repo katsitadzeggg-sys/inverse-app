@@ -18,6 +18,8 @@ export type MissedItem = Wanted & {
   /** A "review" form (0102): where it was counted before, and how soon to check it. */
   shelves?: string[];
   step?: 1 | 2 | 3;
+  /** The balance's quantity; null when the manager hides it (show_book). */
+  book?: number | null;
 };
 
 /** Which form the list belongs to: never counted, or counted and to be checked. */
@@ -37,7 +39,7 @@ async function counterNames(
   return new Map((data ?? []).map((u) => [u.id, u.full_name?.trim() || u.email]));
 }
 
-/** The products of this form; never the book's quantities (0098, 0102). */
+/** The products of this form; the book's quantity only in a re-check (0098, 0102). */
 export async function missedItems(
   stocktakeId: string,
   kind: ListKind = 'missed',

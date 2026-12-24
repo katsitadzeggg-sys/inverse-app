@@ -22,16 +22,8 @@ const byGroup = (a: string, b: string) =>
 
 type Shelf = { id: string; code: string };
 
-/** A re-check goes in three steps (0102): what matters most is counted first. */
-const STEPS = { 1: '⭐ პირველ რიგში', 2: 'შემდეგ', 3: 'ბოლოს' } as const;
-const stepOf = (i: MissedItem) => STEPS[i.step ?? 2];
-const NO_SHELF = 'თაროს გარეშე';
-const byShelf = (a: string, b: string) =>
-  a === NO_SHELF
-    ? 1
-    : b === NO_SHELF
-      ? -1
-      : a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+/** A re-check (0102): what differs by 10 GEL and more, one tap away. */
+const FIRST = '⭐ პირველ რიგში';
 /** It was counted on several shelves: these are still to be counted again. */
 const shelvesLeft = (i: MissedItem) =>
   i.found && (i.shelves?.length ?? 0) > 1
@@ -243,6 +235,11 @@ function WriteCard({
             ჩაანაცვლებს.
           </p>
         )}
+        {review && item.book != null && (
+          <p className="text-xl font-semibold">
+            ნაშთი: {n(item.book)} {item.unit ?? ''}
+          </p>
+        )}
         {review && !!item.shelves?.length && (
           <p
             className={`rounded-control px-3 py-2 text-sm font-semibold ${left.length ? 'bg-review/10 text-review' : 'bg-paper-sunk text-ink'}`}
@@ -444,8 +441,8 @@ function WriteCard({
  * (Giorgi, 23.12). The balance's quantity is never shown.
  *
  * A "review" form (24.12) is the same list of what was counted and does not
- * agree: in three steps, by the shelf where it was counted. Neither the
- * earlier count nor the difference is shown, so the re-count stays blind.
+ * agree, with the balance's quantity and the shelf where it was counted
+ * (Giorgi, 24.12: the counter sees the balance). The earlier count is not shown.
  */
 export default function MissedList({
   kind = 'missed',
@@ -490,17 +487,18 @@ export default function MissedList({
   const all = useMemo(() => items ?? [], [items]);
   const left = all.filter((i) => !isDone(i)).length;
   // By group (Giorgi, 23.12): what stands together is looked for together.
-  // A re-check is divided by its steps instead, and opens on the first one.
-  const [group, setGroup] = useState<string | null>(review ? STEPS[1] : null);
-  const chipOf = review ? stepOf : groupOf;
+  const [group, setGroup] = useState<string | null>(null);
   const groups = useMemo(() => {
     const m = new Map<string, number>();
-    for (const i of all) if (!isDone(i)) m.set(chipOf(i), (m.get(chipOf(i)) ?? 0) + 1);
-    const steps: string[] = Object.values(STEPS);
-    return [...m].sort(([a], [b]) =>
-      review ? steps.indexOf(a) - steps.indexOf(b) : byGroup(a, b),
-    );
-  }, [all, chipOf, review]);
+    let first = 0;
+    for (const i of all)
+      if (!isDone(i)) {
+        m.set(groupOf(i), (m.get(groupOf(i)) ?? 0) + 1);
+        if (i.step === 1) first++;
+      }
+    const list = [...m].sort(([a], [b]) => byGroup(a, b));
+    return first ? [[FIRST, first] as [string, number], ...list] : list;
+  }, [all]);
   // The chosen group is finished: the whole list again.
   const only = group && groups.some(([g]) => g === group) ? group : null;
   const sections = useMemo(() => {
@@ -510,22 +508,26 @@ export default function MissedList({
     for (const i of all) {
       const text =
         `${i.name} ${i.code} ${i.group ?? ''} ${i.at?.join(' ') ?? ''} ${i.shelves?.join(' ') ?? ''}`.toLowerCase();
-      if (!words.every((w) => text.includes(w)) || (only && chipOf(i) !== only)) continue;
-      const title = review ? (shelvesLeft(i)[0] ?? i.shelves?.[0] ?? NO_SHELF) : groupOf(i);
+      if (
+        !words.every((w) => text.includes(w)) ||
+        (only && !(only === FIRST ? i.step === 1 : groupOf(i) === only))
+      )
+        continue;
       if (isDone(i)) done.push(i);
-      else m.set(title, [...(m.get(title) ?? []), i]);
+      else m.set(groupOf(i), [...(m.get(groupOf(i)) ?? []), i]);
     }
     const byName = (a: MissedItem, b: MissedItem) => a.name.localeCompare(b.name, 'ka');
     const out = [...m]
-      .sort(([a], [b]) => (review ? byShelf(a, b) : byGroup(a, b)))
+      .sort(([a], [b]) => byGroup(a, b))
       .map(([title, list]) => ({
-        title: review && title !== NO_SHELF ? `თარო ${title}` : title,
-        list: list.sort(byName),
+        title,
+        // A re-check: what matters most is on top of its group.
+        list: list.sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || byName(a, b)),
       }));
     // Written ones stay on the list, at the end.
     if (done.length) out.push({ title: '✓ ჩაწერილი', list: done.sort(byName) });
     return out;
-  }, [all, find, only, review, chipOf]);
+  }, [all, find, only]);
   const item = chosen ? all.find((i) => i.id === chosen) : undefined;
 
   function choose(i: MissedItem) {
@@ -657,9 +659,11 @@ export default function MissedList({
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium leading-tight">{i.name}</span>
                     <span className="mt-1 block text-sm tabular-nums text-ink-soft">{i.code}</span>
-                    {review && !i.found && (i.shelves?.length ?? 0) > 1 && (
-                      <span className="mt-1 block text-sm font-semibold text-review">
-                        თაროებზე: {i.shelves!.join(', ')}
+                    {review && (
+                      <span className="mt-1 block text-sm font-semibold">
+                        {i.book != null && <>ნაშთი: {n(i.book)}</>}
+                        {i.book != null && !!i.shelves?.length && ' · '}
+                        {!!i.shelves?.length && <>თარო {i.shelves.join(', ')}</>}
                       </span>
                     )}
                     {shelvesLeft(i).length > 0 && (

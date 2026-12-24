@@ -6,8 +6,10 @@
 --
 -- The book is closed to counters, so the function runs with the owner's rights
 -- and checks the caller itself: own company, allowed to count in this very
--- stocktake, a "review" form. No quantity, price or difference is returned —
--- the re-count stays blind. What is returned beyond 0098:
+-- stocktake, a "review" form. No price and no difference is returned. What is
+-- returned beyond 0098:
+--   book     the balance's quantity (Giorgi, 24.12), only while the stocktake
+--            shows it to counters (show_book, the switch of 0040);
 --   shelves  where the product was counted before (it is looked for there);
 --   step     1 differs from the balance, 10 GEL or more: first
 --            2 differs, less than 10 GEL or no price
@@ -101,6 +103,7 @@ begin
              'id', p.id, 'code', coalesce(p.barcode, p.sku), 'name', p.name,
              'unit', p.unit, 'brand', p.brand, 'group', c.name,
              'shelves', to_jsonb(coalesce(o.shelves, '{}')),
+             'book', case when st.show_book then bk.q end,
              'step', case when s.pid is not null then 3
                           when abs(coalesce(o.q, 0) - bk.q) * coalesce(bk.cost, 0) >= 10 then 1
                           else 2 end,
