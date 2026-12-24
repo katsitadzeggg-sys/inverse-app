@@ -910,7 +910,7 @@ select:focus {
     min-width: 0 !important;
     max-height: none !important;
     overflow: visible !important;
-    font-size: 7.5pt;
+    font-size: 7pt;
   }
   /* The column names on every page, the totals only at the end. */
   #stock-act thead {
@@ -924,7 +924,8 @@ select:focus {
     break-inside: avoid;
   }
   #stock-act :is(td, th) {
-    padding-block: 1.5px;
+    padding-block: 1px;
+    line-height: 1.15;
   }
   /* The signatures are never alone on the last page. */
   #stock-act > :nth-last-child(-n + 3):not(:has(table)) {

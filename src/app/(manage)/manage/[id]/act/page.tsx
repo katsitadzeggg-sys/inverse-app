@@ -82,8 +82,8 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
         className="w-full overflow-hidden rounded-md border border-[#c5ccd6] bg-[#f4f6f9] text-[13px] text-[#1a202c] print:rounded-none print:border-0 print:bg-white"
       >
         {/* Title bar, as in Balance */}
-        <div className="flex flex-wrap items-center gap-3 border-b border-[#c5ccd6] bg-white px-4 py-3">
-          <h1 className="text-lg font-semibold">
+        <div className="flex flex-wrap items-center gap-3 border-b border-[#c5ccd6] bg-white px-4 py-3 print:border-0 print:px-1 print:py-0">
+          <h1 className="text-lg font-semibold print:text-[10pt]">
             ინვენტარიზაცია {st.number} · გაიხსნა {opened}
             {finished && ` · დასრულდა ${finished}`}
           </h1>
@@ -92,7 +92,13 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
           </span>
         </div>
 
-        <div className="grid gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[auto_auto_1fr]">
+        {/* On paper the same in one line: the number and date are in the title. */}
+        <p className="hidden px-1 pb-1 print:block">
+          საწყობი: <b>{st.branch ?? st.client_name ?? st.name}</b> · თარიღი: <b>{date}</b> ·
+          ორგანიზაცია: <b>{st.client_name ?? st.name}</b>
+          {st.address && <> · {st.address}</>}
+        </p>
+        <div className="grid gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[auto_auto_1fr] print:hidden">
           <label className="flex items-center gap-2">
             <span className="text-[#4a5568]">ნომერი:</span>
             <span className={`${field} tabular-nums`}>{st.number}</span>
