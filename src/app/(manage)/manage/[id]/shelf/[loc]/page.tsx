@@ -1,3 +1,4 @@
+import { shelfName } from '@/lib/shelf-name';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import TopbarSlot from '@/components/topbar-slot';
@@ -51,7 +52,7 @@ export default async function ManagerShelfPage({
           </Link>
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold leading-tight">
-              {isAssets ? 'ოთახი' : 'თარო'} {location.code}
+              {isAssets ? 'ოთახი' : 'თარო'} {shelfName(st.branch, location.code)}
               <span className="text-base font-normal text-ink-faint">
                 {' '}
                 · {st.branch ?? st.client_name ?? st.name}

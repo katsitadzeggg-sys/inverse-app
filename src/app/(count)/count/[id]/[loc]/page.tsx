@@ -1,3 +1,4 @@
+import { shelfName } from '@/lib/shelf-name';
 import Link from 'next/link';
 import BackButton from './back-button';
 import { notFound, redirect, RedirectType } from 'next/navigation';
@@ -347,7 +348,7 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
       <div>
         <BackButton href={`/count/${id}`} />
         <h1 className="mt-1 text-2xl font-semibold">
-          {location.code}{' '}
+          {shelfName(stocktake.branch, location.code)}{' '}
           {location.name !== location.code && !location.name.includes(location.code) && (
             <span className="text-base font-normal text-ink-soft">{location.name}</span>
           )}

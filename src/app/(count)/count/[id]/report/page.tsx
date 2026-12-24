@@ -1,3 +1,4 @@
+import { shelfName } from '@/lib/shelf-name';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -216,7 +217,7 @@ export default async function ReportPage({ params }: PageProps<'/count/[id]/repo
   const locs = new Map<string, string>();
   if (locIds.length) {
     const { data } = await supabase.from('locations').select('id, code').in('id', locIds);
-    for (const l of data ?? []) locs.set(l.id, l.code);
+    for (const l of data ?? []) locs.set(l.id, shelfName(stocktake.branch, l.code));
   }
 
   const list = [...rows.entries()].map(([pid, r]) => ({
@@ -585,7 +586,7 @@ export default async function ReportPage({ params }: PageProps<'/count/[id]/repo
               <li key={z.id} className="border-t border-rule/60 py-1.5">
                 <div className="flex justify-between gap-2">
                   <span>
-                    <b>{z.locations?.code}</b> ·{' '}
+                    <b>{shelfName(stocktake.branch, z.locations?.code)}</b> ·{' '}
                     {z.user_profiles?.full_name ?? z.user_profiles?.email}
                   </span>
                   <span className={z.status === 'done' ? 'text-match' : 'text-review'}>

@@ -11,9 +11,12 @@ const label = (photos: number, videos: number) =>
 export function ShelfMediaLinks({
   stocktakeId,
   shelves,
+  compact = false,
 }: {
   stocktakeId: string;
   shelves: { id: string; code: string; photos: number; videos: number }[];
+  /** Only the number (a table's narrow column). */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState<{ title: string; items: LightboxItem[] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -34,7 +37,11 @@ export function ShelfMediaLinks({
           }}
           className="whitespace-nowrap text-[#2b6cb0] underline print:text-black print:no-underline"
         >
-          {busy === sh.id ? '…' : `📷 ${sh.code} · ${label(sh.photos, sh.videos)}`}
+          {busy === sh.id
+            ? '…'
+            : compact
+              ? `📷 ${sh.photos + sh.videos}`
+              : `📷 ${sh.code} · ${label(sh.photos, sh.videos)}`}
         </button>
       ))}
       {open && <Lightbox items={open.items} title={open.title} onClose={() => setOpen(null)} />}

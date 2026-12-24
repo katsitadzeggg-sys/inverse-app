@@ -135,7 +135,12 @@ export default function CountPanel({
   // A product that came with only its code: the counter may give it a name.
   const [fixName, setFixName] = useState('');
   // Book quantity per product on this shelf (empty when the manager hides it).
-  const [book, setBook] = useState<Record<string, number>>({});
+  const [book, setBook] = useState<{
+    shelf: Record<string, number>;
+    whole: Record<string, number>;
+  }>({ shelf: {}, whole: {} });
+  const bookOf = (id: string) => book.shelf[id] ?? book.whole[id];
+  const bookWord = (id: string) => (book.shelf[id] != null ? 'სიით' : 'ნაშთი მთელ საწყობში');
   const [groups, setGroups] = useState<string[]>([]);
   useEffect(() => {
     productGroups()
@@ -857,10 +862,10 @@ export default function CountPanel({
         </p>
         <p className="text-sm leading-tight text-white/70">
           {product.barcode ?? product.sku} · {unitLabel(product.unit)}
-          {book[product.id] != null && (
+          {bookOf(product.id) != null && (
             <>
               {' '}
-              · სიით: <b className="text-white">{book[product.id]}</b>
+              · {bookWord(product.id)}: <b className="text-white">{bookOf(product.id)}</b>
             </>
           )}
         </p>
@@ -1062,8 +1067,10 @@ export default function CountPanel({
                           {p ? (noName(p) ? (p.barcode ?? p.sku) : p.name) : '…'}
                         </span>
                         <b className="text-match tabular-nums">{q}</b>
-                        {book[id] != null && (
-                          <span className="text-xs text-ink-faint tabular-nums">/ {book[id]}</span>
+                        {bookOf(id) != null && (
+                          <span className="text-xs text-ink-faint tabular-nums">
+                            / {bookOf(id)}
+                          </span>
                         )}
                         <span className="text-xs">✏</span>
                       </button>
@@ -1183,7 +1190,12 @@ export default function CountPanel({
                 {noName(product) ? 'დასახელება არ აქვს' : product.name}
                 <span className="block text-sm font-normal text-ink-faint">
                   {product.barcode ?? product.sku} · {unitLabel(product.unit)}
-                  {book[product.id] != null && <> · სიით: {book[product.id]}</>}
+                  {bookOf(product.id) != null && (
+                    <>
+                      {' '}
+                      · {bookWord(product.id)}: {bookOf(product.id)}
+                    </>
+                  )}
                 </span>
               </p>
             )}

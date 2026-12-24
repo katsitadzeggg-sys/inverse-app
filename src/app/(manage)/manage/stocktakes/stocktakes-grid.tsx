@@ -135,7 +135,14 @@ export default function StocktakesGrid({
           if (!d) return null;
           return (
             <span className="flex w-full min-w-0 flex-col justify-center leading-tight">
-              <span className="truncate text-[15px] font-semibold text-ink">{d.warehouse}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-[15px] font-semibold text-ink">{d.warehouse}</span>
+                {d.kind === 'assets' && !assetsOnly && (
+                  <span className="shrink-0 rounded-full bg-[#dbe7fb] px-2 py-0.5 text-[11px] font-semibold text-[#1e4f9c]">
+                    🏷 ძირ. საშუალებები
+                  </span>
+                )}
+              </span>
               <span className="truncate text-xs text-ink-faint">
                 <span className="font-medium text-[#155c39]">{d.number}</span>
                 {d.cycleCode && <span> · {d.cycleCode}</span>}
@@ -288,6 +295,14 @@ export default function StocktakesGrid({
               cellRenderer: (p: ICellRendererParams<StRow>) => {
                 const d = p.data;
                 if (!d) return null;
+                if (d.kind === 'assets')
+                  return (
+                    <Two
+                      className="items-end tabular-nums"
+                      top={`${d.shelves} ოთახი`}
+                      sub={`ჩაწერილი ${d.assets?.written ?? 0} / ${d.assets?.reg ?? 0}`}
+                    />
+                  );
                 return (
                   <Two
                     className="items-end tabular-nums"
@@ -310,7 +325,7 @@ export default function StocktakesGrid({
               comparator: (a, b, x, y) => a - b || (x.data?.plusQty ?? 0) - (y.data?.plusQty ?? 0),
               cellRenderer: (p: ICellRendererParams<StRow>) => {
                 const d = p.data;
-                if (!d) return <span className="text-ink-faint">—</span>;
+                if (!d || d.kind === 'assets') return <span className="text-ink-faint">—</span>;
                 return (
                   <span className="flex flex-col items-end justify-center whitespace-nowrap leading-tight tabular-nums">
                     <span
@@ -405,7 +420,9 @@ export default function StocktakesGrid({
       height={Math.min(860, 140 + rows.length * 118)}
       rowHeight={118}
       // Each warehouse is a card of its own, with a gap between (globals.css).
-      rowClass={(p) => (p.data?.status === 'closed' ? 'row-card row-card-closed' : 'row-card')}
+      rowClass={(p) =>
+        `row-card${p.data?.status === 'closed' ? ' row-card-closed' : ''}${p.data?.kind === 'assets' ? ' row-card-assets' : ''}`
+      }
       rowHref={(r) => (r.id ? `/manage/${r.id}` : null)}
     />
   );

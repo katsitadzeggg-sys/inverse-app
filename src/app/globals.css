@@ -1064,11 +1064,23 @@ select:focus {
   position: absolute;
   inset: 5px 0;
   border: 1px solid var(--color-rule-strong);
-  border-left: 6px solid var(--color-accent);
+  /* In progress: yellow; closed: green (Giorgi, 24.12). */
+  border-left: 6px solid #eab308;
   border-radius: 14px;
   background: none;
   pointer-events: none;
 }
 .ag-row.row-card-closed::after {
-  border-left-color: var(--color-ink-faint);
+  border-left-color: #1f7a4d;
+}
+/* Fixed assets: blue, so they are not taken for a warehouse's stock. */
+.ag-row.row-card-assets {
+  background-color: color-mix(in srgb, #3b82f6 12%, var(--color-paper));
+}
+.ag-row.row-card-assets::after {
+  border-color: #9dbdf0;
+  border-left-color: #eab308;
+}
+.ag-row.row-card-assets.row-card-closed::after {
+  border-left-color: #1f7a4d;
 }

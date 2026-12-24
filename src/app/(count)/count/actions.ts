@@ -1,5 +1,6 @@
 'use server';
 
+import { shelfName } from '@/lib/shelf-name';
 import { revalidatePath } from 'next/cache';
 import { redirect, RedirectType } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -1781,7 +1782,9 @@ export async function mediaForExport(
   const supabase = await createClient();
   let q = supabase
     .from('stocktake_media')
-    .select('path, kind, poster_path, created_at, locations (code), asset_checks (inv_no)')
+    .select(
+      'path, kind, poster_path, created_at, locations (code), asset_checks (inv_no), stocktakes (branch)',
+    )
     .eq('stocktake_id', stocktakeId)
     .order('created_at');
   if (shelf !== 'all') q = q.eq('location_id', shelf);
@@ -1794,6 +1797,7 @@ export async function mediaForExport(
       created_at: string;
       locations: { code: string } | null;
       asset_checks: { inv_no: string } | null;
+      stocktakes: { branch: string | null } | null;
     }[]
   >();
   const counters = new Map<string, number>();
@@ -1807,10 +1811,11 @@ export async function mediaForExport(
   const files = await Promise.all(
     rows.map(async (m) => {
       // Fixed assets: one folder per inventory number; otherwise per shelf.
-      const folder = (m.asset_checks?.inv_no ?? m.locations?.code ?? 'თარო').replace(
-        /[\\/:*?"<>|]/g,
-        '_',
-      );
+      const folder = (
+        m.asset_checks?.inv_no ||
+        shelfName(m.stocktakes?.branch, m.locations?.code) ||
+        'თარო'
+      ).replace(/[\\/:*?"<>|]/g, '_');
       const n = (counters.get(folder) ?? 0) + 1;
       counters.set(folder, n);
       const ext = m.path.split('.').pop() ?? (m.kind === 'video' ? 'mp4' : 'jpg');
@@ -2063,23 +2068,25 @@ export async function shelfCodeList(): Promise<string[]> {
   return out;
 }
 
-/** Book quantity per product on this shelf — empty when the stocktake hides the book. */
+/**
+ * The balance for the counter of this shelf — empty while it is hidden (the
+ * stocktake's switch or the employee's own). `whole`: the balance has no shelf
+ * for the product, the figure is the whole warehouse's.
+ */
 export async function shelfBook(
   stocktakeId: string,
   locationId: string,
-): Promise<Record<string, number>> {
+): Promise<{ shelf: Record<string, number>; whole: Record<string, number> }> {
+  const none = { shelf: {}, whole: {} };
   const session = await requireSession();
   const supabase = await createClient();
   // A second count is blind: no book.
-  if (await secondOpen(supabase, stocktakeId, locationId, session.userId)) return {};
-  const { data } = await supabase.rpc('shelf_book', {
+  if (await secondOpen(supabase, stocktakeId, locationId, session.userId)) return none;
+  const { data } = await supabase.rpc('count_book', {
     p_stocktake: stocktakeId,
     p_location: locationId,
   });
-  const out: Record<string, number> = {};
-  for (const r of (data ?? []) as { product_id: string; qty: number }[])
-    out[r.product_id] = Number(r.qty);
-  return out;
+  return { ...none, ...(data as Partial<typeof none> | null) };
 }
 
 /**
@@ -2183,8 +2190,19 @@ export async function setShowBook(stocktakeId: string, show: boolean): Promise<v
   const session = await requireSession();
   if (!isManager(session.profile.role)) return;
   const supabase = await createClient();
-  await supabase.from('stocktakes').update({ show_book: show }).eq('id', stocktakeId);
-  revalidatePath(`/manage/${stocktakeId}`);
+  // One switch for the warehouse's count: the first count and its missed and
+  // re-check forms together (0104; Giorgi, 24.12).
+  const { data: st } = await supabase
+    .from('stocktakes')
+    .select('cycle_id, kind')
+    .eq('id', stocktakeId)
+    .maybeSingle<{ cycle_id: string | null; kind: string }>();
+  if (!st) return;
+  const change = supabase.from('stocktakes').update({ show_book: show });
+  await (st.cycle_id
+    ? change.eq('cycle_id', st.cycle_id).eq('kind', st.kind)
+    : change.eq('id', stocktakeId));
+  revalidatePath('/manage/[id]', 'page');
 }
 
 /** The stocktake's count date (printed on the act), changed by a manager. */

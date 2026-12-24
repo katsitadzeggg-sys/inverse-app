@@ -1,3 +1,4 @@
+import { shelfName } from '@/lib/shelf-name';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -32,7 +33,11 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
   if (st.kind === 'assets')
     return <AssetsActView supabase={supabase} st={st} onlyDiff={onlyDiff} />;
 
-  const { lines: all, hasCost, totals: t, left, final } = await stockActData(supabase, id);
+  const { lines: act, hasCost, totals: t, left, final } = await stockActData(supabase, id);
+  const all = act.map((l) => ({
+    ...l,
+    shelves: l.shelves.map((s) => ({ ...s, code: shelfName(st.branch, s.code) })),
+  }));
   const diffCount = all.filter((l) => l.diff !== 0).length;
   const lines = onlyDiff ? all.filter((l) => l.diff !== 0) : all;
   const date = new Date(st.count_date).toLocaleDateString('ka-GE');
