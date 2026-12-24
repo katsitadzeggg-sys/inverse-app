@@ -124,7 +124,7 @@ export default function StocktakesGrid({
         headerName: assetsOnly ? 'ობიექტი / ინვენტარიზაცია' : 'საწყობი / ინვენტარიზაცია',
         field: 'number',
         flex: 1.8,
-        minWidth: 240,
+        minWidth: 225,
         filterValueGetter: (p) =>
           `${p.data?.number ?? ''} ${p.data?.warehouse ?? ''} ${(p.data?.forms ?? []).map((f) => f.number).join(' ')}`,
         getQuickFilterText: (p) =>
@@ -183,7 +183,7 @@ export default function StocktakesGrid({
         headerName: 'გაიხსნა / დაიხურა',
         field: 'opened',
         flex: 1,
-        minWidth: 110,
+        minWidth: 135,
         filter: 'agDateColumnFilter',
         filterParams: {
           comparator: (d: Date, v: string) => {
@@ -318,7 +318,7 @@ export default function StocktakesGrid({
               headerName: 'მეტობა / დანაკლისი',
               field: 'plusSum',
               flex: 1.1,
-              minWidth: 150,
+              minWidth: 135,
               type: 'numericColumn',
               filter: 'agNumberColumnFilter',
               comparator: (a, b, x, y) => a - b || (x.data?.plusQty ?? 0) - (y.data?.plusQty ?? 0),
@@ -402,7 +402,7 @@ export default function StocktakesGrid({
         headerName: '',
         colId: 'actions',
         flex: 0.8,
-        minWidth: 190,
+        minWidth: 170,
         sortable: false,
         filter: false,
         cellRenderer: Actions,
