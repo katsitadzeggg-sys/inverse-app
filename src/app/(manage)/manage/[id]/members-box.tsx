@@ -13,28 +13,54 @@ export default function MembersBox({
   stocktakeId,
   team,
   members,
+  compact = false,
 }: {
   stocktakeId: string;
   team: Person[];
   members: string[];
+  /** One button among the others; the list opens under it. */
+  compact?: boolean;
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set(members));
   const [saved, setSaved] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const counters = team.filter((p) => p.role !== 'owner' && p.role !== 'admin');
 
+  const names = counters
+    .filter((p) => picked.has(p.id))
+    .map((p) => p.name)
+    .join(', ');
+
   return (
-    <details className="rounded-xl border border-rule/70 px-4 py-2.5">
-      <summary className="cursor-pointer text-sm font-semibold">
-        👥 ვინ ითვლის აქ:{' '}
-        {picked.size
-          ? counters
-              .filter((p) => picked.has(p.id))
-              .map((p) => p.name)
-              .join(', ')
-          : 'მთელი გუნდი'}
+    <details
+      className={compact ? 'group relative' : 'rounded-xl border border-rule/70 px-4 py-2.5'}
+    >
+      <summary
+        className={
+          compact
+            ? 'flex w-full cursor-pointer list-none items-center justify-center gap-1.5 rounded-full border border-rule-strong bg-paper px-4 py-2 text-sm font-medium text-ink transition hover:border-[#1f7a4d] hover:text-[#155c39] [&::-webkit-details-marker]:hidden'
+            : 'cursor-pointer text-sm font-semibold'
+        }
+        title={compact ? `ვინ ითვლის აქ: ${names || 'მთელი გუნდი'}` : undefined}
+      >
+        {compact ? (
+          <>
+            <span className="truncate">
+              👥 {picked.size ? `ითვლის ${picked.size}` : 'მთელი გუნდი'}
+            </span>
+            <span className="text-xs text-ink-faint transition group-open:rotate-180">▾</span>
+          </>
+        ) : (
+          <>👥 ვინ ითვლის აქ: {names || 'მთელი გუნდი'}</>
+        )}
       </summary>
-      <div className="mt-3 grid gap-2">
+      <div
+        className={
+          compact
+            ? 'absolute right-0 top-full z-30 mt-2 grid max-h-[60vh] w-80 max-w-[85vw] gap-2 overflow-auto rounded-2xl border border-rule-strong bg-paper p-4 shadow-xl'
+            : 'mt-3 grid gap-2'
+        }
+      >
         <p className="text-xs text-ink-faint">
           მონიშნულები ხედავენ და ითვლიან მხოლოდ ამ საწყობში. არავინ მონიშნული — ყველა თანამშრომელი.
           მენეჯერს ყოველთვის შეუძლია.

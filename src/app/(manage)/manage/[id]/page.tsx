@@ -11,6 +11,7 @@ import { requireSession } from '@/lib/session';
 import type { Stocktake, StocktakeZone } from '@/types/database';
 import { mapsLink } from '@/lib/geo';
 import { setShowBook, setStocktakeArchived, setStocktakeStatus } from '@/app/(count)/count/actions';
+import ButtonGroup from './button-group';
 import ExportBox from './export-box';
 import CountDate from './count-date';
 import MembersBox from './members-box';
@@ -150,6 +151,40 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
   const main =
     'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1f7a4d] px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#155c39]';
 
+  const members = (compact: boolean) => (
+    <MembersBox
+      stocktakeId={id}
+      team={(teamRows ?? []).map((p) => ({ id: p.id, name: p.full_name || p.email, role: p.role }))}
+      members={(memberRows ?? []).map((m) => m.user_id)}
+      compact={compact}
+    />
+  );
+  // Stock: the pages of this stocktake, two rows of three (Giorgi, 24.12).
+  const pages =
+    st.kind === 'assets' ? null : (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Link href={`/count/${id}/report`} className={main}>
+          {st.kind === 'expiry' ? '📊 სხვაობები / ვადები' : '📊 სხვაობები'}
+        </Link>
+        <Link href={`/count/${id}/book`} className={btn}>
+          📄 ნაშთი
+        </Link>
+        {st.status !== 'closed' && (
+          <Link href={`/count/${id}?m=stock`} className={btn}>
+            📱 დათვლაში შესვლა
+          </Link>
+        )}
+        <Link href={`/manage/${id}/act`} className={btn}>
+          🖨 აქტი
+        </Link>
+        {/* The app's own map: shelves, what is left to count, what to re-check. */}
+        <Link href={`/manage/${id}/map?view=3d`} className={btn}>
+          🏗 3D რუკა
+        </Link>
+        {st.status !== 'closed' && members(true)}
+      </div>
+    );
+
   return (
     <div className="grid gap-3">
       {/* Header: back, name; below it number · date · cycle · address; the book switch right. */}
@@ -226,7 +261,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
         </div>
       </TopbarSlot>
 
-      {st.kind === 'assets' ? (
+      {st.kind === 'assets' && (
         <div className="flex flex-wrap items-center gap-2">
           {st.status !== 'closed' && (
             <Link href={`/count/${id}?m=assets`} className={btn}>
@@ -240,26 +275,10 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
             </b>
           </span>
         </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Link href={`/count/${id}/report`} className={main}>
-            {st.kind === 'expiry' ? '📊 სხვაობები / ვადები' : '📊 სხვაობები'}
-          </Link>
-          <Link href={`/count/${id}/book`} className={btn}>
-            📄 ნაშთი
-          </Link>
-          {st.status !== 'closed' && (
-            <Link href={`/count/${id}?m=stock`} className={btn}>
-              📱 დათვლაში შესვლა
-            </Link>
-          )}
-          <Link href={`/manage/${id}/act`} className={btn}>
-            🖨 აქტი
-          </Link>
-          {/* The app's own map: shelves, what is left to count, what to re-check. */}
-          <Link href={`/manage/${id}/map?view=3d`} className={btn}>
-            🏗 3D რუკა
-          </Link>
+      )}
+      {pages && list.length === 0 && (
+        <div className="w-fit">
+          <ButtonGroup title="ინვენტარიზაცია">{pages}</ButtonGroup>
         </div>
       )}
 
@@ -310,24 +329,14 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
         />
       )}
 
-      {st.status !== 'closed' && (
-        <MembersBox
-          stocktakeId={id}
-          team={(teamRows ?? []).map((p) => ({
-            id: p.id,
-            name: p.full_name || p.email,
-            role: p.role,
-          }))}
-          members={(memberRows ?? []).map((m) => m.user_id)}
-        />
-      )}
+      {st.kind === 'assets' && st.status !== 'closed' && members(false)}
 
-      {list.length > 0 && (
+      {st.kind === 'assets' && list.length > 0 && (
         <ExportBox
           stocktakeId={id}
           number={st.number}
           shelves={list.map((z) => ({ id: z.location_id, code: z.locations?.code ?? '' }))}
-          rooms={st.kind === 'assets'}
+          rooms
         />
       )}
 
@@ -360,6 +369,7 @@ export default async function ManageStocktake({ params }: PageProps<'/manage/[id
           hasCost={balance.hasCost}
           fileName={st.number}
           ai={aiLines}
+          pages={pages}
         />
       )}
 

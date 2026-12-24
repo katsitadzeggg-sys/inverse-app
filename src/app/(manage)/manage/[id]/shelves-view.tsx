@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { ActLine } from '@/lib/stock-act';
+import ButtonGroup from './button-group';
+import ExportBox from './export-box';
 import LinesGrid, { type AiLine } from './lines-grid';
 
 /** One shelf of the stocktake, as the manager's first level. */
@@ -37,6 +39,7 @@ export default function ShelvesView({
   hasCost,
   fileName,
   ai,
+  pages,
 }: {
   id: string;
   shelves: ShelfRow[];
@@ -44,6 +47,8 @@ export default function ShelvesView({
   hasCost: boolean;
   fileName: string;
   ai: Record<string, AiLine>;
+  /** The buttons of the stocktake's pages (differences, book, act…). */
+  pages: React.ReactNode;
 }) {
   const [mode, setMode] = useState<'shelves' | 'all'>('shelves');
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -119,8 +124,8 @@ export default function ShelvesView({
     });
 
   const tab = (on: boolean) =>
-    `rounded-full border px-3 py-1.5 text-sm font-medium ${
-      on ? 'border-[#1f7a4d] bg-[#1f7a4d] text-white' : 'border-rule-strong hover:bg-ink/5'
+    `rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
+      on ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-ink/5'
     }`;
   const totals = shelves.reduce(
     (t, s) => ({ entries: t.entries + s.entries, qty: t.qty + s.qty, diffs: t.diffs + s.diffs }),
@@ -128,30 +133,48 @@ export default function ShelvesView({
   );
 
   return (
-    <section className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <section className="@container grid gap-2">
+      {/* What opens the stocktake's pages on the left; downloads and the view on the right. */}
+      <div className="grid gap-3 @min-[1080px]:grid-cols-[auto_auto] @min-[1080px]:justify-between">
+        <ButtonGroup title="ინვენტარიზაცია">{pages}</ButtonGroup>
+        <ButtonGroup title="ჩამოტვირთვა და ხედი">
+          <ExportBox
+            stocktakeId={id}
+            number={fileName}
+            shelves={shelves.map((s) => ({ id: s.locationId, code: s.code }))}
+            view={
+              <span className="inline-flex rounded-full border border-ink/40 bg-paper p-0.5">
+                <button
+                  type="button"
+                  aria-pressed={mode === 'shelves'}
+                  className={tab(mode === 'shelves')}
+                  onClick={() => setMode('shelves')}
+                >
+                  🗂 თაროებით ({shelves.length})
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === 'all'}
+                  className={tab(mode === 'all')}
+                  onClick={() => setMode('all')}
+                  title={`${lines.length} პოზიცია`}
+                >
+                  📋 სრული სია ({lines.length})
+                </button>
+              </span>
+            }
+          />
+        </ButtonGroup>
+      </div>
+      {mode === 'shelves' && shelves.length > 1 && (
         <button
           type="button"
-          className={tab(mode === 'shelves')}
-          onClick={() => setMode('shelves')}
+          className="justify-self-end text-xs text-ink-soft underline"
+          onClick={() => setOpen(open.size ? new Set() : new Set(shelves.map((s) => s.locationId)))}
         >
-          🗂 თაროებით ({shelves.length})
+          {open.size ? 'ყველას დახურვა' : 'ყველას გახსნა'}
         </button>
-        <button type="button" className={tab(mode === 'all')} onClick={() => setMode('all')}>
-          📋 სრული სია ({lines.length} პოზიცია)
-        </button>
-        {mode === 'shelves' && shelves.length > 1 && (
-          <button
-            type="button"
-            className="ml-auto text-xs text-ink-soft underline"
-            onClick={() =>
-              setOpen(open.size ? new Set() : new Set(shelves.map((s) => s.locationId)))
-            }
-          >
-            {open.size ? 'ყველას დახურვა' : 'ყველას გახსნა'}
-          </button>
-        )}
-      </div>
+      )}
 
       {mode === 'all' ? (
         lines.length ? (
