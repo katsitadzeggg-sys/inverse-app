@@ -1,4 +1,4 @@
--- 0111 — „today“ is the day in Tbilisi (NOT APPLIED: waits for Giorgi's „კი“).
+-- 0111 — „today“ is the day in Tbilisi (applied 26.12, Giorgi: „კი გაუშვი“).
 --
 -- The database's own day is UTC, so between 00:00 and 04:00 a count and an
 -- import into „ქონება“ were dated yesterday.
