@@ -21,6 +21,8 @@ export type PropertyAsset = {
   lng: number | null;
   note: string | null;
   photos: string[];
+  /** Cancelled photos (own or from the count): kept, not shown. */
+  photos_off: string[];
   value: number | null;
   residual: number;
   start_on: string | null;
@@ -55,7 +57,7 @@ export type PropertyLease = {
 };
 
 export const ASSET_COLS =
-  'id, inv_no, name, kind, category, group_name, condition, place, responsible, serial, cadastral, area, lat, lng, note, photos, value, residual, start_on, life_months, depreciable, out_on, source_check';
+  'id, inv_no, name, kind, category, group_name, condition, place, responsible, serial, cadastral, area, lat, lng, note, photos, photos_off, value, residual, start_on, life_months, depreciable, out_on, source_check';
 
 /** The section exists only for companies that have it switched on. */
 export async function propertySession() {
