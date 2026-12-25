@@ -34,6 +34,7 @@ export default async function CountLayout({ children }: LayoutProps<'/'>) {
   return (
     <div
       data-app={app}
+      data-count
       data-desk={chrome ? '' : undefined}
       className="theme-light min-h-dvh bg-paper"
     >

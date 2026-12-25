@@ -369,7 +369,7 @@ export async function saveAssetCheck(
     .eq('stocktake_id', stocktakeId)
     .eq('inv_no', inv)
     .maybeSingle<{ id: string }>();
-  const res = existing
+  let res = existing
     ? await supabase
         .from('asset_checks')
         .update(row)
@@ -381,6 +381,17 @@ export async function saveAssetCheck(
         .insert({ ...row, counter_id: session.userId })
         .select('id')
         .single<{ id: string }>();
+  // Sent twice (the first answer was lost, or a double tap): one number is one
+  // row in a stocktake, so the second save updates the first.
+  if (!existing && res.error?.code === '23505')
+    res = await supabase
+      .from('asset_checks')
+      .update(row)
+      .eq('stocktake_id', stocktakeId)
+      .eq('inv_no', inv)
+      .eq('counter_id', session.userId)
+      .select('id')
+      .single<{ id: string }>();
   if (res.error) {
     return {
       error: res.error.message.includes('closed')
