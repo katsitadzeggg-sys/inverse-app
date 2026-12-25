@@ -46,6 +46,7 @@ const cellNum = (v: unknown): number | null => {
 function Bulk({ rows, counts }: { rows: RegisterRow[]; counts: Count[] }) {
   const { state, setState, pending, run } = useRun();
   const [count, setCount] = useState('');
+  const [ask, setAsk] = useState<{ fd: FormData; n: number; text: string } | null>(null);
   const groups = [...new Set(rows.map((r) => r.group_name ?? ''))].sort((a, b) =>
     a.localeCompare(b, 'ka'),
   );
@@ -130,8 +131,16 @@ function Bulk({ rows, counts }: { rows: RegisterRow[]; counts: Count[] }) {
         onSubmit={(e) => {
           e.preventDefault();
           const fd = new FormData(e.currentTarget);
-          run(() => groupCategory(fd));
+          const group = String(fd.get('group') ?? '');
+          setState({});
+          setAsk({
+            fd,
+            // Same rows as property_group_category: the group, without those that left.
+            n: rows.filter((r) => !r.out_on && (r.group_name ?? '') === group).length,
+            text: `${group || 'ჯგუფის გარეშე'} → ${categoryOf(String(fd.get('category'))).label}`,
+          });
         }}
+        onChange={() => setAsk(null)}
         className="grid gap-2 border-t border-rule pt-5"
       >
         <p className="font-semibold">2. სახე და ვადა მთელ ჯგუფს</p>
@@ -153,6 +162,28 @@ function Bulk({ rows, counts }: { rows: RegisterRow[]; counts: Count[] }) {
         <Button type="submit" disabled={pending || !rows.length}>
           მინიჭება
         </Button>
+        {ask && (
+          <div className="grid gap-2 rounded-xl border border-mismatch/50 p-3 text-sm">
+            <p>
+              <b>{ask.n}</b> აქტივს სახე და ვადა შეეცვლება: {ask.text}. გავაგრძელო?
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                disabled={pending || !ask.n}
+                onClick={() => {
+                  setAsk(null);
+                  run(() => groupCategory(ask.fd));
+                }}
+              >
+                კი
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setAsk(null)}>
+                არა
+              </Button>
+            </div>
+          </div>
+        )}
       </form>
       <section className="grid gap-2 border-t border-rule pt-5">
         <p className="font-semibold">3. შეფასება Excel-ით</p>
