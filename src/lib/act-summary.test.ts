@@ -35,3 +35,30 @@ test('the text repeats the table: SKUs, units, surplus, shortage, dates', () => 
     'ნაშთი აღრიცხვით: 1 240,00 ₾, ფაქტობრივად: 1 250,00 ₾. 1 SKU-ს სხვაობას ფასი არ აქვს და თანხაში არ შედის.',
   ]);
 });
+
+test('re-checked products are named', () => {
+  const l = { ...(line(5, 5, 1) as object), first: 4 } as never;
+  const s = actSummary(
+    {
+      lines: [l],
+      totals: {
+        book: 5,
+        counted: 5,
+        diff: 0,
+        plus: 0,
+        minus: 0,
+        bookSum: 5,
+        countedSum: 5,
+        plusSum: 0,
+        minusSum: 0,
+      },
+      hasCost: false,
+      team: [],
+      left: { qty: 0, sum: 0, shelves: 0, skus: 0 },
+      final: true,
+      forms: [],
+    },
+    { from: null, to: null, shelvesDone: 1, shelvesOpen: 0 },
+  );
+  assert.ok(s.includes('გადამოწმდა 1 SKU: მათზე აღებულია მეორე დათვლის შედეგი.'));
+});

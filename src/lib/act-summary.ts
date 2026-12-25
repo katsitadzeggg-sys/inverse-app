@@ -84,6 +84,8 @@ export function actSummary(
     `აღიწერა ${q(w.shelvesDone)} თარო. დაითვალა ${q(counted.length)} SKU, სულ ${q(t.counted)} ერთეული.` +
       (missed ? ` აქედან ${q(missed)} SKU გამორჩენილების ფორმით.` : ''),
   );
+  const again = lines.filter((l) => l.first != null).length;
+  if (again) out.push(`გადამოწმდა ${q(again)} SKU: მათზე აღებულია მეორე დათვლის შედეგი.`);
   out.push(
     `სააღრიცხვო ნაშთს დაემთხვა ${q(lines.length - plus.length - minus.length)} SKU. ` +
       `მეტობა: ${q(plus.length)} SKU, ${q(t.plus)} ერთეული${d.hasCost ? `, ${gel(t.plusSum)}` : ''}. ` +

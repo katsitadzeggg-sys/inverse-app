@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
+import { stockActData } from '@/lib/stock-act';
 import type { Stocktake } from '@/types/database';
 import { EXPIRY_LABEL, expiryStatus, fmtDate, type ExpiryStatus } from '@/lib/expiry';
 
@@ -160,6 +161,15 @@ export default async function ReportPage({ params }: PageProps<'/count/[id]/repo
     r.counted += Number(e.quantity);
     rows.set(e.product_id, r);
   }
+
+  // Missed forms and the re-check are part of the count: the act's own figures.
+  if (stocktake.kind === 'stock')
+    for (const l of (await stockActData(supabase, id, { marks: false })).lines)
+      if (l.productId) {
+        const r = rows.get(l.productId) ?? { book: 0, counted: 0, cost: l.cost };
+        r.counted = l.counted;
+        rows.set(l.productId, r);
+      }
 
   const ids = [...rows.keys(), ...checks.map((c) => c.product_id)];
   const names = new Map<string, { name: string; sku: string; group: string }>();
