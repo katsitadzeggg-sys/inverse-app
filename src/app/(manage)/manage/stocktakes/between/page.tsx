@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { FEATURES } from '@/lib/features';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { stockActData } from '@/lib/stock-act';
@@ -14,6 +16,7 @@ export const maxDuration = 60;
  * products in each of those warehouses. RLS: own company only.
  */
 export default async function BetweenPage() {
+  if (!FEATURES.betweenWarehouses) notFound();
   await requireSession();
   const supabase = await createClient();
   const { data } = await supabase

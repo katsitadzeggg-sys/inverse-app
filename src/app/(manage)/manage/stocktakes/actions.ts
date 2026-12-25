@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
+import { FEATURES } from '@/lib/features';
 
 /**
  * A form of a warehouse: a stocktake with only its "missed" products (counted
@@ -32,6 +33,7 @@ export async function openSharedReview(
   stocktakes: string[],
   products: string[],
 ): Promise<{ error: string }> {
+  if (!FEATURES.betweenWarehouses) return { error: 'ეს ფუნქცია შეჩერებულია.' };
   const { profile } = await requireSession();
   if (profile.role !== 'owner' && profile.role !== 'admin')
     return { error: 'ფორმას მხოლოდ მფლობელი ან ადმინი ქმნის.' };

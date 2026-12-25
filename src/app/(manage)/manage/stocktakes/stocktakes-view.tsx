@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { FEATURES } from '@/lib/features';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
@@ -229,7 +230,7 @@ export default async function StocktakesView({
               {t.label}
             </Link>
           ))}
-          {!archived && openWarehouses > 1 && (
+          {FEATURES.betweenWarehouses && !archived && openWarehouses > 1 && (
             <Link
               href="/manage/stocktakes/between"
               className="rounded-control border border-rule-strong px-3 py-2 text-sm font-medium"
