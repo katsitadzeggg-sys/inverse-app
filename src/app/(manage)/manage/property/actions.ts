@@ -92,6 +92,38 @@ export async function setPhotos(id: string, paths: string[]): Promise<FormState>
   return error ? { error: propertyError(error.message) } : done('✓ ფოტო დაემატა');
 }
 
+/** Cancel a wrong photo, or bring it back. The file stays; the count is not touched. */
+export async function cancelPhoto(id: string, path: string, off: boolean): Promise<FormState> {
+  const m = await manager();
+  if (!m) return NO;
+  if (!UUID.test(id)) return { error: 'ფოტო ვერ ვიპოვე.' };
+  const { data: a } = await m.supabase
+    .from('property_assets')
+    .select('photos, photos_off, source_check')
+    .eq('id', id)
+    .eq('company_id', m.company.id)
+    .maybeSingle<{ photos: string[]; photos_off: string[]; source_check: string | null }>();
+  if (!a) return { error: 'ფოტო ვერ ვიპოვე.' };
+  let mine = a.photos.includes(path);
+  if (!mine && a.source_check) {
+    const { data } = await m.supabase
+      .from('stocktake_media')
+      .select('path')
+      .eq('asset_check_id', a.source_check)
+      .eq('path', path)
+      .limit(1);
+    mine = !!data?.length;
+  }
+  if (!mine) return { error: 'ფოტო ვერ ვიპოვე.' };
+  const rest = a.photos_off.filter((p) => p !== path);
+  const { error } = await m.supabase
+    .from('property_assets')
+    .update({ photos_off: off ? [...rest, path] : rest })
+    .eq('id', id);
+  if (error) return { error: propertyError(error.message) };
+  return done(off ? '✓ ფოტო გაუქმდა, ისტორიაში რჩება' : '✓ ფოტო დაბრუნდა');
+}
+
 async function call(fn: string, args: Record<string, unknown>, notice: string): Promise<FormState> {
   const m = await manager();
   if (!m) return NO;

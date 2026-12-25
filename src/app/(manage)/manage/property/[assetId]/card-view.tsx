@@ -17,12 +17,12 @@ import {
   leaseState,
   rentDue,
 } from '@/lib/property';
-import { addEvent, addLease, cancelEvent, endLease, setPhotos } from '../actions';
+import { addEvent, addLease, cancelEvent, cancelPhoto, endLease, setPhotos } from '../actions';
 import AssetForm from '../asset-form';
 import { Result, Sure, useRun } from '../bits';
 import type { PropertyAsset, PropertyEvent, PropertyLease } from '../load';
 
-export type Photo = { url: string };
+export type Photo = { url: string; path: string; off: boolean };
 export type AccrualLine = {
   period_from: string;
   period_to: string;
@@ -41,6 +41,8 @@ function Photos({
 }) {
   const { state, setState, pending, run } = useRun();
   const [busy, setBusy] = useState(false);
+  const shown = photos.filter((p) => !p.off);
+  const gone = photos.filter((p) => p.off);
   async function add(files: FileList) {
     setBusy(true);
     try {
@@ -65,17 +67,52 @@ function Photos({
     <Card title="ფოტო">
       <div className="grid gap-3">
         <div className="grid grid-cols-3 gap-2">
-          {photos.map((p) => (
-            <a key={p.url} href={p.url} target="_blank" rel="noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={p.url}
-                alt={asset.name}
-                className="aspect-square w-full rounded-xl object-cover"
+          {shown.map((p) => (
+            <div key={p.path} className="grid gap-1">
+              <a href={p.url} target="_blank" rel="noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={p.url}
+                  alt={asset.name}
+                  className="aspect-square w-full rounded-xl object-cover"
+                />
+              </a>
+              <Sure
+                label="გაუქმება"
+                ask="ნამდვილად?"
+                pending={busy || pending}
+                onYes={() => run(() => cancelPhoto(asset.id, p.path, true))}
               />
-            </a>
+            </div>
           ))}
         </div>
+        {gone.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-ink-soft">
+              გაუქმებული ფოტოები ({gone.length})
+            </summary>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {gone.map((p) => (
+                <div key={p.path} className="grid gap-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={p.url}
+                    alt={`${asset.name} (გაუქმებული)`}
+                    className="aspect-square w-full rounded-xl object-cover opacity-50"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || pending}
+                    onClick={() => run(() => cancelPhoto(asset.id, p.path, false))}
+                    className="text-left text-xs text-[#155c39] hover:underline"
+                  >
+                    დაბრუნება
+                  </button>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
         <label className="cursor-pointer rounded-control border border-rule-strong px-3 py-2 text-center text-sm">
           {busy || pending ? 'იტვირთება…' : '📷 ფოტოს დამატება'}
           <input

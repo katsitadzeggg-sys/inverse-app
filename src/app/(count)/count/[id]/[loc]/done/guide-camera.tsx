@@ -8,6 +8,8 @@ import { sharpness } from '@/lib/sharpness';
  * The counter's shelf camera (Giorgi, 16.12): a green aiming frame — the whole
  * shelf inside it, its label visible — and the frame flashes green when a
  * shot is taken. No recognition here; the photo check reads the shots later.
+ * Fixed assets have no frame, and one frame per shot instead of the sharpest of
+ * four: the big frames made the phone stutter (Giorgi, 26.12).
  * It stays open for the next shot. A blurred or dark shot is said at once.
  */
 export default function GuideCamera({
@@ -16,7 +18,7 @@ export default function GuideCamera({
   onFallback,
   asset = false,
 }: {
-  /** Fixed assets: the item, not a shelf, goes in the frame. */
+  /** Fixed assets: one item, no aiming frame. */
   asset?: boolean;
   onShot: (file: File) => void;
   onClose: () => void;
@@ -73,14 +75,14 @@ export default function GuideCamera({
     onShot(file);
   }
 
-  // Several frames a moment apart; the sharpest one is kept.
+  // Shelves: several frames a moment apart; the sharpest one is kept.
   async function shoot() {
     const v = video.current;
     if (!v || !v.videoWidth || busy) return;
     setBusy(true);
     let best: HTMLCanvasElement | null = null;
     let bestScore = -1;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < (asset ? 1 : 4); i++) {
       if (i) await new Promise((r) => setTimeout(r, 90));
       const c = document.createElement('canvas');
       c.width = v.videoWidth;
@@ -116,12 +118,15 @@ export default function GuideCamera({
         />
         {/* Aiming frame: corner brackets; the whole shelf goes inside. */}
         <div className="pointer-events-none absolute inset-x-[5%] bottom-[12%] top-[14%]">
-          {[
-            'left-0 top-0 border-l-4 border-t-4 rounded-tl-lg',
-            'right-0 top-0 border-r-4 border-t-4 rounded-tr-lg',
-            'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-lg',
-            'bottom-0 right-0 border-b-4 border-r-4 rounded-br-lg',
-          ].map((c) => (
+          {(asset
+            ? []
+            : [
+                'left-0 top-0 border-l-4 border-t-4 rounded-tl-lg',
+                'right-0 top-0 border-r-4 border-t-4 rounded-tr-lg',
+                'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-lg',
+                'bottom-0 right-0 border-b-4 border-r-4 rounded-br-lg',
+              ]
+          ).map((c) => (
             <span key={c} className={`absolute h-12 w-12 ${green} ${c}`} />
           ))}
           {flash > 0 && (
@@ -133,7 +138,7 @@ export default function GuideCamera({
         </div>
         <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 bg-gradient-to-b from-black/75 to-transparent p-3 text-white">
           <p className="text-sm font-semibold leading-snug">
-            {asset ? 'ნივთი მთლიანად ჩარჩოში მოაქციე' : 'მთელი თარო ჩარჩოში მოაქციე'}
+            {asset ? 'ნივთი მთლიანად გადაიღე' : 'მთელი თარო ჩარჩოში მოაქციე'}
             <span className="block text-xs font-normal text-white/80">
               {asset
                 ? 'კოდი / QR ან სერიული ცალკე კადრით'

@@ -61,7 +61,11 @@ export default async function AssetPage({ params }: PageProps<'/manage/property/
   return (
     <CardView
       asset={asset}
-      photos={(signed ?? []).flatMap((s) => (s.signedUrl ? [{ url: s.signedUrl }] : []))}
+      photos={(signed ?? []).flatMap((s) =>
+        s.signedUrl && s.path
+          ? [{ url: s.signedUrl, path: s.path, off: asset.photos_off.includes(s.path) }]
+          : [],
+      )}
       events={events ?? []}
       leases={leases ?? []}
       lines={lines ?? []}
