@@ -16,10 +16,13 @@ export default function ExportBox({
   rooms = false,
   view,
   find,
+  act,
 }: {
   stocktakeId: string;
   number: string;
   shelves: { id: string; code: string }[];
+  /** The act's Excel, given for every shelf: one act, wherever it is taken from. */
+  act?: string;
   /** Fixed assets: rooms, not shelves. */
   rooms?: boolean;
   /** Stock: the by-shelf / full-list switch; the downloads and it make one two-row group. */
@@ -140,8 +143,11 @@ export default function ExportBox({
           📊 Excel
         </button>
       ) : (
-        <a href={`/count/${stocktakeId}/export?shelf=${shelf}`} className={key}>
-          📊 Excel
+        <a
+          href={act && shelf === 'all' ? act : `/count/${stocktakeId}/export?shelf=${shelf}`}
+          className={key}
+        >
+          {act ? (shelf === 'all' ? '📊 აქტი Excel' : '📊 ამ თაროს Excel') : '📊 Excel'}
         </a>
       )}
       <button

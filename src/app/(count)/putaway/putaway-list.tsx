@@ -20,17 +20,19 @@ export default function PutawayList({
   sites,
   site,
   days,
+  base,
 }: {
   lines: ListedLine[];
   manager: boolean;
   sites: Site[];
   site: string;
   days: number;
+  base: string;
 }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const href = (s: string, d: number) =>
-    `/putaway?${new URLSearchParams({ ...(s ? { site: s } : {}), days: String(d) })}`;
+    `${base}?${new URLSearchParams({ ...(s ? { site: s } : {}), days: String(d) })}`;
   const live = lines.filter((l) => !l.voided_at);
   const total = live.reduce((a, l) => a + l.qty, 0);
 

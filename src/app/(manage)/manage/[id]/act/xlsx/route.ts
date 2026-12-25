@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import { stockActData } from '@/lib/stock-act';
+import { actSummary, actWork } from '@/lib/act-summary';
 import { headCell, withFilter } from '@/lib/xlsx-table';
 import { loadReview } from '@/lib/review-doc';
 import { reviewXlsx } from './review';
@@ -28,7 +29,9 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
 
   if (st.form_kind === 'review') return reviewXlsx(await loadReview(supabase, st), st);
 
-  const { lines: act, hasCost } = await stockActData(supabase, id);
+  const act0 = await stockActData(supabase, id);
+  const { lines: act, hasCost } = act0;
+  const summary = actSummary(act0, await actWork(supabase, id, act0.forms));
   const all = act.map((l) => ({
     ...l,
     shelves: l.shelves.map((s) => ({ ...s, code: shelfName(st.branch, s.code) })),
@@ -145,9 +148,32 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     { width: 19 },
     { width: 24 },
   ];
+  // The act in words, with the place for signatures: a sheet to print.
+  const words = (v: string, x: object = {}) => [
+    {
+      ...txt(v),
+      wrap: true,
+      alignVertical: 'top',
+      height: Math.ceil(v.length / 85) * 17 + 4,
+      ...x,
+    },
+  ];
+  const place = [st.client_name ?? st.name, st.branch, st.address].filter(Boolean).join(' · ');
+  const text = [
+    words(`ინვენტარიზაციის აქტი № ${st.number}`, { fontWeight: 'bold', fontSize: 14, height: 26 }),
+    words(place, { fontWeight: 'bold' }),
+    [null],
+    ...summary.map((p) => words(p)),
+    [null],
+    words('აღწერის თანამშრომელი: ______________________ / ______________________', { height: 30 }),
+    words('კლიენტის წარმომადგენელი: ______________________ / ______________________', {
+      height: 30,
+    }),
+  ];
   const file = (await writeXlsxFile(
     [
       data,
+      text,
       [
         [headCell('თარო'), headCell('ფოტო / ვიდეო')],
         ...links.map((s) => [txt(s.code), mediaCell([s])]),
@@ -155,8 +181,8 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     ] as never,
     {
       buffer: true,
-      sheets: ['ინვენტარიზაცია', 'თაროების ფოტო'],
-      columns: [columns, [{ width: 18 }, { width: 34 }]],
+      sheets: ['ინვენტარიზაცია', 'აქტის შინაარსი', 'თაროების ფოტო'],
+      columns: [columns, [{ width: 95 }], [{ width: 18 }, { width: 34 }]],
       stickyRowsCount: 1,
     } as never,
   )) as unknown as Buffer;

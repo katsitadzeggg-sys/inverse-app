@@ -5,17 +5,11 @@ import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
 import NewStocktakeForm from '@/app/(manage)/manage/new-stocktake-form';
 import TopbarSlot from '@/components/topbar-slot';
+import CountTabs, { modsOf, type Mod } from './count-tabs';
 import { FEATURES } from '@/lib/features';
 
 /** Which home-screen app opened this screen (/count green, /stock orange). */
 export type CounterApp = 'assets' | 'stock';
-type Mod = 'assets' | 'stock' | 'expiry';
-const MODS: { key: Mod; label: string }[] = [
-  { key: 'assets', label: '🏷 ძირითადი საშუალებები' },
-  { key: 'stock', label: '📦 მარაგები' },
-  { key: 'expiry', label: '⏳ ვადები' },
-];
-
 /**
  * One counter home for all three modules: buttons on top choose what we count
  * (only the person's own modules). The choice is ?m=…; without it the app's
@@ -26,8 +20,9 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
   const manager = profile.role === 'owner' || profile.role === 'admin';
   // Managers may count too: the app opens here for them as well (Giorgi, 18.12);
   // "🏠 მთავარი" takes them to the manager module.
-  const allowedModules = new Set<string>(profile.modules ?? ['stock', 'expiry', 'assets']);
-  const mods = MODS.filter((x) => allowedModules.has(x.key));
+  const mods = modsOf(profile.modules);
+  // A manager always may, as in the manager module and in the database's own rule.
+  const canOpen = manager || profile.can_open;
   const current: Mod | undefined =
     mods.find((x) => x.key === m)?.key ?? mods.find((x) => x.key === app)?.key ?? mods[0]?.key;
   // Landed on the other app's page (e.g. /count without fixed assets): go to
@@ -82,22 +77,6 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
   const parents = new Set(mine.filter((s) => !s.form_kind && s.cycle_id).map((s) => s.cycle_id));
   const open = mine.filter((s) => !s.form_kind || !parents.has(s.cycle_id));
 
-  const putaway = allowedModules.has('stock') || allowedModules.has('expiry');
-  const tileCls =
-    'grid place-items-center rounded-control border px-2 py-3 text-center text-sm font-semibold leading-tight';
-  const tile = (x: (typeof MODS)[number]) => (
-    <Link
-      key={x.key}
-      href={`${x.key === 'assets' ? '/count' : '/stock'}?m=${x.key}`}
-      aria-current={x.key === current ? 'page' : undefined}
-      className={`${tileCls} ${
-        x.key === current ? 'border-match bg-match text-white' : 'border-rule-strong bg-paper-sunk'
-      }`}
-    >
-      {x.label}
-    </Link>
-  );
-
   return (
     // While the new-stocktake form is open, the list of earlier ones is hidden.
     <div className="grid gap-5 [&:has(details[open])>.old]:hidden">
@@ -106,24 +85,13 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
           <h1 className="text-2xl font-semibold">დათვლა</h1>
         </TopbarSlot>
       )}
-      {mods.length + (putaway ? 1 : 0) > 1 && (
-        <nav className="old grid grid-cols-2 gap-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none">
-          {mods.filter((x) => x.key !== 'expiry').map(tile)}
-          {/* 📥 Goods that arrived, onto a shelf: before expiry (Giorgi, 24.12). */}
-          {putaway && (
-            <Link href="/putaway" className={`${tileCls} border-rule-strong bg-paper-sunk`}>
-              📥 თაროზე დადება
-            </Link>
-          )}
-          {mods.filter((x) => x.key === 'expiry').map(tile)}
-        </nav>
-      )}
+      <CountTabs mods={mods} current={current} />
       {mods.length === 0 && (
         <p className="text-center text-sm text-ink-soft">
           მოდული არ გაქვს მინიჭებული — მიმართე მენეჯერს.
         </p>
       )}
-      {profile.can_open && kinds.length > 0 && (
+      {canOpen && kinds.length > 0 && (
         <details className="group rounded-control border-2 border-match open:border-rule/70">
           <summary className="cursor-pointer list-none rounded-control bg-match px-4 py-5 text-center text-xl font-semibold text-white group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
             ＋ ახალი ინვენტარიზაცია
@@ -143,7 +111,7 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
 
       {/* Without the right, the button stays visible but faded: the counter
           knows it exists and whom to ask. */}
-      {!profile.can_open && kinds.length > 0 && (
+      {!canOpen && kinds.length > 0 && (
         <div aria-disabled className="grid gap-1 opacity-50">
           <span className="cursor-not-allowed select-none rounded-control bg-ink-faint px-4 py-5 text-center text-xl font-semibold text-white">
             ＋ ახალი ინვენტარიზაცია
@@ -156,7 +124,7 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
 
       {open.length === 0 ? (
         <p className="old text-center text-sm text-ink-soft">
-          ღია ინვენტარიზაცია არ არის.{profile.can_open ? '' : ' მიმართე მენეჯერს.'}
+          ღია ინვენტარიზაცია არ არის.{canOpen ? '' : ' მიმართე მენეჯერს.'}
         </p>
       ) : (
         <ul className="old grid gap-1.5">

@@ -14,9 +14,9 @@ export const metadata = { title: 'თაროების სისავსე
 export default async function PutawayMapPage({
   searchParams,
 }: {
-  searchParams: Promise<{ site?: string; tips?: string }>;
+  searchParams: Promise<{ site?: string; tips?: string; in?: string }>;
 }) {
-  const { site: siteId = '', tips = '' } = await searchParams;
+  const { site: siteId = '', tips = '', in: from } = await searchParams;
   const tipList = tips
     .split(',')
     .map((t) => t.trim().toUpperCase())
@@ -24,7 +24,10 @@ export default async function PutawayMapPage({
     .slice(0, 10);
   const { site, shelves, layout } = await shelfFillMap(siteId, tipList);
   const back = (
-    <Link href="/putaway" className="text-sm text-ink-soft underline">
+    <Link
+      href={from === 'count' ? '/count/putaway' : '/putaway'}
+      className="text-sm text-ink-soft underline"
+    >
       ← დადება
     </Link>
   );

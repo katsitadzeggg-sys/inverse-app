@@ -43,6 +43,7 @@ export default function ShelvesView({
   hasCost,
   fileName,
   ai,
+  act,
   pages,
 }: {
   id: string;
@@ -53,6 +54,8 @@ export default function ShelvesView({
   hasCost: boolean;
   fileName: string;
   ai: Record<string, AiLine>;
+  /** The act's Excel (not for expiry: its act has the dates). */
+  act?: string;
   /** The buttons of the stocktake's pages (differences, book, act…). */
   pages: React.ReactNode;
 }) {
@@ -230,6 +233,7 @@ export default function ShelvesView({
           <ExportBox
             stocktakeId={id}
             number={fileName}
+            act={act}
             shelves={shelves.map((s) => ({ id: s.locationId, code: s.code }))}
             find={{
               text,
