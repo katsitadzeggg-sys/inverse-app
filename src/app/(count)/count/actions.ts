@@ -1,5 +1,6 @@
 'use server';
 
+import { todayTbilisi } from '@/lib/property';
 import { shelfName } from '@/lib/shelf-name';
 import { revalidatePath } from 'next/cache';
 import { redirect, RedirectType } from 'next/navigation';
@@ -83,8 +84,9 @@ export async function createStocktake(_prev: FormState, formData: FormData): Pro
       kind,
       address: address || null,
       ...point,
-      // Counters always open for today; managers may set the date.
-      ...(manager && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { count_date: date } : {}),
+      // Counters always open for today (Tbilisi: the database's own day is UTC,
+      // yesterday until 04:00); managers may set the date.
+      count_date: manager && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayTbilisi(),
       created_by: session.userId,
     })
     .select('id')
