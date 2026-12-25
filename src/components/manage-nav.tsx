@@ -52,7 +52,7 @@ const GROUPS = [
   },
   {
     title: 'საწყობი',
-    hrefs: ['/manage/sites', '/putaway', '/manage/expiry', '/manage/labels'],
+    hrefs: ['/manage/sites', '/manage/property', '/putaway', '/manage/expiry', '/manage/labels'],
   },
   { title: 'პროდუქტები', hrefs: ['/manage/names', '/manage/barcodes'] },
 ];
@@ -69,7 +69,15 @@ type Item = {
  * The manager module's menu: a left sidebar on a wide screen, a scrolling row
  * of tabs on a phone. Dark, apart from the page; the active item is solid green.
  */
-export default function ManageNav({ platform, open }: { platform: boolean; open: number }) {
+export default function ManageNav({
+  platform,
+  open,
+  property = false,
+}: {
+  platform: boolean;
+  open: number;
+  property?: boolean;
+}) {
   const pathname = usePathname();
   const menu: Item[] = [
     {
@@ -102,6 +110,16 @@ export default function ManageNav({ platform, open }: { platform: boolean; open:
       icon: 'box',
       active: pathname.startsWith('/manage/sites'),
     },
+    ...(property
+      ? [
+          {
+            href: '/manage/property',
+            label: 'ქონება',
+            icon: 'building' as const,
+            active: pathname.startsWith('/manage/property'),
+          },
+        ]
+      : []),
     {
       href: '/manage/archive',
       label: 'არქივი',

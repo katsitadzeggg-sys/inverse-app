@@ -1,0 +1,14 @@
+create role anon nologin; create role authenticated nologin;
+create schema auth; grant usage on schema auth, public to anon, authenticated;
+create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create type public.user_role as enum('owner','admin','member','viewer');
+create table public.companies(id uuid primary key default gen_random_uuid(), name text);
+create table public.user_profiles(id uuid primary key, company_id uuid, role public.user_role, disabled_at timestamptz);
+create function public.touch_updated_at() returns trigger language plpgsql as $$begin new.updated_at=now(); return new; end$$;
+create function public.auth_company_id() returns uuid language sql stable security definer as $$select company_id from public.user_profiles where id=auth.uid() and disabled_at is null$$;
+create function public.auth_role() returns public.user_role language sql stable security definer as $$select role from public.user_profiles where id=auth.uid() and disabled_at is null$$;
+create table public.locations(id uuid primary key default gen_random_uuid(), company_id uuid, code text);
+create table public.stocktakes(id uuid primary key default gen_random_uuid(), company_id uuid, kind text, number text);
+create table public.asset_register(id uuid primary key default gen_random_uuid(), value numeric);
+create table public.asset_checks(id uuid primary key default gen_random_uuid(), company_id uuid, stocktake_id uuid, register_id uuid, location_id uuid, inv_no text, name text, condition text, responsible text, serial text, group_name text, note text, lat double precision, lng double precision);

@@ -6,10 +6,13 @@ import ManageNav from '@/components/manage-nav';
 export default function SideMenu({
   platform,
   open,
+  property = false,
   className = '',
 }: {
   platform: boolean;
   open: number;
+  /** „ქონება“ is switched on for this company. */
+  property?: boolean;
   className?: string;
 }) {
   return (
@@ -22,7 +25,7 @@ export default function SideMenu({
         <span className="text-xl font-semibold tracking-tight">Inverse</span>
       </Link>
       <Suspense>
-        <ManageNav platform={platform} open={open} />
+        <ManageNav platform={platform} open={open} property={property} />
       </Suspense>
     </aside>
   );

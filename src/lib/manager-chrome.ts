@@ -33,6 +33,7 @@ export async function loadManagerChrome({ userId, profile, company }: Session) {
   const who = profile.full_name ?? profile.email;
   return {
     platform: !!platformAdmin,
+    property: !!company.property_on,
     open: open ?? 0,
     notes: list,
     person: {

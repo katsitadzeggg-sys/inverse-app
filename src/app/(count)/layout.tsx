@@ -50,6 +50,7 @@ export default async function CountLayout({ children }: LayoutProps<'/'>) {
           <SideMenu
             platform={chrome.platform}
             open={chrome.open}
+            property={chrome.property}
             className="hidden print:!hidden"
           />
         )}
