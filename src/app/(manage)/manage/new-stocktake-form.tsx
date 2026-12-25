@@ -1,5 +1,6 @@
 'use client';
 
+import { todayTbilisi } from '@/lib/property';
 import { when } from '@/lib/when';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { Alert, inputClass } from '@/components/ui';
@@ -67,7 +68,7 @@ export default function NewStocktakeForm({
   const [locating, setLocating] = useState<string | null>(null);
   // The phone's own position was taken (not just the object's saved point).
   const [here, setHere] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayTbilisi();
 
   // A lookup still running when another object is picked must not overwrite its address.
   const lookup = useRef(0);
