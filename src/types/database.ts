@@ -23,6 +23,8 @@ export type Company = {
   cycle_period?: CyclePeriod;
   /** Automatic photo check when a counter closes a shelf. */
   ai_shelf_check?: boolean;
+  /** „ქონება“: the fixed-asset register (0109). */
+  property_on?: boolean;
   created_at: string;
   updated_at: string;
 };

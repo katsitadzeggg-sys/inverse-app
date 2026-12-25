@@ -18,7 +18,7 @@ export const metadata = { title: 'მართვა' };
 export default async function ManageLayout({ children }: LayoutProps<'/'>) {
   const session = await requireSession();
   if (session.profile.role !== 'owner' && session.profile.role !== 'admin') redirect('/count');
-  const { platform, open, notes, person } = await loadManagerChrome(session);
+  const { platform, open, property, notes, person } = await loadManagerChrome(session);
   const theme = (await cookies()).get('inv_theme')?.value === 'dark' ? 'dark' : 'light';
 
   return (
@@ -28,7 +28,7 @@ export default async function ManageLayout({ children }: LayoutProps<'/'>) {
     >
       <FormHelpers />
       <div className="mx-auto grid max-w-[1600px] gap-4 lg:grid-cols-[17rem_1fr] lg:gap-5">
-        <SideMenu platform={platform} open={open} />
+        <SideMenu platform={platform} open={open} property={property} />
 
         <div className="grid min-w-0 content-start gap-4 lg:gap-5">
           <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper-sunk px-4 py-3">
