@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import writeXlsxFile from 'write-excel-file/node';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
+import { stockActData } from '@/lib/stock-act';
 import type { Stocktake } from '@/types/database';
 import { EXPIRY_LABEL, expiryStatus, fmtDate } from '@/lib/expiry';
 import { rowHeight } from '@/lib/xlsx-rows';
@@ -98,6 +99,20 @@ export async function GET(_request: Request, { params }: RouteContext<'/count/[i
     r.counted += Number(e.quantity);
     rows.set(k, r);
   }
+  // Missed forms and the re-check are part of the count: the act's own figures.
+  if (st.kind === 'stock')
+    for (const l of (await stockActData(supabase, id, { marks: false })).lines)
+      if (l.productId) {
+        const r = rows.get(l.productId) ?? {
+          pid: l.productId,
+          expiry: null,
+          book: 0,
+          counted: 0,
+          cost: l.cost,
+        };
+        r.counted = l.counted;
+        rows.set(l.productId, r);
+      }
   // The price of a product applies to all its batches.
   const priceOf = new Map<string, number>();
   for (const r of rows.values()) if (r.cost != null) priceOf.set(r.pid, r.cost);

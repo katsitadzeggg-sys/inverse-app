@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { allPoolMarks } from './pool-lines';
 import { missedFormsOf } from './missed-forms';
+import { finalRecount, recheckLines, type Recount } from './recheck.ts';
 import { inTurns } from './pool-stats';
 
 /**
@@ -36,6 +37,8 @@ export type ActLine = {
   }[];
   /** Counted in missed forms: quantity by form. Part of `counted`. */
   missed?: Record<string, number>;
+  /** Re-checked: `counted` is the second count; this was the first. */
+  first?: number;
   /** Link to the photo taken of this product in this stocktake (new products), if any. */
   photo: string | null;
   /** In the cycle (0073): times counted, counts differ, who re-checked it. */
@@ -135,7 +138,7 @@ export async function stockActData(
   /** false: without "counted twice / re-checked by" (slow, and the dashboard does not show them). */
   { marks: withMarks = true }: { marks?: boolean } = {},
 ): Promise<ActData> {
-  const [book, entries, { data: zones }, forms] = await Promise.all([
+  const [book, entries, { data: zones }, forms, rechecks] = await Promise.all([
     pages<Book>((a, b) =>
       supabase
         .from('stocktake_book')
@@ -163,6 +166,7 @@ export async function stockActData(
         }[]
       >(),
     missedFormsOf(supabase, id),
+    recheckLines(supabase, id),
   ]);
   const shelfCode = new Map((zones ?? []).map((z) => [z.location_id, z.locations?.code ?? '']));
   // A balance shelf never opened in the count (a provisional code from the
@@ -234,6 +238,46 @@ export async function stockActData(
   }
   const countedDone = new Set<string>();
   for (const e of entries) if (e.product_id && counts(e)) countedDone.add(e.product_id);
+  // Re-checked products: the second count stands instead of the first one.
+  const recount = new Map<string, Recount & { last: string | null }>();
+  const recounters = new Set<string>();
+  {
+    const before = new Map<string, string[]>();
+    for (const e of entries)
+      if (e.product_id && e.location_id) {
+        const l = before.get(e.product_id);
+        if (l) l.push(e.location_id);
+        else before.set(e.product_id, [e.location_id]);
+      }
+    const all = new Map<string, (Recount & { last: string | null })[]>();
+    for (const f of rechecks) {
+      const sums = new Map<string, Recount & { last: string | null }>();
+      for (const l of f.lines) {
+        const v = sums.get(l.product_id) ?? {
+          form: f.form,
+          at: f.at,
+          qty: 0,
+          shelves: [] as string[],
+          last: null,
+        };
+        v.qty += Number(l.quantity);
+        if (l.location_id) {
+          if (!v.shelves.includes(l.location_id)) v.shelves.push(l.location_id);
+          if (!shelfCode.has(l.location_id)) shelfCode.set(l.location_id, l.locations?.code ?? '');
+        }
+        if (l.updated_at && (!v.last || l.updated_at > v.last)) v.last = l.updated_at;
+        sums.set(l.product_id, v);
+        const who = l.user_profiles?.full_name || l.user_profiles?.email;
+        if (who) recounters.add(who);
+      }
+      for (const [pid, v] of sums) all.set(pid, [...(all.get(pid) ?? []), v]);
+    }
+    for (const [pid, list] of all) {
+      const v = finalRecount(before.get(pid) ?? [], list) as (typeof list)[number] | null;
+      if (v) recount.set(pid, v);
+      if (v) countedDone.add(pid);
+    }
+  }
   const engaged = (pid: string) => final || countedDone.has(pid) || bookDone.has(pid);
   const matched = new Map<string, number>();
   for (const [pid, q] of total) matched.set(pid, engaged(pid) ? q : 0);
@@ -377,6 +421,20 @@ export async function stockActData(
     if (e.updated_at && (!r.at || e.updated_at > r.at)) r.at = e.updated_at;
   }
 
+  const firstCount = new Map<string, number>();
+  for (const [pid, v] of recount) {
+    const r = row(pid);
+    r.cost = r.cost ?? price.get(pid) ?? null;
+    firstCount.set(pid, r.counted);
+    r.counted = v.qty;
+    // Where it was found the second time; the first shelves stay listed too.
+    for (const s of v.shelves) {
+      r.shelves.add(s);
+      r.own.add(s);
+    }
+    if (v.last && (!r.at || v.last > r.at)) r.at = v.last;
+  }
+
   const ids = [...rows.keys()];
   const info = new Map<
     string,
@@ -435,10 +493,15 @@ export async function stockActData(
         counted: r.counted,
         diff: r.counted - r.book,
         cost: r.cost,
-        comment: '',
+        // The first count is not lost: it is in the comment when it was another.
+        comment:
+          firstCount.has(pid) && firstCount.get(pid) !== r.counted
+            ? `I დათვლა: ${Math.round(firstCount.get(pid)! * 1000) / 1000}`
+            : '',
         group: p?.category_id ? (catName.get(p.category_id) ?? '') : '',
         shelves: shelfList(r.shelves, r.own),
         missed: Object.keys(r.missed).length ? r.missed : undefined,
+        first: firstCount.get(pid),
         countedAt: r.at,
         photo: photoOf.get(pid) ?? null,
         wholeWarehouse: wholeWarehouse.has(pid) || undefined,
@@ -496,6 +559,7 @@ export async function stockActData(
       [
         ...(zones ?? []).map((z) => z.user_profiles?.full_name ?? z.user_profiles?.email),
         ...formInfo.flatMap((f) => f.counters),
+        ...recounters,
       ].filter(Boolean),
     ),
   ] as string[];
