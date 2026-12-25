@@ -6,6 +6,10 @@ import AiCheck from './ai-check';
 import AutoCheck from './auto-check';
 import ReopenButton from './reopen-button';
 import DiffList from './diff-list';
+import CountedLines from './counted-lines';
+import { notFound } from 'next/navigation';
+import { when } from '@/lib/when';
+import { readAll } from '@/lib/read-all';
 import { loadShelf, shortHome } from './load';
 import { createClient } from '@/lib/supabase/server';
 import { CONDITION, CONDITION_TONE } from '@/lib/assets-result';
@@ -13,6 +17,8 @@ import { normKey } from '@/lib/text';
 
 // The photo check waits for the vision model.
 export const maxDuration = 120;
+/** More products than this on one shelf: no automatic photo check. */
+const CROWDED = 40;
 import { mapsLink } from '@/lib/geo';
 
 /**
@@ -43,7 +49,48 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
     diffs,
     moved,
     canEdit,
+    counter,
   } = await loadShelf(id, loc);
+
+  // Another counter's shelf: to look at only, in one's own warehouses, and not
+  // while counting the same shelf a second time (that count is blind).
+  const looking = !canEdit;
+  let blind = false;
+  if (looking) {
+    const sb = await createClient();
+    const [{ data: allowed }, { data: second }] = await Promise.all([
+      sb.rpc('can_count_in', { p_stocktake: id }),
+      sb
+        .from('stocktake_second_zones')
+        .select('status')
+        .eq('stocktake_id', id)
+        .eq('location_id', loc)
+        .eq('counter_id', userId)
+        .maybeSingle<{ status: string }>(),
+    ]);
+    if (allowed === false || zone.status !== 'done') notFound();
+    blind = !!second && second.status !== 'done';
+  }
+  const by = counter?.full_name ?? counter?.email;
+
+  // A shelf of very many products: the photos cannot tell them apart, and one
+  // check costs about ten times more (115 products, 25.12). It does not run by
+  // itself; the shelf is to be photographed part by part.
+  let products = 0;
+  if (canEdit && !isAssets && shelfShots.length > 0) {
+    const lines = await readAll<{ product_id: string | null }>(async (a, b) =>
+      (await createClient())
+        .from('stocktake_entries')
+        .select('product_id')
+        .eq('stocktake_id', id)
+        .eq('location_id', loc)
+        .order('id')
+        .range(a, b)
+        .returns<{ product_id: string | null }[]>(),
+    );
+    products = new Set(lines.map((l) => l.product_id)).size;
+  }
+  const crowded = products > CROWDED;
 
   // A closed room: what was written in it, each opening its card.
   type RoomAsset = {
@@ -85,7 +132,50 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
           ← დაბრუნება
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">{shelfName(st.branch, location.code)}</h1>
+        {by && (
+          <p className="text-sm text-ink-soft">
+            დათვალა: <b className="text-ink">{by}</b> ·{' '}
+            {when(zone.done_at ?? zone.started_at, { dateStyle: 'short', timeStyle: 'short' })}
+          </p>
+        )}
       </div>
+      {looking && !isAssets && blind && (
+        <p className="rounded-control border border-review/60 bg-review/10 px-3 py-2 text-sm">
+          ამ თაროს მეორედ ითვლი, ამიტომ პირველი დათვლა დასრულებამდე არ ჩანს.
+        </p>
+      )}
+      {looking && !isAssets && !blind && (
+        <>
+          <CountedLines id={id} loc={loc} />
+          {shelfShots.length > 0 && (
+            <ul className="grid grid-cols-2 gap-2">
+              {shelfShots.map((m) => (
+                <li key={m.id}>
+                  {m.kind === 'video' ? (
+                    <video
+                      src={m.url}
+                      poster={m.poster ?? undefined}
+                      controls
+                      playsInline
+                      preload="none"
+                      className="aspect-square w-full rounded-control bg-black object-cover"
+                    />
+                  ) : (
+                    <a href={m.url} target="_blank" rel="noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={m.url}
+                        alt=""
+                        className="aspect-square w-full rounded-control object-cover"
+                      />
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
 
       {isAssets ? (
         <div
@@ -163,7 +253,7 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
         </section>
       )}
 
-      {isAssets ? null : diffs.length === 0 ? (
+      {isAssets || looking ? null : diffs.length === 0 ? (
         <>
           <p className="rounded-control border-2 border-match/60 p-4 text-center text-xl font-semibold text-match">
             ✓ სხვაობა არ არის
@@ -207,16 +297,27 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
       )}
 
       {/* Counter: the automatic check, when the company has it on. */}
-      {!isManager && !isAssets && company.ai_shelf_check && zone.counter_id === userId && (
-        <AutoCheck
-          stocktakeId={id}
-          locationId={loc}
-          photos={shelfShots.filter((m) => m.kind === 'photo').length}
-          videos={shelfShots.filter((m) => m.kind === 'video').map((m) => m.url)}
-          lastShotAt={shelfShots.reduce((a, m) => (m.at > a ? m.at : a), '')}
-        />
-      )}
+      {!isManager &&
+        !isAssets &&
+        !crowded &&
+        company.ai_shelf_check &&
+        zone.counter_id === userId && (
+          <AutoCheck
+            stocktakeId={id}
+            locationId={loc}
+            photos={shelfShots.filter((m) => m.kind === 'photo').length}
+            videos={shelfShots.filter((m) => m.kind === 'video').map((m) => m.url)}
+            lastShotAt={shelfShots.reduce((a, m) => (m.at > a ? m.at : a), '')}
+          />
+        )}
 
+      {crowded && (
+        <p className="rounded-control border border-review/60 bg-[#fff7e6] px-4 py-3 text-sm">
+          ამ თაროზე {products} პროდუქტია. საერთო ფოტოთი მათი გარჩევა რთულია: გადაიღე ცალ-ცალკე,
+          ახლოდან, რომ ეტიკეტები იკითხებოდეს.
+          {isManager && ' შემოწმებაც ჩვეულებრივ თაროზე გაცილებით ძვირია, ამიტომ თავისით არ ეშვება.'}
+        </p>
+      )}
       {(isManager || zone.counter_id === userId) && !isAssets && shelfShots.length > 0 && (
         <AiCheck
           stocktakeId={id}
@@ -237,7 +338,7 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
       )}
 
       {/* Photos taken for single lines (new products), each with its line. */}
-      {productShots.length > 0 && (
+      {productShots.length > 0 && !blind && (
         <section className="grid gap-2 rounded-control border border-rule/70 p-3">
           <p className="font-semibold">🆕 პოზიციების ფოტოები ({productShots.length})</p>
           <ul className="grid gap-2 sm:grid-cols-2">

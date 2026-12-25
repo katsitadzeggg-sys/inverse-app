@@ -1244,24 +1244,46 @@ select:focus {
   color: var(--color-ink);
 }
 
-/* The counting screens for a manager on a computer: the manager module's ground
-   and frames. A phone, and a counter anywhere, keep the plain screen. */
-@media (min-width: 64rem) {
-  .theme-light[data-desk] {
-    --color-paper: #e3e9e6;
-    --color-rule: #c9d4ce;
-    --color-rule-strong: #93a69b;
-    --frame: #a9b9b0;
-  }
-  [data-desk] .rounded-2xl.bg-paper-sunk {
-    border: 1.5px solid var(--frame);
-    box-shadow:
-      0 1px 2px rgb(15 40 28 / 0.1),
-      0 4px 12px rgb(15 40 28 / 0.07);
-  }
-  [data-desk] main :is(input, select, textarea).bg-paper {
-    background-color: #fff;
-  }
+/* The counting screens, on a phone too (Giorgi, 25.12): the manager module's
+   ground, frames and buttons. */
+.theme-light[data-count] {
+  --color-paper: #e3e9e6;
+  --color-rule: #c9d4ce;
+  --color-rule-strong: #93a69b;
+  --color-ink: #0f1c16;
+  --color-ink-soft: #3b4c43;
+  --color-ink-faint: #586a61;
+  --frame: #a9b9b0;
+  color: var(--color-ink);
+}
+[data-count] .rounded-2xl.bg-paper-sunk {
+  border: 1.5px solid var(--frame);
+  box-shadow:
+    0 1px 2px rgb(15 40 28 / 0.1),
+    0 4px 12px rgb(15 40 28 / 0.07);
+}
+[data-count] main :is(input, select, textarea):is(.bg-paper, .bg-transparent) {
+  background-color: #fff;
+}
+[data-count] main :is(input, select, textarea)[class*='border-rule'] {
+  border-color: #6f877b;
+}
+/* Rows and boxes that had no ground of their own: white. */
+[data-count] main .rounded-control[class*='border-rule']:not([class*='bg-']) {
+  background-color: #fff;
+}
+[data-count]
+  :is(a, button).rounded-control:is(.border-rule-strong, .border-ink):not([class*='bg-']) {
+  border-color: #6f877b;
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow: 0 2px 0 rgb(111 135 123 / 0.55);
+}
+[data-count] main :is(a, button).rounded-control.bg-match {
+  box-shadow: 0 2px 0 #0f4a2d;
+}
+[data-count] :is(a, button).rounded-control:active:not(:disabled) {
+  box-shadow: none;
 }
 
 /* Warehouse cards in the stocktakes list: light, in a firm frame. */

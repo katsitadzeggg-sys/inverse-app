@@ -26,3 +26,20 @@ export async function openPoolForm(
     };
   redirect(`/manage/${data as string}`);
 }
+
+/** A re-check of the same products in several warehouses at once (0108). */
+export async function openSharedReview(
+  stocktakes: string[],
+  products: string[],
+): Promise<{ error: string }> {
+  const { profile } = await requireSession();
+  if (profile.role !== 'owner' && profile.role !== 'admin')
+    return { error: 'ფორმას მხოლოდ მფლობელი ან ადმინი ქმნის.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('open_shared_review', {
+    p_stocktakes: stocktakes,
+    p_products: products,
+  });
+  if (error || !data) return { error: 'ფორმები ვერ შეიქმნა. სცადე თავიდან.' };
+  redirect('/manage/stocktakes?kind=stock');
+}

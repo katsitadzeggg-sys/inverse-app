@@ -63,12 +63,12 @@ export function PinnedForms({ forms }: { forms: Form[] }) {
         <Link
           key={f.id}
           href={`/count/${f.id}`}
-          className="flex items-center justify-between gap-3 rounded-control border-2 border-review bg-review/10 px-4 py-4"
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control border-2 border-review bg-[#fff7e6] px-4 py-4"
         >
           <span className="text-lg font-semibold">
             📌 {f.kind === 'missed' ? 'გამორჩენილი' : 'გადასამოწმებელი'}
           </span>
-          <span className="shrink-0 font-semibold text-review">
+          <span className="font-semibold text-review">
             {f.left == null
               ? 'გახსნა'
               : f.left

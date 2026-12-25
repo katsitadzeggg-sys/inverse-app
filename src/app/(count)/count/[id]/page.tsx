@@ -7,19 +7,24 @@ import ZoneOpener from './zone-opener';
 import { FEATURES } from '@/lib/features';
 import RoomOpener from './room-opener';
 import MissedList from './missed-list';
+import CountedShelves, { type CountedShelf } from './counted-shelves';
+import { readAll } from '@/lib/read-all';
 import { PinnedForms, parentOf, pinnedForms } from './pinned-forms';
 import { finishRoom, setMyCountFinished } from '../actions';
 
-type ZoneRow = StocktakeZone & { locations: { code: string } | null };
+type ZoneRow = StocktakeZone & {
+  locations: { code: string } | null;
+  user_profiles: { full_name: string | null; email: string } | null;
+};
 
 /**
  * The counter's view of a stocktake: where they are, the next shelf to open,
- * and their own shelves. Book, differences, exports and other people's work
- * live in the manager module (/manage).
+ * and every counted shelf with its counter's name (Giorgi, 25.12). Book,
+ * differences and exports live in the manager module (/manage).
  */
 export default async function StocktakePage({ params }: PageProps<'/count/[id]'>) {
   const { id } = await params;
-  const { userId, company } = await requireSession();
+  const { userId, profile, company } = await requireSession();
   const supabase = await createClient();
 
   const { data: stocktake } = await supabase
@@ -50,14 +55,17 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
     stocktake.form_kind ? parentOf(supabase, stocktake) : null,
   ]);
 
-  const { data: zones } = await supabase
-    .from('stocktake_zones')
-    .select('*, locations (code)')
-    .eq('stocktake_id', id)
-    .eq('counter_id', userId)
-    .order('started_at', { ascending: false })
-    .returns<ZoneRow[]>();
-  const mine = zones ?? [];
+  const zones = await readAll<ZoneRow>((a, b) =>
+    supabase
+      .from('stocktake_zones')
+      .select('*, locations (code), user_profiles (full_name, email)')
+      .eq('stocktake_id', id)
+      .order('started_at', { ascending: false })
+      .order('id')
+      .range(a, b)
+      .returns<ZoneRow[]>(),
+  );
+  const mine = zones.filter((z) => z.counter_id === userId);
   // My second counts of other people's shelves (0073); none before the migration.
   const { data: seconds } = await supabase
     .from('stocktake_second_zones')
@@ -76,7 +84,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       .limit(5000);
     // Rooms already opened in this count come first: a closed one can be
     // picked again and counted further (Giorgi, 07.12).
-    const opened = (zones ?? []).map((z) => z.locations?.code?.trim() ?? '').filter(Boolean);
+    const opened = mine.map((z) => z.locations?.code?.trim() ?? '').filter(Boolean);
     const fromRegister = [
       ...new Set((reg ?? []).map((r) => String(r.room).trim()).filter(Boolean)),
     ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -115,6 +123,34 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
     shelves = shelfIds.map((l) => l.code);
   }
+  // A form has its own list of what was written; its shelves are not shown here.
+  const me = profile.full_name ?? profile.email;
+  const counted: CountedShelf[] = stocktake.form_kind
+    ? []
+    : [
+        ...(seconds ?? []).map((z) => ({
+          key: `2-${z.location_id}`,
+          code: z.locations?.code ?? '—',
+          who: me,
+          mine: true,
+          done: z.status === 'done',
+          href: z.status === 'done' ? null : `/count/${id}/${z.location_id}`,
+          second: true,
+        })),
+        ...zones.map((z) => ({
+          key: z.id,
+          code: z.locations?.code ?? '—',
+          who: z.user_profiles?.full_name ?? z.user_profiles?.email ?? '—',
+          mine: z.counter_id === userId,
+          done: z.status === 'done',
+          href:
+            z.status === 'done'
+              ? `/count/${id}/${z.location_id}/done`
+              : z.counter_id === userId
+                ? `/count/${id}/${z.location_id}`
+                : null,
+        })),
+      ];
   const open = mine.find((z) => z.status === 'counting');
   const { data: fin } = await supabase
     .from('stocktake_finished')
@@ -282,53 +318,8 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
         />
       )}
 
-      {!stocktake.form_kind && (mine.length > 0 || (seconds?.length ?? 0) > 0) && (
-        <section className="grid gap-2">
-          <h2 className="text-sm font-semibold text-ink-faint">
-            ჩემი {stocktake.kind === 'assets' ? 'ოთახები' : 'თაროები'}: {mine.length}
-          </h2>
-          <ul className="grid gap-1">
-            {mine.map((z) => (
-              <li key={z.id}>
-                <Link
-                  href={
-                    z.status === 'done'
-                      ? `/count/${id}/${z.location_id}/done`
-                      : `/count/${id}/${z.location_id}`
-                  }
-                  className="flex items-center justify-between rounded-control border border-rule/70 px-4 py-3"
-                >
-                  <span className="font-semibold">{z.locations?.code}</span>
-                  <span className={z.status === 'done' ? 'text-match' : 'text-review'}>
-                    {z.status === 'done'
-                      ? stocktake.kind === 'assets'
-                        ? '✓ · ↻ ხელახლა გახსნა'
-                        : '✓'
-                      : 'ითვლება'}
-                  </span>
-                </Link>
-              </li>
-            ))}
-            {(seconds ?? []).map((z) => (
-              <li key={`2-${z.location_id}`}>
-                {z.status === 'done' ? (
-                  <span className="flex items-center justify-between rounded-control border border-rule/70 px-4 py-3">
-                    <span className="font-semibold">{z.locations?.code} · 🔁 მე-2</span>
-                    <span className="text-match">✓</span>
-                  </span>
-                ) : (
-                  <Link
-                    href={`/count/${id}/${z.location_id}`}
-                    className="flex items-center justify-between rounded-control border border-rule/70 px-4 py-3"
-                  >
-                    <span className="font-semibold">{z.locations?.code} · 🔁 მე-2</span>
-                    <span className="text-review">ითვლება · გაგრძელება →</span>
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+      {counted.length > 0 && (
+        <CountedShelves shelves={counted} rooms={stocktake.kind === 'assets'} />
       )}
 
       {stocktake.status === 'open' && !finishedAt && mine.length > 0 && (

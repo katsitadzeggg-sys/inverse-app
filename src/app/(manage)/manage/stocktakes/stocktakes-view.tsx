@@ -206,6 +206,11 @@ export default async function StocktakesView({
       parent.poolIds = [...real, ...forms].map((s) => s.id);
   }
   const shown = rows.filter((r) => !inside.has(r.id));
+  const openWarehouses = new Set(
+    list
+      .filter((s) => s.kind === 'stock' && s.status === 'open' && !s.form_kind)
+      .map((s) => s.cycle_id ?? s.id),
+  ).size;
 
   return (
     <div className="grid gap-6 rounded-2xl bg-paper-sunk p-5">
@@ -224,6 +229,14 @@ export default async function StocktakesView({
               {t.label}
             </Link>
           ))}
+          {!archived && openWarehouses > 1 && (
+            <Link
+              href="/manage/stocktakes/between"
+              className="rounded-control border border-rule-strong px-3 py-2 text-sm font-medium"
+            >
+              ⇄ ფილიალებს შორის
+            </Link>
+          )}
           {!archived && (
             <div className="ml-auto">
               {/* "+" on the right above the table: a new stocktake, in a drawer. */}

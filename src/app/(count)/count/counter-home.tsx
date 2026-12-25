@@ -92,7 +92,7 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
         </p>
       )}
       {canOpen && kinds.length > 0 && (
-        <details className="group rounded-control border-2 border-match open:border-rule/70">
+        <details className="group rounded-control open:border-2 open:border-rule/70 open:bg-white">
           <summary className="cursor-pointer list-none rounded-control bg-match px-4 py-5 text-center text-xl font-semibold text-white group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
             ＋ ახალი ინვენტარიზაცია
           </summary>
