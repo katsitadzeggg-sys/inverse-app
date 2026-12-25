@@ -11,6 +11,7 @@ import {
   dmy,
   EVENT_IN,
   EVENT_OUT,
+  fileTag,
   eventLabel,
   LEASE_STATE,
   lari,
@@ -22,7 +23,7 @@ import AssetForm from '../asset-form';
 import { Result, Sure, useRun } from '../bits';
 import type { PropertyAsset, PropertyEvent, PropertyLease } from '../load';
 
-export type Photo = { url: string; path: string; off: boolean };
+export type Photo = { url: string; path: string; off: boolean; name: string };
 export type AccrualLine = {
   period_from: string;
   period_to: string;
@@ -50,7 +51,7 @@ function Photos({
       const paths = [...asset.photos];
       for (const f of [...files].slice(0, 20 - paths.length)) {
         const blob = await shrink(f);
-        const path = `${company}/property/${asset.id}/${crypto.randomUUID()}.jpg`;
+        const path = `${company}/property/${asset.id}/${fileTag(asset.inv_no)}${crypto.randomUUID()}.jpg`;
         const { error } = await supabase.storage
           .from('stocktake-media')
           .upload(path, blob, { contentType: blob.type || 'image/jpeg' });
@@ -73,9 +74,16 @@ function Photos({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={p.url}
-                  alt={asset.name}
+                  alt={`${p.name} ${asset.name}`}
                   className="aspect-square w-full rounded-xl object-cover"
                 />
+              </a>
+              <a
+                href={`${p.url}&download=${encodeURIComponent(`${p.name}.jpg`)}`}
+                className="text-sm font-semibold text-[#155c39] hover:underline"
+                title="ფოტოს ჩამოტვირთვა ამ სახელით"
+              >
+                ⬇ {p.name}
               </a>
               <Sure
                 label="გაუქმება"
@@ -97,9 +105,10 @@ function Photos({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={p.url}
-                    alt={`${asset.name} (გაუქმებული)`}
+                    alt={`${p.name} ${asset.name} (გაუქმებული)`}
                     className="aspect-square w-full rounded-xl object-cover opacity-50"
                   />
+                  <span className="text-sm text-ink-soft">{p.name}</span>
                   <button
                     type="button"
                     disabled={busy || pending}

@@ -4,6 +4,7 @@ import { photoQuality } from '@/lib/photo-quality';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
+import { fileTag } from '@/lib/property';
 import { LIVE_KEY } from './live-camera';
 
 function readLive() {
@@ -59,6 +60,7 @@ export default function MediaUpload({
   items,
   assetCheckId = null,
   extra = null,
+  invNo = null,
   compact = false,
   showItems = true,
   onUploaded,
@@ -80,6 +82,8 @@ export default function MediaUpload({
   assetCheckId?: string | null;
   /** One more caption line, e.g. the inventory number and name. */
   extra?: string | null;
+  /** Fixed assets: the inventory number goes into the file's name. */
+  invNo?: string | null;
   compact?: boolean;
   /** false: only the buttons and a count, no thumbnails (the close page). */
   showItems?: boolean;
@@ -168,7 +172,7 @@ export default function MediaUpload({
         pos,
         extra,
       });
-      const base = `${companyId}/${stocktakeId}/${locationId}/${crypto.randomUUID()}`;
+      const base = `${companyId}/${stocktakeId}/${locationId}/${fileTag(invNo)}${crypto.randomUUID()}`;
       let blob: Blob = file;
       let preview: Blob = file;
       let path: string;

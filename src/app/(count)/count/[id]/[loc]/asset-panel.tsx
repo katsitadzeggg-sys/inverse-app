@@ -694,6 +694,7 @@ export default function AssetPanel({
                   items={[]}
                   assetCheckId={savedId}
                   extra={`${card.invNo} · ${card.name}`.slice(0, 80)}
+                  invNo={card.invNo}
                   compact
                   initialFiles={platePhotos}
                   onUploaded={() => {

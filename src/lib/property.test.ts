@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  fileTag,
+  photoName,
   CATEGORIES,
   EVENT_IN,
   EVENT_OUT,
@@ -51,4 +53,14 @@ test('categories and events', () => {
   assert.equal(Object.keys(EVENT_IN).length, 10);
   assert.equal(Object.keys(EVENT_OUT).length, 14);
   assert.match(propertyError('already leased'), /იჯარით/);
+});
+
+test('photo names carry the asset number', () => {
+  assert.equal(photoName('001', 1), '001_01');
+  assert.equal(photoName('A/12', 12), 'A_12_12');
+  assert.equal(fileTag('001'), '001_');
+  assert.equal(fileTag(' A/12..b '), 'A-12-b_');
+  assert.equal(fileTag('ინვ-7'), '7_');
+  assert.equal(fileTag('ინვ'), '');
+  assert.equal(fileTag(null), '');
 });

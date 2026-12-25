@@ -237,3 +237,15 @@ export const lari = (n: number | null | undefined) =>
   n == null
     ? ''
     : `${n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₾`;
+
+/** A photo's name: the asset's number and the photo's own, 001_01. */
+export const photoName = (invNo: string, n: number) =>
+  `${invNo.trim().replace(/[\\/:*?"<>|]/g, '_')}_${String(n).padStart(2, '0')}`;
+/** The number as it may stand in a stored file's name (Latin letters, digits): „001_“ or nothing. */
+export const fileTag = (invNo: string | null | undefined) => {
+  const t = (invNo ?? '')
+    .replace(/[^A-Za-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return t ? `${t}_` : '';
+};
