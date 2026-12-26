@@ -15,11 +15,26 @@ export type CountedShelf = {
   second?: boolean;
   /** Different products (stock) or assets counted here; none where it must stay unseen. */
   items?: number | null;
+  media?: { photos: number; videos: number } | null;
   /** Since when it is open. */
   since?: string;
 };
 
 const STEP = 60;
+
+/** "📷 2 · 🎥 1"; a shelf without either says so, for it still needs one. */
+function Media({ media }: { media: { photos: number; videos: number } }) {
+  const { photos, videos } = media;
+  if (!photos && !videos)
+    return <span className="block text-sm font-medium text-review">📷 არ არის</span>;
+  return (
+    <span className="block whitespace-nowrap text-sm font-normal tabular-nums text-ink-soft">
+      {photos > 0 && <span aria-label={`${photos} ფოტო`}>📷 {photos}</span>}
+      {photos > 0 && videos > 0 && ' · '}
+      {videos > 0 && <span aria-label={`${videos} ვიდეო`}>🎥 {videos}</span>}
+    </span>
+  );
+}
 
 /** Shelves still open, on top: nobody has to look for the one to close (Giorgi, 26.12). */
 export function OpenShelves({ shelves, rooms }: { shelves: CountedShelf[]; rooms: boolean }) {
@@ -130,14 +145,19 @@ export default function CountedShelves({
                 <span className="block truncate text-sm text-ink-soft">{s.who}</span>
               </span>
               <span
-                className={`shrink-0 text-right ${s.done ? 'text-match' : 'font-semibold text-review'}`}
+                className={`flex shrink-0 items-center gap-3 text-right ${s.done ? 'text-match' : 'font-semibold text-review'}`}
               >
-                {s.items != null && (
-                  <span className="mr-3 text-base font-semibold tabular-nums text-ink">
-                    {s.items} {rooms ? 'აქტივი' : 'SKU'}
+                {(s.items != null || s.media) && (
+                  <span>
+                    {s.items != null && (
+                      <span className="block text-base font-semibold tabular-nums text-ink">
+                        {s.items} {rooms ? 'აქტივი' : 'SKU'}
+                      </span>
+                    )}
+                    {s.media && <Media media={s.media} />}
                   </span>
                 )}
-                {s.done ? (s.mine && rooms ? '✓ · ↻ ხელახლა გახსნა' : '✓') : '🔓 ღიაა'}
+                <span>{s.done ? (s.mine && rooms ? '✓ · ↻ ხელახლა გახსნა' : '✓') : '🔓 ღიაა'}</span>
               </span>
             </>
           );

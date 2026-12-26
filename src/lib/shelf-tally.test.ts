@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skuByShelf } from './shelf-tally.ts';
+import { mediaByShelf, skuByShelf } from './shelf-tally.ts';
 
 const e = (location_id: string | null, product_id: string | null, unknown_label?: string) => ({
   location_id,
@@ -18,4 +18,17 @@ test('unknown products count by their label; rows without a shelf or a product d
   const t = skuByShelf([e('a', null, 'ქილა'), e('a', null, 'ქილა '), e('a', null), e(null, 'p1')]);
   assert.equal(t.get('a'), 1);
   assert.equal(t.size, 1);
+});
+
+test('photos and videos are counted apart, per shelf', () => {
+  const m = mediaByShelf([
+    { location_id: 'a', kind: 'photo' },
+    { location_id: 'a', kind: 'photo' },
+    { location_id: 'a', kind: 'video' },
+    { location_id: 'b', kind: 'video' },
+    { location_id: null, kind: 'photo' },
+  ]);
+  assert.deepEqual(m.get('a'), { photos: 2, videos: 1 });
+  assert.deepEqual(m.get('b'), { photos: 0, videos: 1 });
+  assert.equal(m.size, 2);
 });
