@@ -4,6 +4,21 @@ export type TallyRow = {
   unknown_label?: string | null;
 };
 
+/** Photos and videos of each shelf. */
+export function mediaByShelf(
+  rows: { location_id: string | null; kind: string }[],
+): Map<string, { photos: number; videos: number }> {
+  const out = new Map<string, { photos: number; videos: number }>();
+  for (const r of rows) {
+    if (!r.location_id) continue;
+    const m = out.get(r.location_id) ?? { photos: 0, videos: 0 };
+    if (r.kind === 'video') m.videos += 1;
+    else m.photos += 1;
+    out.set(r.location_id, m);
+  }
+  return out;
+}
+
 /** How many different products were counted on each shelf; the same one twice is one. */
 export function skuByShelf(rows: TallyRow[]): Map<string, number> {
   const seen = new Map<string, Set<string>>();

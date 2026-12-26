@@ -9,7 +9,7 @@ import RoomOpener from './room-opener';
 import MissedList from './missed-list';
 import CountedShelves, { OpenShelves, type CountedShelf } from './counted-shelves';
 import { readAll } from '@/lib/read-all';
-import { skuByShelf, type TallyRow } from '@/lib/shelf-tally';
+import { mediaByShelf, skuByShelf, type TallyRow } from '@/lib/shelf-tally';
 import { when } from '@/lib/when';
 import { PinnedForms, parentOf, pinnedForms } from './pinned-forms';
 import { finishRoom, setMyCountFinished } from '../actions';
@@ -159,11 +159,22 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
     // A page that failed would make the numbers too small: then show none.
     if (pages.every((p) => !p.error)) tally = skuByShelf(pages.flatMap((p) => p.data ?? []));
   }
+  // Photos and videos per shelf (Giorgi, 26.12); null when they could not be read.
+  let media: ReturnType<typeof mediaByShelf> | null = null;
+  if (!stocktake.form_kind && zones.length) {
+    media = await readAll<{ location_id: string | null; kind: string }>((a, b) =>
+      supabase
+        .from('stocktake_media')
+        .select('location_id, kind')
+        .eq('stocktake_id', id)
+        .order('id')
+        .range(a, b),
+    ).then(mediaByShelf, () => null);
+  }
   // The second count is blind: that shelf's first count stays unseen by its second counter.
   const blind = new Set((seconds ?? []).map((z) => z.location_id));
   const seen = (z: ZoneRow) =>
-    tally.size > 0 &&
-    (manager || z.counter_id === userId || (z.status === 'done' && !blind.has(z.location_id)));
+    manager || z.counter_id === userId || (z.status === 'done' && !blind.has(z.location_id));
   const day = (t: string) => when(t, { day: '2-digit', month: '2-digit' });
   const counted: CountedShelf[] = stocktake.form_kind
     ? []
@@ -189,7 +200,8 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
               : z.counter_id === userId || (manager && stocktake.status === 'open')
                 ? `/count/${id}/${z.location_id}`
                 : null,
-          items: seen(z) ? (tally.get(z.location_id) ?? 0) : null,
+          items: seen(z) && tally.size > 0 ? (tally.get(z.location_id) ?? 0) : null,
+          media: media && seen(z) ? (media.get(z.location_id) ?? { photos: 0, videos: 0 }) : null,
           since: day(z.started_at),
         })),
       ];
