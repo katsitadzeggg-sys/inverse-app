@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { reopenShelf } from '../../../actions';
+import OpenShelfLink from '@/components/open-shelf-link';
+import { reopenShelf, type FormState } from '../../../actions';
 
 /** Open the closed shelf again to add a product left out or fix a count. */
 export default function ReopenButton({
@@ -14,7 +15,7 @@ export default function ReopenButton({
   /** Manager's page: stay there after sending the shelf back. */
   back?: string;
 }) {
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<FormState | null>(null);
   const [pending, start] = useTransition();
   return (
     <div className="grid gap-1">
@@ -24,7 +25,7 @@ export default function ReopenButton({
         onClick={() =>
           start(async () => {
             const r = await reopenShelf(stocktakeId, locationId, back);
-            if (r?.error) setErr(r.error);
+            if (r?.error) setErr(r);
           })
         }
         className={
@@ -39,7 +40,8 @@ export default function ReopenButton({
             ? '↩ თაროს დაბრუნება გადასათვლელად'
             : '➕ პროდუქტის დამატება / ჩასწორება (თაროს გახსნა)'}
       </button>
-      {err && <p className="text-sm text-mismatch">{err}</p>}
+      {err && <p className="text-sm text-mismatch">{err.error}</p>}
+      <OpenShelfLink open={err?.open} />
     </div>
   );
 }

@@ -11,9 +11,44 @@ import { codeFilters } from '@/lib/code-filters';
 import { barcodeVariants, fixDashes, mkhedruli, upperLatin } from '@/lib/text';
 import type { Product } from '@/types/database';
 
-export type FormState = { error?: string; notice?: string };
+export type FormState = {
+  error?: string;
+  notice?: string;
+  /** The open shelf that stands in the way: where to go to close it. */
+  open?: { href: string; code: string };
+};
 
 const isManager = (role: string) => role === 'owner' || role === 'admin';
+
+/**
+ * A counter has one shelf open at a time. The one in the way is looked up by
+ * the counter of the shelf being opened, not by who is signed in: a manager
+ * reopening someone's shelf was told to close one that was never named (26.12).
+ */
+async function openShelfInWay(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  stocktakeId: string,
+  counterId: string | null,
+): Promise<FormState> {
+  const { data } = await supabase
+    .from('stocktake_zones')
+    .select('location_id, locations (code), user_profiles (full_name, email)')
+    .eq('stocktake_id', stocktakeId)
+    .eq('counter_id', counterId ?? '')
+    .eq('status', 'counting')
+    .maybeSingle<{
+      location_id: string;
+      locations: { code: string } | null;
+      user_profiles: { full_name: string | null; email: string } | null;
+    }>();
+  const code = data?.locations?.code;
+  if (!data || !code) return { error: 'ჯერ დახურე ღია თარო — ერთდროულად ერთი თარო.' };
+  const who = data.user_profiles?.full_name ?? data.user_profiles?.email;
+  return {
+    error: `ჯერ დახურე ღია თარო ${code}${who ? ` (${who})` : ''} — ერთ მთვლელს ერთდროულად ერთი თარო აქვს ღია.`,
+    open: { href: `/count/${stocktakeId}/${data.location_id}`, code },
+  };
+}
 
 /** Owners/admins open a new stocktake; the database gives it its number. */
 export async function createStocktake(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -261,7 +296,13 @@ export async function openZone(
     });
     if (error) return { error: error.message };
   } else if (open && open.location_id !== location?.id) {
-    return { error: `ჯერ დახურე ${open.locations?.code ?? ''}, მერე გახსენი ახალი.` };
+    return {
+      error: `ჯერ დახურე ${open.locations?.code ?? ''}, მერე გახსენი ახალი.`,
+      open: {
+        href: `/count/${stocktakeId}/${open.location_id}`,
+        code: open.locations?.code ?? '',
+      },
+    };
   }
 
   // Stock: a closed shelf needs its photo before the next one opens
@@ -380,21 +421,10 @@ export async function openZone(
         .update({ status: 'counting', done_at: null, ...position })
         .eq('id', zone.id);
       // One shelf at a time per person: another of theirs is still open.
-      if (reErr) {
-        const { data: mine } = await supabase
-          .from('stocktake_zones')
-          .select('locations (code)')
-          .eq('stocktake_id', stocktakeId)
-          .eq('counter_id', session.userId)
-          .eq('status', 'counting')
-          .maybeSingle<{ locations: { code: string } | null }>();
-        return {
-          error:
-            reErr.code === '23505'
-              ? `ჯერ დახურე ღია თარო${mine?.locations?.code ? ` ${mine.locations.code}` : ''} — ერთდროულად ერთი თარო.`
-              : reErr.message,
-        };
-      }
+      if (reErr)
+        return reErr.code === '23505'
+          ? openShelfInWay(supabase, stocktakeId, zone.counter_id)
+          : { error: reErr.message };
     } else if ('lat' in position) {
       await supabase.from('stocktake_zones').update(position).eq('id', zone.id);
     }
@@ -2442,21 +2472,10 @@ export async function reopenShelf(
       .from('stocktake_zones')
       .update({ status: 'counting', done_at: null })
       .eq('id', zone.id);
-    if (error) {
-      const { data: mine } = await supabase
-        .from('stocktake_zones')
-        .select('locations (code)')
-        .eq('stocktake_id', stocktakeId)
-        .eq('counter_id', session.userId)
-        .eq('status', 'counting')
-        .maybeSingle<{ locations: { code: string } | null }>();
-      return {
-        error:
-          error.code === '23505'
-            ? `ჯერ დახურე ღია თარო${mine?.locations?.code ? ` ${mine.locations.code}` : ''} — ერთდროულად ერთი თარო.`
-            : error.message,
-      };
-    }
+    if (error)
+      return error.code === '23505'
+        ? openShelfInWay(supabase, stocktakeId, zone.counter_id)
+        : { error: error.message };
   }
   revalidatePath(`/count/${stocktakeId}`);
   // A manager sends the shelf back to the counter and stays on their own page.

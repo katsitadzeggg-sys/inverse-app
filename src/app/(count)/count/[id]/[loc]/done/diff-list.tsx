@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { reopenShelf } from '../../../actions';
+import OpenShelfLink from '@/components/open-shelf-link';
+import { reopenShelf, type FormState } from '../../../actions';
 
 type Diff = { name: string; code: string; diff: number; home?: string | null };
 
@@ -30,7 +31,7 @@ export default function DiffList({
   /** The shelf's own counter or a manager, stocktake open. */
   canFix: boolean;
 }) {
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<FormState | null>(null);
   const [pending, start] = useTransition();
   const [which, setWhich] = useState<number | null>(null);
   return (
@@ -73,7 +74,7 @@ export default function DiffList({
                     setWhich(i);
                     start(async () => {
                       const r = await reopenShelf(stocktakeId, locationId, undefined, d.code);
-                      if (r?.error) setErr(r.error);
+                      if (r?.error) setErr(r);
                     });
                   }}
                   className={`${row} text-left disabled:opacity-60`}
@@ -87,7 +88,8 @@ export default function DiffList({
           );
         })}
       </ul>
-      {err && <p className="text-sm text-mismatch">{err}</p>}
+      {err && <p className="text-sm text-mismatch">{err.error}</p>}
+      <OpenShelfLink open={err?.open} />
     </>
   );
 }
