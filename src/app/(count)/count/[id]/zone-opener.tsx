@@ -5,6 +5,7 @@ import { startTransition, useActionState, useEffect, useState, useTransition } f
 import { currentPosition } from '@/lib/geo';
 import { normKey } from '@/lib/text';
 import { Alert } from '@/components/ui';
+import OpenShelfLink from '@/components/open-shelf-link';
 import ComboInput from '@/components/combo-input';
 import Scanner from '../scanner';
 import PrintShelfLabel from '@/components/print-shelf-label';
@@ -143,6 +144,7 @@ export default function ZoneOpener({
       )}
 
       {state.error && <Alert>{state.error}</Alert>}
+      <OpenShelfLink open={state.open} />
       {/* Someone else has this shelf: count it again, blind (0073). */}
       {state.notice?.startsWith('second:') && (
         <button

@@ -7,8 +7,10 @@ import ZoneOpener from './zone-opener';
 import { FEATURES } from '@/lib/features';
 import RoomOpener from './room-opener';
 import MissedList from './missed-list';
-import CountedShelves, { type CountedShelf } from './counted-shelves';
+import CountedShelves, { OpenShelves, type CountedShelf } from './counted-shelves';
 import { readAll } from '@/lib/read-all';
+import { skuByShelf, type TallyRow } from '@/lib/shelf-tally';
+import { when } from '@/lib/when';
 import { PinnedForms, parentOf, pinnedForms } from './pinned-forms';
 import { finishRoom, setMyCountFinished } from '../actions';
 
@@ -125,6 +127,44 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
   }
   // A form has its own list of what was written; its shelves are not shown here.
   const me = profile.full_name ?? profile.email;
+  const manager = profile.role === 'owner' || profile.role === 'admin';
+  // How much was counted on each shelf (Giorgi, 26.12). Read in pages at once.
+  let tally = new Map<string, number>();
+  if (!stocktake.form_kind && zones.length) {
+    const table = stocktake.kind === 'assets' ? 'asset_checks' : 'stocktake_entries';
+    const { count } = await supabase
+      .from(table)
+      .select('id', { count: 'exact', head: true })
+      .eq('stocktake_id', id);
+    const pages = await Promise.all(
+      Array.from({ length: Math.ceil((count ?? 0) / 1000) }, (_, i) => {
+        const from = i * 1000;
+        return stocktake.kind === 'assets'
+          ? supabase
+              .from('asset_checks')
+              .select('location_id, product_id:id')
+              .eq('stocktake_id', id)
+              .order('id')
+              .range(from, from + 999)
+              .returns<TallyRow[]>()
+          : supabase
+              .from('stocktake_entries')
+              .select('location_id, product_id, unknown_label')
+              .eq('stocktake_id', id)
+              .order('id')
+              .range(from, from + 999)
+              .returns<TallyRow[]>();
+      }),
+    );
+    // A page that failed would make the numbers too small: then show none.
+    if (pages.every((p) => !p.error)) tally = skuByShelf(pages.flatMap((p) => p.data ?? []));
+  }
+  // The second count is blind: that shelf's first count stays unseen by its second counter.
+  const blind = new Set((seconds ?? []).map((z) => z.location_id));
+  const seen = (z: ZoneRow) =>
+    tally.size > 0 &&
+    (manager || z.counter_id === userId || (z.status === 'done' && !blind.has(z.location_id)));
+  const day = (t: string) => when(t, { day: '2-digit', month: '2-digit' });
   const counted: CountedShelf[] = stocktake.form_kind
     ? []
     : [
@@ -146,11 +186,14 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
           href:
             z.status === 'done'
               ? `/count/${id}/${z.location_id}/done`
-              : z.counter_id === userId
+              : z.counter_id === userId || (manager && stocktake.status === 'open')
                 ? `/count/${id}/${z.location_id}`
                 : null,
+          items: seen(z) ? (tally.get(z.location_id) ?? 0) : null,
+          since: day(z.started_at),
         })),
       ];
+  counted.sort((a, b) => Number(a.done) - Number(b.done));
   const open = mine.find((z) => z.status === 'counting');
   const { data: fin } = await supabase
     .from('stocktake_finished')
@@ -217,6 +260,16 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       </div>
 
       <PinnedForms forms={forms} />
+
+      {/* One's own open shelf already has its big button below. */}
+      {stocktake.status === 'open' && (
+        <OpenShelves
+          shelves={counted.filter(
+            (s) => !s.done && (manager || s.mine) && s.key !== (finishedAt ? '' : open?.id),
+          )}
+          rooms={stocktake.kind === 'assets'}
+        />
+      )}
 
       {stocktake.status !== 'open' ? (
         <p className="text-ink-soft">ინვენტარიზაცია დახურულია.</p>
