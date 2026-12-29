@@ -9,6 +9,7 @@ import NewStocktakeForm from '../new-stocktake-form';
 import { cycleCode, cycleName } from '@/lib/cycles';
 import { cycleLabel } from '@/lib/cycles';
 import { reviewNumber } from '@/lib/review-number';
+import { CLOSED_STAGE, countedPct, stageOf, type StageRow } from '@/lib/count-stage';
 
 const KINDS = [
   { kind: 'all', label: 'ყველა' },
@@ -78,6 +79,12 @@ export default async function StocktakesView({
     ? await supabase.rpc('stocktake_stats4', { p_ids: list.map((s) => s.id) })
     : { data: [] };
   const stats = new Map(((statRows ?? []) as Stats[]).map((r) => [r.stocktake_id, r]));
+  // How far each stock count is, as in the counter's list (Giorgi, 30.12).
+  const stockIds = list.filter((s) => s.kind === 'stock' && !s.form_kind).map((s) => s.id);
+  const { data: stageRows } = stockIds.length
+    ? await supabase.rpc('count_stages', { p_ids: stockIds })
+    : { data: null };
+  const stages = new Map(((stageRows ?? []) as StageRow[]).map((r) => [r.stocktake_id, r]));
   const { data: sites } = await supabase
     .from('sites')
     .select('id, name, address, lat, lng')
@@ -148,6 +155,7 @@ export default async function StocktakesView({
   const rows: StRow[] = list.map((s) => {
     const t = stats.get(s.id);
     const cy = s.cycle_id ? cycleOf.get(s.cycle_id) : undefined;
+    const stage = stages.get(s.id);
     return {
       id: s.id,
       kind: s.kind,
@@ -167,6 +175,8 @@ export default async function StocktakesView({
       diffSum: Number(t?.plus_sum ?? 0) - Number(t?.minus_sum ?? 0),
       status: s.status === 'open' ? 'open' : 'closed',
       formKind: s.form_kind,
+      stage: stage && (s.status === 'closed' ? CLOSED_STAGE : stageOf(stage)),
+      pct: stage && countedPct(stage),
       ai: aiOf.get(s.id),
       assets: assetFigures.get(s.id),
       cycle: cy ? cycleName(cy, company.cycle_period) : undefined,
@@ -203,7 +213,9 @@ export default async function StocktakesView({
     // The re-check documents stand under the warehouse like the missed forms
     // (Giorgi, 29.12); its button opens the open one, else the newest finished one.
     const reviews = forms.filter((f) => f.form_kind === 'review');
-    parent.reviewId = (reviews.find((f) => f.status === 'open') ?? reviews[0])?.id;
+    const review = reviews.find((f) => f.status === 'open') ?? reviews[0];
+    parent.reviewId = review?.id;
+    parent.reviewOpen = review?.status === 'open';
     for (const f of forms) inside.add(f.id);
     if (!(real[0].cycle_id && cycleOf.get(real[0].cycle_id)?.closed_at))
       parent.poolIds = [...real, ...forms].map((s) => s.id);

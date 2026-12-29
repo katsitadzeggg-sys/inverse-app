@@ -7,7 +7,8 @@ import NewStocktakeForm from '@/app/(manage)/manage/new-stocktake-form';
 import TopbarSlot from '@/components/topbar-slot';
 import CountTabs, { modsOf, type Mod } from './count-tabs';
 import { FEATURES } from '@/lib/features';
-import { stageOf, type Stage, type StageRow } from '@/lib/count-stage';
+import { stageOf, type StageRow } from '@/lib/count-stage';
+import StageLine from '@/components/stage-line';
 
 /** Which home-screen app opened this screen (/count green, /stock orange). */
 export type CounterApp = 'assets' | 'stock';
@@ -168,26 +169,5 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
         </Link>
       )}
     </div>
-  );
-}
-
-const STAGE_BAR = ['bg-[#2563eb]', 'bg-[#7c3aed]', 'bg-review', 'bg-match'];
-
-/** Four steps, filled up to the present one, and what it is in words. */
-function StageLine({ stage }: { stage: Stage }) {
-  return (
-    <span className="grid gap-1.5">
-      <span aria-hidden className="grid grid-cols-4 gap-1">
-        {STAGE_BAR.map((_, i) => (
-          <span
-            key={i}
-            className={`h-1.5 rounded-full ${i < stage.step ? STAGE_BAR[stage.step - 1] : 'bg-rule/60'}`}
-          />
-        ))}
-      </span>
-      <span className="text-sm font-medium tabular-nums text-ink-soft">
-        {stage.step === 4 ? '✓' : `${stage.step}.`} {stage.label}
-      </span>
-    </span>
   );
 }

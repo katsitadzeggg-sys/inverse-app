@@ -9,7 +9,7 @@ export const FEATURES = {
   betweenWarehouses: false,
   /**
    * Act, Excel, missed and re-check as four buttons in a row of the stocktakes
-   * list; off: one „საბოლოო“ in their place (Giorgi, 30.12). The four are on the
+   * list; off: only the re-check one, large, named „საბოლოო“ (Giorgi, 30.12). The rest are on the
    * count's own page.
    */
   rowButtons: false,

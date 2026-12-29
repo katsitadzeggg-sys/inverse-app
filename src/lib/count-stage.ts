@@ -10,7 +10,19 @@ export type StageRow = {
   review_left: number | null;
 };
 
+/**
+ * Per cent of the book's products counted, the missed form's finds included;
+ * rounded down. Null without a book.
+ */
+export function countedPct(r: StageRow): number | null {
+  if (!r.book) return null;
+  const done = r.missed_left == null ? r.counted : r.book - r.missed_left;
+  return Math.floor((done / r.book) * 100);
+}
+
 export type Stage = { step: 1 | 2 | 3 | 4; label: string };
+
+export const CLOSED_STAGE: Stage = { step: 4, label: 'დასრულებულია' };
 
 /**
  * Which stage a stock count is at (Giorgi, 30.12): 1 counting, 2 looking for
@@ -22,7 +34,7 @@ export function stageOf(r: StageRow): Stage {
     return { step: 3, label: `გადასამოწმებელი · დარჩა ${r.review_left} / ${r.review_total}` };
   if (r.missed_open && r.missed_left)
     return { step: 2, label: `გამორჩენილების ძებნა · დარჩა ${r.missed_left}` };
-  if (r.review_open !== null) return { step: 4, label: 'დასრულებულია' };
+  if (r.review_open !== null) return CLOSED_STAGE;
   if (r.missed_open !== null) return { step: 2, label: 'გამორჩენილების ძებნა დასრულდა' };
   if (!r.book) return { step: 1, label: 'მიმდინარეობს დათვლა' };
   if (!r.counted) return { step: 1, label: 'დათვლილია 0%' };

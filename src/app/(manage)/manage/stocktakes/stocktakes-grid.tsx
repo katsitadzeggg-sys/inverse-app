@@ -3,6 +3,8 @@
 import { when } from '@/lib/when';
 import Link from 'next/link';
 import { FEATURES } from '@/lib/features';
+import type { Stage } from '@/lib/count-stage';
+import StageLine from '@/components/stage-line';
 import { useMemo } from 'react';
 import type { ColDef, ICellRendererParams } from 'ag-grid-community';
 import DataGrid from '@/components/data-grid';
@@ -46,6 +48,10 @@ export type StRow = {
   poolIds?: string[];
   /** The warehouse's re-check document, once it is made. */
   reviewId?: string;
+  reviewOpen?: boolean;
+  /** How far the count is, as on the counter's phone (0112). */
+  stage?: Stage;
+  pct?: number | null;
   /** 'missed' / 'review': a form made from the pinned rows. */
   formKind?: string | null;
 };
@@ -63,45 +69,25 @@ const hm = (t: string) => when(t, { hour: '2-digit', minute: '2-digit', hourCycl
 function Actions({ data }: ICellRendererParams<StRow>) {
   if (!data) return null;
   if (data.kind === 'assets') return null;
-  // One button of the four's size: the re-check document, or before it is made
-  // the list it is made from; a row with neither, its act.
-  if (!FEATURES.rowButtons)
-    return (
-      <Link
-        href={
-          data.reviewId
-            ? `/manage/${data.reviewId}`
-            : data.poolIds
-              ? `/manage/stocktakes/pool?kind=review&ids=${data.poolIds.join(',')}`
-              : `/manage/${data.id}/act`
-        }
-        prefetch={false}
-        title={
-          data.reviewId
-            ? 'საბოლოო შედეგი: II დათვლა, სხვაობა, აქტი'
-            : 'გადასამოწმებელი ჯერ არ შექმნილა'
-        }
-        className={`flex h-20 w-full max-w-40 items-center justify-center rounded-lg border-2 border-[#d9780f] text-base font-semibold ${data.reviewId ? 'bg-[#d9780f] text-white hover:bg-[#b45f08]' : 'bg-white text-[#a3480a] hover:bg-[#ffe8cc]'}`}
-      >
-        საბოლოო
-      </Link>
-    );
   // Each drawn as a button (Giorgi, 23.12).
   const a =
     'flex h-6 w-full items-center justify-center rounded-md border px-2 text-xs font-semibold leading-none';
   const green = `${a} border-[#1f7a4d] bg-white text-[#155c39] hover:bg-[#e8f3ed]`;
   return (
     <span className="flex w-full max-w-40 flex-col gap-1 whitespace-nowrap">
-      <span className="grid grid-cols-2 gap-1">
-        <Link href={`/manage/${data.id}/act`} className={green}>
-          აქტი
-        </Link>
-        <a href={`/manage/${data.id}/act/xlsx`} className={green}>
-          Excel
-        </a>
-      </span>
+      {/* Hidden, kept for later (Giorgi, 30.12): act, Excel, missed. */}
+      {FEATURES.rowButtons && (
+        <span className="grid grid-cols-2 gap-1">
+          <Link href={`/manage/${data.id}/act`} className={green}>
+            აქტი
+          </Link>
+          <a href={`/manage/${data.id}/act/xlsx`} className={green}>
+            Excel
+          </a>
+        </span>
+      )}
       {/* Two lists of products to go and look for (Giorgi, 24.12). */}
-      {data.poolIds && (
+      {FEATURES.rowButtons && data.poolIds && (
         <Link
           href={`/manage/stocktakes/pool?kind=missed&ids=${data.poolIds.join(',')}`}
           prefetch={false}
@@ -111,7 +97,8 @@ function Actions({ data }: ICellRendererParams<StRow>) {
           ⏳ გამორჩენილი
         </Link>
       )}
-      {/* The document itself when it is made; before that, the list it is made from. */}
+      {/* The document itself when it is made; before that, the list it is made from.
+          White: not made yet, orange: going on, green: closed (Giorgi, 30.12). */}
       {(data.reviewId || data.poolIds) && (
         <Link
           href={
@@ -125,9 +112,15 @@ function Actions({ data }: ICellRendererParams<StRow>) {
               ? 'გადამოწმების დოკუმენტი: II დათვლა, სხვაობა, აქტი'
               : 'დათვლილია, მაგრამ ნაშთს არ ემთხვევა. აქედან შექმნი დოკუმენტს'
           }
-          className={`${a} border-[#d9780f] ${data.reviewId ? 'bg-[#d9780f] text-white hover:bg-[#b45f08]' : 'bg-white text-[#a3480a] hover:bg-[#ffe8cc]'}`}
+          className={`flex h-20 w-full items-center justify-center rounded-lg border-2 text-base font-semibold ${
+            !data.reviewId
+              ? 'border-[#d9780f] bg-white text-[#a3480a] hover:bg-[#ffe8cc]'
+              : data.reviewOpen
+                ? 'border-[#d9780f] bg-[#d9780f] text-white hover:bg-[#b45f08]'
+                : 'border-[#1f7a4d] bg-[#1f7a4d] text-white hover:bg-[#155c39]'
+          }`}
         >
-          🔎 გადასამოწმებელი
+          საბოლოო
         </Link>
       )}
     </span>
@@ -212,30 +205,10 @@ export default function StocktakesGrid({
                   </span>
                 )}
               </span>
-              {!!d.forms?.length && (
-                <span className="mt-1 flex min-w-0 flex-col items-start gap-1">
-                  {d.forms.map((f) => (
-                    <Link
-                      key={f.id}
-                      href={`/manage/${f.id}`}
-                      className={`max-w-full truncate rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
-                        f.kind === 'missed'
-                          ? 'bg-[#ece5ff] text-[#5b21b6]'
-                          : 'bg-[#ffe8cc] text-[#b45309]'
-                      }`}
-                    >
-                      ↳{' '}
-                      {f.kind === 'missed'
-                        ? '⏳ გამორჩენილი'
-                        : `🔎 გადასამოწმებელი${f.nth ? ` ${f.nth}` : ''}`}{' '}
-                      {f.number.replace(/^INV-\d{4}-/, '№')} ·{' '}
-                      {f.kind === 'missed'
-                        ? `${f.skus} ნაპოვნია`
-                        : f.open
-                          ? 'მიმდინარე'
-                          : 'დახურული'}
-                    </Link>
-                  ))}
+              {/* Instead of the forms' list, which is on the count's own page. */}
+              {d.stage && (
+                <span className="mt-1.5 flex max-w-80 whitespace-normal leading-tight">
+                  <StageLine stage={d.stage} pct={d.pct} />
                 </span>
               )}
             </span>
@@ -480,8 +453,7 @@ export default function StocktakesGrid({
       rowId={(r) => r.id}
       fileName="inventarizaciebi"
       height={Math.min(860, 140 + rows.length * 118)}
-      // Room for three forms under the warehouse; one more line for each above that.
-      rowHeight={118 + 23 * Math.max(0, ...rows.map((r) => (r.forms?.length ?? 0) - 3))}
+      rowHeight={118}
       // Each warehouse is a card of its own, with a gap between (globals.css).
       rowClass={(p) =>
         `row-card${p.data?.status === 'closed' ? ' row-card-closed' : ''}${p.data?.kind === 'assets' ? ' row-card-assets' : ''}`

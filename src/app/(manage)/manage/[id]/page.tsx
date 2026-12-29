@@ -22,6 +22,7 @@ import ShelvesView, { type ShelfRow } from './shelves-view';
 import ReviewPage from './review-page';
 import CloseButtons from './close-buttons';
 import { FEATURES } from '@/lib/features';
+import { reviewNumber } from '@/lib/review-number';
 import { stageState, stocktakeFamily } from '@/lib/stage';
 
 type ZoneRow = StocktakeZone & {
@@ -218,10 +219,12 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
   );
   // The lists of what is missed and what to re-check: from the row of the
   // stocktakes list to here (Giorgi, 30.12).
-  const pool =
-    !FEATURES.rowButtons && st.kind !== 'assets' && !st.form_kind && st.status === 'open'
-      ? (await stocktakeFamily(supabase, id)).map((s) => s.id).join(',')
-      : '';
+  const family =
+    !FEATURES.rowButtons && st.kind !== 'assets' && !st.form_kind
+      ? await stocktakeFamily(supabase, id)
+      : [];
+  const pool = st.status === 'open' ? family.map((s) => s.id).join(',') : '';
+  const forms = family.filter((s) => s.form_kind);
   // Stock: the pages of this stocktake, two rows of three (Giorgi, 24.12).
   const pages =
     st.kind === 'assets' ? null : (
@@ -252,17 +255,28 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
               prefetch={false}
               className={btn}
             >
-              ⏳ გამორჩენილი
+              ⏳ რა გამოგვრჩა
             </Link>
             <Link
               href={`/manage/stocktakes/pool?kind=review&ids=${pool}`}
               prefetch={false}
               className={btn}
             >
-              🔎 გადასამოწმებელი
+              🔎 რა არის გადასამოწმებელი
             </Link>
           </>
         )}
+        {/* Its forms, closed ones too: they stood in the stocktakes list before. */}
+        {forms.map((f) => {
+          const nth = reviewNumber(forms, f.id);
+          return (
+            <Link key={f.id} href={`/manage/${f.id}`} className={btn}>
+              {f.form_kind === 'missed' ? '⏳ გამორჩენილი' : '🔎 გადასამოწმებელი'}
+              {nth ? ` ${nth}` : ''} {f.number.replace(/^INV-\d{4}-/, '№')}
+              {f.status === 'open' ? '' : ' ✓'}
+            </Link>
+          );
+        })}
       </div>
     );
 

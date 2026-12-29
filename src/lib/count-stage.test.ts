@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stageOf, type StageRow } from './count-stage.ts';
+import { countedPct, stageOf, type StageRow } from './count-stage.ts';
 
 const row = (x: Partial<StageRow>): StageRow => ({
   stocktake_id: 's',
@@ -44,4 +44,11 @@ test('re-check, then finished; a new form brings it back', () => {
     stageOf(row({ missed_open: true, missed_left: 5, review_open: true, review_left: 0 })).step,
     2,
   );
+});
+
+test('per cent counted: the finds of the missed form belong to it', () => {
+  assert.equal(countedPct(row({ counted: 907 })), 90);
+  assert.equal(countedPct(row({ counted: 907, missed_open: false, missed_left: 0 })), 100);
+  assert.equal(countedPct(row({ counted: 907, missed_open: true, missed_left: 5 })), 99);
+  assert.equal(countedPct(row({ book: 0 })), null);
 });
