@@ -842,7 +842,7 @@ select:focus {
   box-shadow: 0 0 0 3px rgb(34 160 107 / 0.35);
 }
 
-/* Printing a sticker from the counter's phone: only the label, 38×38 mm. */
+/* Printing a sticker from the counter's phone: only the label, at the phone's roll size. */
 @media print {
   body:has(#print-label) * {
     visibility: hidden !important;
@@ -852,8 +852,8 @@ select:focus {
     position: fixed !important;
     left: 0;
     top: 0;
-    width: 38mm !important;
-    height: 38mm !important;
+    width: var(--label-w, 58mm) !important;
+    height: var(--label-h, 40mm) !important;
     border: 0 !important;
     border-radius: 0 !important;
   }

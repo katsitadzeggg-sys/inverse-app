@@ -21,6 +21,7 @@ import {
   canvasToZpl,
   drawLabel,
   forgetPrinter,
+  phoneLabelSize,
   printZplBluetooth,
   testZpl,
 } from '@/lib/zebra';
@@ -33,7 +34,6 @@ import {
   storedRegister,
 } from '@/lib/outbox';
 
-const LABEL = { w: 38, h: 38 };
 import SerialField from './serial-field';
 import ExtraFields from './extra-fields';
 import AssetAutoFill from './asset-auto-fill';
@@ -294,17 +294,18 @@ export default function AssetPanel({
 
   /**
    * "Print sticker": the phone's print dialog opens at once with only the QR
-   * label on the page (38×38 mm); meanwhile the asset is saved, and back from
+   * label on the page (the phone's roll size); meanwhile the asset is saved, and back from
    * the dialog the counter is on the photo / video step.
    */
   function printAndSave() {
     if (!card || !card.name.trim()) return;
+    const size = phoneLabelSize();
     const invNo = card.invNo || `N-${Date.now().toString().slice(-6)}`;
     if (invNo !== card.invNo) setCard({ ...card, invNo });
     // Straight to the Zebra over Bluetooth LE only once the test label has worked
     // on this phone; otherwise the phone's print dialog (Zebra Print service).
     if (canPrintBluetooth() && bleWorks()) {
-      const label = drawLabel(LABEL, { code: invNo, title: card.name, footer: company });
+      const label = drawLabel(size, { code: invNo, title: card.name, footer: company });
       setMessage({ tone: 'info', text: '🖨 იბეჭდება…' });
       printZplBluetooth(canvasToZpl(label))
         .then(() => {
@@ -329,13 +330,14 @@ export default function AssetPanel({
     document.getElementById('print-label')?.remove();
     const img = document.createElement('img');
     img.id = 'print-label';
-    img.src = drawLabel(LABEL, { code: invNo, title: card.name, footer: company }).toDataURL(
+    img.src = drawLabel(size, { code: invNo, title: card.name, footer: company }).toDataURL(
       'image/png',
     );
     img.style.display = 'none';
+    img.style.setProperty('--label-w', `${size.w}mm`);
+    img.style.setProperty('--label-h', `${size.h}mm`);
     const page = document.createElement('style');
-    page.textContent =
-      '@media print { @page { size: 38mm 38mm; margin: 0; } #print-label { display: block !important; } }';
+    page.textContent = `@media print { @page { size: ${size.w}mm ${size.h}mm; margin: 0; } #print-label { display: block !important; } }`;
     document.body.append(img, page);
     const cleanup = () => {
       img.remove();

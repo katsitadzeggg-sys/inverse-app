@@ -2,6 +2,7 @@
 
 import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
+import { packGfa } from './zebra-gfa';
 
 /**
  * Zebra labels (ZQ511 and other 203 dpi printers). Zebra's built-in fonts have
@@ -296,8 +297,9 @@ export function canvasToZpl(canvas: HTMLCanvasElement, copies = 1): string {
   const { width: W, height: H } = canvas;
   const px = canvas.getContext('2d')!.getImageData(0, 0, W, H).data;
   const rowBytes = Math.ceil(W / 8);
-  let hex = '';
+  const rows: string[] = [];
   for (let y = 0; y < H; y++) {
+    let hex = '';
     for (let b = 0; b < rowBytes; b++) {
       let byte = 0;
       for (let bit = 0; bit < 8; bit++) {
@@ -310,9 +312,10 @@ export function canvasToZpl(canvas: HTMLCanvasElement, copies = 1): string {
       }
       hex += byte.toString(16).padStart(2, '0').toUpperCase();
     }
+    rows.push(hex);
   }
   const total = rowBytes * H;
-  return `^XA^PW${W}^LL${H}^LH0,0^FO0,0^GFA,${total},${total},${rowBytes},${hex}^FS^PQ${Math.max(1, Math.round(copies))}^XZ\n`;
+  return `^XA^PW${W}^LL${H}^LH0,0^FO0,0^GFA,${total},${total},${rowBytes},${packGfa(rows)}^FS^PQ${Math.max(1, Math.round(copies))}^XZ\n`;
 }
 
 /** Each label drawn once; the printer repeats it (^PQ) for its copies. */
@@ -405,6 +408,20 @@ export async function printZplBluetooth(zpl: string): Promise<void> {
     if (ch.writeValueWithResponse) await ch.writeValueWithResponse(piece);
     else await ch.writeValue(piece);
   }
+  // Remembered on this phone: the item card then prints this way too.
+  try {
+    localStorage.setItem('zebra-ble', '1');
+  } catch {}
+}
+
+/** The roll set on this phone (the counter's label page); 58×40 until chosen. */
+export function phoneLabelSize(): LabelSize {
+  let id: string | null = null;
+  try {
+    id = localStorage.getItem('label-size-counter');
+  } catch {}
+  const m = /^(\d+)x(\d+)$/.exec(id ?? '');
+  return m ? { w: Number(m[1]), h: Number(m[2]) } : { w: 58, h: 40 };
 }
 
 /** A plain test label (text only), to check the printer and its language. */
