@@ -32,7 +32,15 @@ export type StRow = {
   /** Fixed assets: register lines, assets written (of the register), surplus found. */
   assets?: { reg: number; written: number; surplus: number };
   /** The warehouse's missed / re-check forms, shown inside this row. */
-  forms?: { id: string; number: string; kind: string; skus: number }[];
+  forms?: {
+    id: string;
+    number: string;
+    kind: string;
+    skus: number;
+    open: boolean;
+    /** Which re-check it is (1, 2 …); null when it is the only one. */
+    nth: number | null;
+  }[];
   /** All stocktakes of the warehouse's open cycle: opens its missed list. */
   poolIds?: string[];
   /** The warehouse's re-check document, once it is made. */
@@ -192,8 +200,16 @@ export default function StocktakesGrid({
                           : 'bg-[#ffe8cc] text-[#b45309]'
                       }`}
                     >
-                      ↳ {f.kind === 'missed' ? '⏳ გამორჩენილი' : '🔎 გადამოწმება'}{' '}
-                      {f.number.replace(/^INV-\d{4}-/, '№')} · {f.skus} ნაპოვნია
+                      ↳{' '}
+                      {f.kind === 'missed'
+                        ? '⏳ გამორჩენილი'
+                        : `🔎 გადასამოწმებელი${f.nth ? ` ${f.nth}` : ''}`}{' '}
+                      {f.number.replace(/^INV-\d{4}-/, '№')} ·{' '}
+                      {f.kind === 'missed'
+                        ? `${f.skus} ნაპოვნია`
+                        : f.open
+                          ? 'მიმდინარე'
+                          : 'დახურული'}
                     </Link>
                   ))}
                 </span>
@@ -440,7 +456,8 @@ export default function StocktakesGrid({
       rowId={(r) => r.id}
       fileName="inventarizaciebi"
       height={Math.min(860, 140 + rows.length * 118)}
-      rowHeight={118}
+      // Room for three forms under the warehouse; one more line for each above that.
+      rowHeight={118 + 23 * Math.max(0, ...rows.map((r) => (r.forms?.length ?? 0) - 3))}
       // Each warehouse is a card of its own, with a gap between (globals.css).
       rowClass={(p) =>
         `row-card${p.data?.status === 'closed' ? ' row-card-closed' : ''}${p.data?.kind === 'assets' ? ' row-card-assets' : ''}`

@@ -8,6 +8,7 @@ import AddDrawer from '@/components/add-drawer';
 import NewStocktakeForm from '../new-stocktake-form';
 import { cycleCode, cycleName } from '@/lib/cycles';
 import { cycleLabel } from '@/lib/cycles';
+import { reviewNumber } from '@/lib/review-number';
 
 const KINDS = [
   { kind: 'all', label: 'ყველა' },
@@ -196,12 +197,13 @@ export default async function StocktakesView({
       number: s.number,
       kind: s.form_kind as string,
       skus: rowOf.get(s.id)?.skus ?? 0,
+      open: s.status === 'open',
+      nth: reviewNumber(forms, s.id),
     }));
-    // The re-check document opens from the warehouse's button, no row of its own
-    // (Giorgi, 24.12): the open one, else the newest finished one.
+    // The re-check documents stand under the warehouse like the missed forms
+    // (Giorgi, 29.12); its button opens the open one, else the newest finished one.
     const reviews = forms.filter((f) => f.form_kind === 'review');
     parent.reviewId = (reviews.find((f) => f.status === 'open') ?? reviews[0])?.id;
-    parent.forms = parent.forms.filter((f) => f.kind !== 'review');
     for (const f of forms) inside.add(f.id);
     if (!(real[0].cycle_id && cycleOf.get(real[0].cycle_id)?.closed_at))
       parent.poolIds = [...real, ...forms].map((s) => s.id);
