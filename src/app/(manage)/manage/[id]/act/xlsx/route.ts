@@ -165,10 +165,12 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     [null],
     ...summary.map((p) => words(p)),
     [null],
-    words('აღწერის თანამშრომელი: ______________________ / ______________________', { height: 30 }),
-    words('კლიენტის წარმომადგენელი: ______________________ / ______________________', {
-      height: 30,
-    }),
+    ...['საწყობზე პასუხისმგებელი', 'ინვენტარიზაციის სპეციალისტი'].flatMap((who) => [
+      words(who, { fontWeight: 'bold', height: 24 }),
+      words('სახელი, გვარი: ________________________________', { height: 26 }),
+      words('ხელმოწერა: ______________________     თარიღი: ________________', { height: 26 }),
+      [null],
+    ]),
   ];
   const file = (await writeXlsxFile(
     [

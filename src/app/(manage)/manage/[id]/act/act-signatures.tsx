@@ -10,10 +10,23 @@ type Sig = {
   voided_at: string | null;
 };
 
+/** Who signs: the warehouse on the left, the count on the right (Giorgi, 30.12). */
 const ROLES = [
-  { role: 'counter', label: 'აღწერის თანამშრომელი' },
-  { role: 'client', label: 'კლიენტის წარმომადგენელი' },
+  { role: 'client', stock: 'საწყობზე პასუხისმგებელი', assets: 'კლიენტის წარმომადგენელი' },
+  { role: 'counter', stock: 'ინვენტარიზაციის სპეციალისტი', assets: 'აღწერის თანამშრომელი' },
 ] as const;
+
+/** "Name ______": the words, then a line to write on (or what was signed). */
+function Field({ label, children }: { label: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-1 items-end gap-2">
+      <span className="whitespace-nowrap">{label}:</span>
+      <span className="flex min-h-6 min-w-0 flex-1 items-end border-b border-[#1a202c]">
+        {children}
+      </span>
+    </div>
+  );
+}
 
 /**
  * Signatures at the foot of the act. A closed act can be signed on screen;
@@ -37,12 +50,10 @@ export default async function ActSignatures({
   const voided = sigs.some((s) => s.voided_at);
   const closed = st.status === 'closed';
   const when = (t: string) =>
-    new Date(t).toLocaleString('ka-GE', {
+    new Date(t).toLocaleDateString('ka-GE', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
       timeZone: 'Asia/Tbilisi',
     });
 
@@ -54,39 +65,30 @@ export default async function ActSignatures({
           {closed ? ' მოაწერეთ ხელახლა.' : ' დახურვის შემდეგ მოაწერეთ ხელახლა.'}
         </p>
       )}
-      <div className="grid gap-6 sm:grid-cols-2">
-        {ROLES.map(({ role, label }) => {
+      <div className="grid break-inside-avoid gap-10 sm:grid-cols-2 print:grid-cols-2">
+        {ROLES.map(({ role, stock, assets }) => {
+          const label = st.kind === 'assets' ? assets : stock;
           const s = live.get(role);
           return (
-            <div key={role} className="grid content-start gap-2">
-              <p className="font-semibold">{label}:</p>
-              {s ? (
-                <div className="grid gap-1">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={s.image}
-                    alt={`ხელმოწერა — ${s.full_name}`}
-                    className="h-20 w-auto self-start"
-                  />
-                  <p>
-                    {s.full_name} <span className="text-[#718096]">· {when(s.signed_at)}</span>
-                  </p>
+            <div key={role} className="grid content-start gap-4">
+              <p className="font-semibold">{label}</p>
+              <Field label="სახელი, გვარი">{s?.full_name}</Field>
+              <div className="flex items-end gap-4">
+                <Field label="ხელმოწერა">
+                  {s && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={s.image} alt={`ხელმოწერა — ${s.full_name}`} className="h-16 w-auto" />
+                  )}
+                </Field>
+                <div className="flex w-40 shrink-0">
+                  <Field label="თარიღი">{s && when(s.signed_at)}</Field>
                 </div>
-              ) : (
-                <>
-                  <p>______________________ / ______________________</p>
-                  {closed && <SignPad stocktakeId={st.id} role={role} label={label} />}
-                </>
-              )}
+              </div>
+              {closed && !s && <SignPad stocktakeId={st.id} role={role} label={label} />}
             </div>
           );
         })}
       </div>
-      {!closed && (
-        <p className="text-sm text-[#718096] print:hidden">
-          ხელის მოწერა ეკრანზე შესაძლებელია ინვენტარიზაციის დახურვის შემდეგ.
-        </p>
-      )}
     </div>
   );
 }
