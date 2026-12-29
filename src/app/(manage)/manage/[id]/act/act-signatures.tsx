@@ -81,7 +81,7 @@ export default async function ActSignatures({
         {rows.map(({ label, sig }, i) => (
           <div key={i} className="flex items-end gap-4">
             <span className="w-4 shrink-0">{i + 1}.</span>
-            <span className="w-52 shrink-0 font-semibold">{label}</span>
+            <span className="w-60 shrink-0 whitespace-nowrap font-semibold">{label}</span>
             <Field label="სახელი, გვარი">{sig?.full_name}</Field>
             <Field label="ხელმოწერა">
               {sig && (
