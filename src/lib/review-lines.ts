@@ -21,6 +21,8 @@ export type ReviewLine = {
   at1: string | null;
   at2: string | null;
   photo: string | null;
+  /** It came in with a missed form. */
+  missed?: boolean;
 };
 
 export type ReviewCount = {
@@ -30,6 +32,7 @@ export type ReviewCount = {
   who: string | null;
   at: string;
   photo?: string | null;
+  missed?: boolean;
 };
 type Product = { id: string; code: string; name: string; unit: string };
 
@@ -91,6 +94,7 @@ export function reviewLines(
         at1: lastAt(a),
         at2: lastAt(c),
         photo: c.findLast((x) => x.photo)?.photo ?? null,
+        ...(a.some((x) => x.missed) ? { missed: true } : {}),
       };
     })
     .sort((x, y) => x.name.localeCompare(y.name, 'ka'));

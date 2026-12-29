@@ -89,6 +89,22 @@ export default async function ActSignatures({
           );
         })}
       </div>
+      {/* The commission signs too, on paper (Giorgi, 30.12); assets have their own list above. */}
+      {st.kind !== 'assets' && (
+        <div className="grid break-inside-avoid gap-4 pt-4">
+          <p className="font-semibold">კომისიის წევრები</p>
+          {[1, 2, 3].map((k) => (
+            <div key={k} className="flex items-end gap-4">
+              <span className="w-4">{k}.</span>
+              <Field label="სახელი, გვარი" />
+              <Field label="ხელმოწერა" />
+              <div className="flex w-40 shrink-0">
+                <Field label="თარიღი" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

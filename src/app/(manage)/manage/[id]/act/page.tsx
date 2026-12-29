@@ -36,7 +36,13 @@ export default async function StockAct({ params, searchParams }: PageProps<'/man
   if (st.kind === 'assets')
     return <AssetsActView supabase={supabase} st={st} onlyDiff={onlyDiff} />;
   if (st.form_kind === 'review')
-    return <ReviewActView supabase={supabase} st={st} all={only === 'all'} />;
+    return (
+      <ReviewActView
+        supabase={supabase}
+        st={st}
+        view={only === 'all' || only === 'full' ? only : 'diff'}
+      />
+    );
 
   const act0 = await stockActData(supabase, id);
   const { lines: act, hasCost, totals: t, left, final } = act0;

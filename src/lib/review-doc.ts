@@ -7,6 +7,7 @@ import { unitWord } from './stock-act';
 import { reviewLines, type ReviewCount, type ReviewLine } from './review-lines';
 
 type Entry = {
+  stocktake_id: string;
   product_id: string;
   quantity: number;
   created_at: string;
@@ -29,13 +30,14 @@ export async function loadReview(
 ): Promise<ReviewLine[]> {
   const sibs = await stocktakeFamily(supabase, st.id);
   const before = sibs.filter((s) => s.form_kind !== 'review').map((s) => s.id);
+  const missed = new Set(sibs.filter((s) => s.form_kind === 'missed').map((s) => s.id));
   const entries = (ids: string[]) =>
     ids.length
       ? readAll<Entry>((a, b) =>
           supabase
             .from('stocktake_entries')
             .select(
-              'product_id, quantity, created_at, photo_path, locations (code), user_profiles (full_name, email)',
+              'stocktake_id, product_id, quantity, created_at, photo_path, locations (code), user_profiles (full_name, email)',
             )
             .in('stocktake_id', ids)
             .not('product_id', 'is', null)
@@ -91,6 +93,7 @@ export async function loadReview(
     who: e.user_profiles?.full_name ?? e.user_profiles?.email ?? null,
     at: e.created_at,
     photo: e.photo_path,
+    missed: missed.has(e.stocktake_id),
   });
   const lines = reviewLines(
     book.map((b) => ({

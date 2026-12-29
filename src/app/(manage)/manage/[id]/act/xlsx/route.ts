@@ -171,6 +171,13 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
       words('ხელმოწერა: ______________________     თარიღი: ________________', { height: 26 }),
       [null],
     ]),
+    words('კომისიის წევრები', { fontWeight: 'bold', height: 24 }),
+    ...[1, 2, 3].map((k) =>
+      words(
+        `${k}. სახელი, გვარი: ____________________   ხელმოწერა: ______________   თარიღი: ____________`,
+        { height: 30 },
+      ),
+    ),
   ];
   const file = (await writeXlsxFile(
     [
