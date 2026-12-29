@@ -36,6 +36,17 @@ const STATUS: Record<ReviewLine['status'], [string, string]> = {
   todo: ['⏳ დასათვლელი', 'text-[#8a5a00]'],
 };
 
+/** No empty cells: a dash where there is nothing (Giorgi, 30.12). */
+const dash = (p: { value?: unknown }) =>
+  p.value == null || p.value === '' ? '—' : String(p.value);
+
+/** The totals rows' own colours: over, short, both. */
+const SUM_TONE: Record<string, string> = {
+  't+': 'bg-[color-mix(in_srgb,#2563eb_16%,var(--color-paper-sunk))]!',
+  't-': 'bg-[color-mix(in_srgb,#d64545_16%,var(--color-paper-sunk))]!',
+  't=': 'bg-[color-mix(in_srgb,#1f7a4d_26%,var(--color-paper-sunk))]!',
+};
+
 /** Under the table: what is over, what is short and both together. */
 function sumRows(rows: ReviewRow[]): Partial<ReviewRow>[] {
   const s = reviewSums(rows);
@@ -87,8 +98,7 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
       type: 'numericColumn',
       filter: 'agNumberColumnFilter',
       width: 98,
-      // A totals row has no figure in every column.
-      valueFormatter: (p) => (p.value == null && p.node?.rowPinned ? '' : q(p.value)),
+      valueFormatter: (p) => q(p.value),
     };
     const tone = {
       'text-[#d64545] font-semibold': (p: { value: number | null }) => (p.value ?? 0) < 0,
@@ -123,10 +133,11 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
       {
         headerName: 'ბარკოდი',
         colId: 'code',
+        valueFormatter: dash,
         width: 140,
         valueGetter: (p) => (p.data?.counts ? p.data.counts.codes : p.data?.code),
       },
-      { headerName: 'ერთ.', field: 'unit', width: 75 },
+      { headerName: 'ერთ.', field: 'unit', width: 75, valueFormatter: dash },
       { ...num, headerName: 'ნაშთი', field: 'book' },
       { ...num, headerName: 'I დათვ.', field: 'first' },
       {
@@ -142,12 +153,13 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         colId: 'sum',
         valueGetter: (p) =>
           p.data?.sum ?? (p.data?.diff != null && p.data.cost ? p.data.diff * p.data.cost : null),
-        valueFormatter: (p) => (p.value ? Number(p.value).toFixed(2) : ''),
+        valueFormatter: (p) => (p.value ? Number(p.value).toFixed(2) : '—'),
         cellClassRules: tone,
       },
       {
         headerName: 'თარო',
         colId: 'shelf',
+        valueFormatter: dash,
         width: 150,
         valueGetter: (p) =>
           p.data?.counts ? p.data.counts.shelves : p.data ? shownShelves(p.data).join(', ') : '',
@@ -155,10 +167,11 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
       {
         headerName: 'ვინ გადათვალა',
         colId: 'who',
+        valueFormatter: dash,
         width: 150,
         valueGetter: (p) => (p.data?.counts ? p.data.counts.who : (p.data?.by2 ?? []).join(', ')),
       },
-      { headerName: 'როდის', field: 'when2', width: 115 },
+      { headerName: 'როდის', field: 'when2', width: 115, valueFormatter: dash },
       {
         headerName: '📷',
         field: 'photo',
@@ -170,11 +183,14 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
             <span className="tabular-nums">{p.data.counts.photos}</span>
           ) : p.data?.photo ? (
             <LinePhoto url={p.data.photo} name={p.data.name} />
-          ) : null,
+          ) : (
+            '—'
+          ),
       },
       {
         headerName: 'I დათვლა: ვინ, როდის',
         colId: 'who1',
+        valueFormatter: dash,
         width: 200,
         valueGetter: (p) =>
           p.data?.counts
@@ -225,7 +241,9 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         fileName={fileName}
         dense
         totalsOf={sumRows}
-        rowClass={(p) => (p.node.rowPinned ? 'font-semibold' : undefined)}
+        rowClass={(p) =>
+          p.node.rowPinned ? `font-semibold ${SUM_TONE[p.data?.id ?? ''] ?? ''}` : undefined
+        }
         height={Math.min(720, 60 + (Math.max(4, shown.length) + 3) * 24)}
       />
     </div>
