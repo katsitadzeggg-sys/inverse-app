@@ -10,7 +10,6 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake, StocktakeZone } from '@/types/database';
 import { mapsLink } from '@/lib/geo';
-import { setShowBook } from '@/app/(count)/count/actions';
 import ButtonGroup from './button-group';
 import ExportBox from './export-box';
 import CountDate from './count-date';
@@ -21,6 +20,7 @@ import { shelfName } from '@/lib/shelf-name';
 import ShelvesView, { type ShelfRow } from './shelves-view';
 import ReviewPage from './review-page';
 import CloseButtons from './close-buttons';
+import BookSwitch from './book-switch';
 import { FEATURES } from '@/lib/features';
 import { reviewNumber } from '@/lib/review-number';
 import { stageState, stocktakeFamily } from '@/lib/stage';
@@ -328,34 +328,7 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
                 ))}
             </p>
           </div>
-          {st.kind !== 'assets' && (
-            // Counters see the book quantity while counting (on), or count blind (off).
-            <form action={setShowBook.bind(null, id, !st.show_book)} className="ml-auto">
-              <button
-                type="submit"
-                role="switch"
-                aria-checked={st.show_book}
-                title={
-                  st.show_book
-                    ? 'დააჭირე — ბრმა დათვლა: პირველ დათვლაში, გამორჩენილსა და გადასამოწმებელში ნაშთი დაიმალება'
-                    : 'დააჭირე — ნაშთი გამოჩნდება პირველ დათვლაში, გამორჩენილსა და გადასამოწმებელში. თანამშრომელს „👁 ნაშთის ხედვაც“ უნდა ჰქონდეს ჩართული (გუნდი და როლები)'
-                }
-                className="flex items-center gap-2 rounded-full border border-rule px-3 py-1.5 text-sm text-ink-soft hover:bg-paper"
-              >
-                👁 ნაშთი აღმწერს
-                <span
-                  className={`relative inline-block h-5 w-9 rounded-full transition ${st.show_book ? 'bg-[#16a34a]' : 'bg-[#cbd5d0]'}`}
-                >
-                  <span
-                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${st.show_book ? 'left-[18px]' : 'left-0.5'}`}
-                  />
-                </span>
-                <b className={st.show_book ? 'text-[#1f9d5c]' : 'text-ink-faint'}>
-                  {st.show_book ? 'უჩანს' : 'არ უჩანს'}
-                </b>
-              </button>
-            </form>
-          )}
+          {st.kind !== 'assets' && <BookSwitch id={id} on={st.show_book} />}
         </div>
       </TopbarSlot>
 

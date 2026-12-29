@@ -2228,9 +2228,9 @@ export async function nameProduct(productId: string, name: string): Promise<Form
 }
 
 /** Manager: counters see (or do not see) the book quantity of the shelf. */
-export async function setShowBook(stocktakeId: string, show: boolean): Promise<void> {
+export async function setShowBook(stocktakeId: string, show: boolean): Promise<boolean> {
   const session = await requireSession();
-  if (!isManager(session.profile.role)) return;
+  if (!isManager(session.profile.role)) return false;
   const supabase = await createClient();
   // One switch for the warehouse's count: the first count and its missed and
   // re-check forms together (0104; Giorgi, 24.12).
@@ -2239,12 +2239,13 @@ export async function setShowBook(stocktakeId: string, show: boolean): Promise<v
     .select('cycle_id, kind')
     .eq('id', stocktakeId)
     .maybeSingle<{ cycle_id: string | null; kind: string }>();
-  if (!st) return;
+  if (!st) return false;
   const change = supabase.from('stocktakes').update({ show_book: show });
-  await (st.cycle_id
+  const { error } = await (st.cycle_id
     ? change.eq('cycle_id', st.cycle_id).eq('kind', st.kind)
     : change.eq('id', stocktakeId));
-  revalidatePath('/manage/[id]', 'page');
+  // The page is not made again for one switch: see book-switch.tsx.
+  return !error;
 }
 
 /** The stocktake's count date (printed on the act), changed by a manager. */
