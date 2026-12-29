@@ -3,15 +3,22 @@
 import { useMemo, useState } from 'react';
 import type { ColDef, ICellRendererParams } from 'ag-grid-community';
 import DataGrid from '@/components/data-grid';
-import { reviewSums, reviewTotals, type ReviewLine } from '@/lib/review-lines';
+import {
+  reviewSums,
+  reviewTotals,
+  shownShelves,
+  type ReviewLine,
+  type reviewCounts,
+} from '@/lib/review-lines';
 import { LinePhoto } from './media-links';
 
 /** Times are written on the server: the browser's own format may differ. */
 export type ReviewRow = ReviewLine & {
   when1: string;
   when2: string;
-  /** A totals row's amount. */
+  /** A totals row's amount, and its counts for the columns without numbers. */
   sum?: number;
+  counts?: ReturnType<typeof reviewCounts>;
 };
 type Tab = 'all' | ReviewLine['status'];
 
@@ -20,6 +27,8 @@ const q = (v: number | null | undefined) =>
     ? '—'
     : Number(v).toLocaleString('en-US', { maximumFractionDigits: 3, useGrouping: false });
 const gel = (v: number) => `${Math.round(v).toLocaleString('ka-GE')} ₾`;
+
+const people = (n: number) => (n ? `${n} მთვლელი` : '');
 
 const STATUS: Record<ReviewLine['status'], [string, string]> = {
   ok: ['✓ დაემთხვა', 'text-[#155c39]'],
@@ -93,7 +102,17 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         valueFormatter: (p) => STATUS[p.value as ReviewLine['status']]?.[0] ?? '',
         filterValueGetter: (p) => (p.data ? STATUS[p.data.status][0] : ''),
         cellRenderer: (p: ICellRendererParams<ReviewRow>) =>
-          p.data?.status ? (
+          p.data?.counts ? (
+            <span className="tabular-nums">
+              {[
+                p.data.counts.ok && `✓ ${p.data.counts.ok}`,
+                p.data.counts.diff && `⚠ ${p.data.counts.diff}`,
+                p.data.counts.todo && `⏳ ${p.data.counts.todo}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          ) : p.data?.status ? (
             <span
               className={`font-semibold ${STATUS[p.data.status][1]}`}
               title={
@@ -107,7 +126,12 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
           ) : null,
       },
       { headerName: 'ნომენკლატურა', field: 'name', flex: 2, minWidth: 200 },
-      { headerName: 'ბარკოდი', field: 'code', width: 140 },
+      {
+        headerName: 'ბარკოდი',
+        colId: 'code',
+        width: 140,
+        valueGetter: (p) => (p.data?.counts ? `${p.data.counts.codes} კოდი` : p.data?.code),
+      },
       { headerName: 'ერთ.', field: 'unit', width: 75 },
       { ...num, headerName: 'ნაშთი', field: 'book' },
       { ...num, headerName: 'I დათვ.', field: 'first' },
@@ -132,13 +156,18 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         colId: 'shelf',
         width: 150,
         valueGetter: (p) =>
-          (p.data?.shelves2?.length ? p.data.shelves2 : (p.data?.shelves1 ?? [])).join(', '),
+          p.data?.counts
+            ? `${p.data.counts.shelves} თარო`
+            : p.data
+              ? shownShelves(p.data).join(', ')
+              : '',
       },
       {
         headerName: 'ვინ გადათვალა',
         colId: 'who',
         width: 150,
-        valueGetter: (p) => (p.data?.by2 ?? []).join(', '),
+        valueGetter: (p) =>
+          p.data?.counts ? people(p.data.counts.who) : (p.data?.by2 ?? []).join(', '),
       },
       { headerName: 'როდის', field: 'when2', width: 115 },
       {
@@ -148,14 +177,20 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         filter: false,
         sortable: false,
         cellRenderer: (p: ICellRendererParams<ReviewRow>) =>
-          p.data?.photo ? <LinePhoto url={p.data.photo} name={p.data.name} /> : null,
+          p.data?.counts ? (
+            <span className="tabular-nums">{p.data.counts.photos}</span>
+          ) : p.data?.photo ? (
+            <LinePhoto url={p.data.photo} name={p.data.name} />
+          ) : null,
       },
       {
         headerName: 'I დათვლა: ვინ, როდის',
         colId: 'who1',
         width: 200,
         valueGetter: (p) =>
-          [(p.data?.by1 ?? []).join(', '), p.data?.when1].filter(Boolean).join(' · '),
+          p.data?.counts
+            ? people(p.data.counts.who1)
+            : [(p.data?.by1 ?? []).join(', '), p.data?.when1].filter(Boolean).join(' · '),
       },
     ];
   }, []);

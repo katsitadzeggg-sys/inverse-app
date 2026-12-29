@@ -110,6 +110,25 @@ export type ReviewTotals = {
 };
 
 /** Only confirmed differences are added up: what is not re-counted is not one yet. */
+/** The shelves a line's „თარო“ shows: of the re-count, else of the first one. */
+export const shownShelves = (r: Pick<ReviewLine, 'shelves1' | 'shelves2'>) =>
+  r.shelves2.length ? r.shelves2 : r.shelves1;
+
+/** The columns without numbers are counted (Giorgi, 30.12); a shelf or person once. */
+export function reviewCounts(rows: ReviewLine[]) {
+  const distinct = (of: (r: ReviewLine) => string[]) => new Set(rows.flatMap(of)).size;
+  return {
+    ok: rows.filter((r) => r.status === 'ok').length,
+    diff: rows.filter((r) => r.status === 'diff').length,
+    todo: rows.filter((r) => r.status === 'todo').length,
+    codes: rows.filter((r) => r.code).length,
+    shelves: distinct(shownShelves),
+    who: distinct((r) => r.by2),
+    who1: distinct((r) => r.by1),
+    photos: rows.filter((r) => r.photo).length,
+  };
+}
+
 /** The totals under the re-check table, of the lines shown in it (Giorgi, 30.12). */
 export function reviewSums(rows: ReviewLine[]) {
   const add = (list: ReviewLine[], of: (r: ReviewLine) => number | null | undefined) =>
@@ -121,6 +140,7 @@ export function reviewSums(rows: ReviewLine[]) {
   /** Every column with numbers in it (Giorgi, 30.12). */
   const of = (list: ReviewLine[], differing: ReviewLine[]) => ({
     n: list.length,
+    counts: reviewCounts(list),
     book: add(list, (r) => r.book),
     first: add(list, (r) => r.first),
     second: add(list, (r) => r.second),

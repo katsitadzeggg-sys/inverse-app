@@ -55,10 +55,23 @@ test('totals: confirmed differences only', () => {
   );
 });
 
+const nums = ({ counts: _counts, ...rest }: ReturnType<typeof reviewSums>['all']) => rest;
+
 test('totals under the table: the lines shown, only confirmed differences', () => {
   const s = reviewSums(lines);
-  assert.deepEqual(s.plus, { n: 1, book: 4, first: 1, second: 6, diff: 2, sum: 0 }); // d: no price
-  assert.deepEqual(s.minus, { n: 1, book: 5, first: 3, second: 3, diff: -2, sum: -4 });
+  // A1 of a, b, c and B1 of d; one person; no photo in these lines.
+  assert.deepEqual(s.all.counts, {
+    ok: 1,
+    diff: 2,
+    todo: 1,
+    codes: 4,
+    shelves: 2,
+    who: 1,
+    who1: 1,
+    photos: 0,
+  });
+  assert.deepEqual(nums(s.plus), { n: 1, book: 4, first: 1, second: 6, diff: 2, sum: 0 }); // d: no price
+  assert.deepEqual(nums(s.minus), { n: 1, book: 5, first: 3, second: 3, diff: -2, sum: -4 });
   assert.equal(s.all.n, 4);
   assert.equal(s.all.book, 19);
   assert.equal(s.all.diff, 0);
