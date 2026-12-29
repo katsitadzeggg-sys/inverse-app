@@ -8,16 +8,19 @@ export default function SignPad({
   stocktakeId,
   role,
   label,
+  name: known = '',
 }: {
   stocktakeId: string;
   role: SignRole;
   label: string;
+  /** Written for the act already. */
+  name?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const [drawn, setDrawn] = useState(false);
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(known);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
 

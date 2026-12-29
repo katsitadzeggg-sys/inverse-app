@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Stocktake } from '@/types/database';
+import { ACT_ROLES, type ActPeople } from '@/lib/act-people';
 import SignPad from './sign-pad';
 
 type Sig = {
@@ -19,10 +20,10 @@ export const actDate = (closedAt: string | null) =>
     timeZone: 'Asia/Tbilisi',
   });
 
-/** Who signs: the warehouse and the count, then the commission (Giorgi, 30.12). */
+/** Who can sign on the screen; the rest of the commission signs on paper (Giorgi, 30.12). */
 const ROLES = [
-  { role: 'client', stock: 'საწყობზე პასუხისმგებელი', assets: 'კლიენტის წარმომადგენელი' },
-  { role: 'counter', stock: 'ინვენტარიზაციის სპეციალისტი', assets: 'აღწერის თანამშრომელი' },
+  { role: 'client', stock: ACT_ROLES[0], assets: 'კლიენტის წარმომადგენელი' },
+  { role: 'counter', stock: ACT_ROLES[1], assets: 'აღწერის თანამშრომელი' },
 ] as const;
 
 /** "Name ______": the words, then a line to write on (or what was signed). */
@@ -45,9 +46,12 @@ function Field({ label, children }: { label: string; children?: React.ReactNode 
 export default async function ActSignatures({
   supabase,
   st,
+  people = null,
 }: {
   supabase: SupabaseClient;
   st: Stocktake;
+  /** Names written with the button; they stand at the signatures. */
+  people?: ActPeople | null;
 }) {
   const { data } = await supabase
     .from('act_signatures')
@@ -60,9 +64,14 @@ export default async function ActSignatures({
   const closed = st.status === 'closed';
   const roles = ROLES.map((r) => ({ ...r, label: st.kind === 'assets' ? r.assets : r.stock }));
   // The commission signs on paper; assets have their own list above.
-  const rows: { label: string; sig?: Sig }[] = [
-    ...roles.map((r) => ({ label: r.label, sig: live.get(r.role) })),
-    ...(st.kind === 'assets' ? [] : Array.from({ length: 3 }, () => ({ label: 'კომისიის წევრი' }))),
+  const rows: { label: string; name?: string; sig?: Sig }[] = [
+    ...roles.map((r, i) => {
+      const sig = live.get(r.role);
+      return { label: r.label, sig, name: sig?.full_name || people?.names[i] };
+    }),
+    ...(st.kind === 'assets'
+      ? []
+      : ACT_ROLES.slice(2).map((label, i) => ({ label, name: people?.names[i + 2] }))),
   ];
 
   return (
@@ -75,11 +84,11 @@ export default async function ActSignatures({
       )}
       {/* One look for everyone and one date, filled in by itself (Giorgi, 30.12). */}
       <div className="grid break-inside-avoid gap-5">
-        {rows.map(({ label, sig }, i) => (
+        {rows.map(({ label, name, sig }, i) => (
           <div key={i} className="flex items-end gap-4">
             <span className="w-4 shrink-0">{i + 1}.</span>
             <span className="w-60 shrink-0 whitespace-nowrap font-semibold">{label}</span>
-            <Field label="სახელი, გვარი">{sig?.full_name}</Field>
+            <Field label="სახელი, გვარი">{name}</Field>
             <Field label="ხელმოწერა">
               {sig && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -97,7 +106,13 @@ export default async function ActSignatures({
           {roles
             .filter((r) => !live.has(r.role))
             .map((r) => (
-              <SignPad key={r.role} stocktakeId={st.id} role={r.role} label={r.label} />
+              <SignPad
+                key={r.role}
+                stocktakeId={st.id}
+                role={r.role}
+                label={r.label}
+                name={people?.names[r.role === 'client' ? 0 : 1]}
+              />
             ))}
         </div>
       )}
