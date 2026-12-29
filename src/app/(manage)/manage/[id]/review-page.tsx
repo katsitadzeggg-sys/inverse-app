@@ -71,6 +71,8 @@ export default async function ReviewPage({
           </div>
         </div>
       </TopbarSlot>
+      {/* On top: under the long list of shelves they were not found (Giorgi, 30.12). */}
+      <CloseButtons id={st.id} open={open} archived={!!st.archived_at} stage={stage} />
       <div className="flex flex-wrap gap-4">
         <ButtonGroup title="გადასამოწმებელი">
           <div className="flex flex-wrap items-center gap-2">
@@ -112,7 +114,6 @@ export default async function ReviewPage({
         rows={lines.map((l) => ({ ...l, when1: reviewStamp(l.at1), when2: reviewStamp(l.at2) }))}
         fileName={`${st.number}-gadamowmeba`}
       />
-      <CloseButtons id={st.id} open={open} archived={!!st.archived_at} stage={stage} />
     </div>
   );
 }

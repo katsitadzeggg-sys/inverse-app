@@ -331,6 +331,8 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
           {st.kind !== 'assets' && <BookSwitch id={id} on={st.show_book} />}
         </div>
       </TopbarSlot>
+      {/* On top: under the long list of shelves they were not found (Giorgi, 30.12). */}
+      <CloseButtons id={id} open={st.status === 'open'} archived={!!st.archived_at} stage={stage} />
 
       {st.kind === 'assets' && (
         <div className="flex flex-wrap items-center gap-2">
@@ -501,8 +503,6 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
           </div>
         </details>
       )}
-
-      <CloseButtons id={id} open={st.status === 'open'} archived={!!st.archived_at} stage={stage} />
     </div>
   );
 }
