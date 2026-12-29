@@ -10,7 +10,16 @@ type Sig = {
   voided_at: string | null;
 };
 
-/** Who signs: the warehouse on the left, the count on the right (Giorgi, 30.12). */
+/** The day the document is drawn up: the day it was closed, until then today. */
+export const actDate = (closedAt: string | null) =>
+  (closedAt ? new Date(closedAt) : new Date()).toLocaleDateString('ka-GE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Asia/Tbilisi',
+  });
+
+/** Who signs: the warehouse and the count, then the commission (Giorgi, 30.12). */
 const ROLES = [
   { role: 'client', stock: 'საწყობზე პასუხისმგებელი', assets: 'კლიენტის წარმომადგენელი' },
   { role: 'counter', stock: 'ინვენტარიზაციის სპეციალისტი', assets: 'აღწერის თანამშრომელი' },
@@ -49,13 +58,12 @@ export default async function ActSignatures({
   const live = new Map(sigs.filter((s) => !s.voided_at).map((s) => [s.role, s]));
   const voided = sigs.some((s) => s.voided_at);
   const closed = st.status === 'closed';
-  const when = (t: string) =>
-    new Date(t).toLocaleDateString('ka-GE', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      timeZone: 'Asia/Tbilisi',
-    });
+  const roles = ROLES.map((r) => ({ ...r, label: st.kind === 'assets' ? r.assets : r.stock }));
+  // The commission signs on paper; assets have their own list above.
+  const rows: { label: string; sig?: Sig }[] = [
+    ...roles.map((r) => ({ label: r.label, sig: live.get(r.role) })),
+    ...(st.kind === 'assets' ? [] : Array.from({ length: 3 }, () => ({ label: 'კომისიის წევრი' }))),
+  ];
 
   return (
     <div className="grid gap-3 px-4 py-6">
@@ -65,44 +73,32 @@ export default async function ActSignatures({
           {closed ? ' მოაწერეთ ხელახლა.' : ' დახურვის შემდეგ მოაწერეთ ხელახლა.'}
         </p>
       )}
-      <div className="grid break-inside-avoid gap-10 sm:grid-cols-2 print:grid-cols-2">
-        {ROLES.map(({ role, stock, assets }) => {
-          const label = st.kind === 'assets' ? assets : stock;
-          const s = live.get(role);
-          return (
-            <div key={role} className="grid content-start gap-4">
-              <p className="font-semibold">{label}</p>
-              <Field label="სახელი, გვარი">{s?.full_name}</Field>
-              <div className="flex items-end gap-4">
-                <Field label="ხელმოწერა">
-                  {s && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={s.image} alt={`ხელმოწერა — ${s.full_name}`} className="h-16 w-auto" />
-                  )}
-                </Field>
-                <div className="flex w-40 shrink-0">
-                  <Field label="თარიღი">{s && when(s.signed_at)}</Field>
-                </div>
-              </div>
-              {closed && !s && <SignPad stocktakeId={st.id} role={role} label={label} />}
-            </div>
-          );
-        })}
+      {/* One look for everyone and one date, filled in by itself (Giorgi, 30.12). */}
+      <div className="grid break-inside-avoid gap-5">
+        <p className="text-right">
+          თარიღი: <b>{actDate(st.closed_at)}</b>
+        </p>
+        {rows.map(({ label, sig }, i) => (
+          <div key={i} className="flex items-end gap-4">
+            <span className="w-4 shrink-0">{i + 1}.</span>
+            <span className="w-52 shrink-0 font-semibold">{label}</span>
+            <Field label="სახელი, გვარი">{sig?.full_name}</Field>
+            <Field label="ხელმოწერა">
+              {sig && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={sig.image} alt={`ხელმოწერა — ${sig.full_name}`} className="h-16 w-auto" />
+              )}
+            </Field>
+          </div>
+        ))}
       </div>
-      {/* The commission signs too, on paper (Giorgi, 30.12); assets have their own list above. */}
-      {st.kind !== 'assets' && (
-        <div className="grid break-inside-avoid gap-4 pt-4">
-          <p className="font-semibold">კომისიის წევრები</p>
-          {[1, 2, 3].map((k) => (
-            <div key={k} className="flex items-end gap-4">
-              <span className="w-4">{k}.</span>
-              <Field label="სახელი, გვარი" />
-              <Field label="ხელმოწერა" />
-              <div className="flex w-40 shrink-0">
-                <Field label="თარიღი" />
-              </div>
-            </div>
-          ))}
+      {closed && live.size < roles.length && (
+        <div className="grid gap-3 sm:grid-cols-2 print:hidden">
+          {roles
+            .filter((r) => !live.has(r.role))
+            .map((r) => (
+              <SignPad key={r.role} stocktakeId={st.id} role={r.role} label={r.label} />
+            ))}
         </div>
       )}
     </div>

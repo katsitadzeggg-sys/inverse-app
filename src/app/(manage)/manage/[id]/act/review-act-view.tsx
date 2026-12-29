@@ -101,7 +101,6 @@ export default async function ReviewActView({
   const sum = (sign: 1 | -1) =>
     differ.reduce((s, r) => (r.diff! * sign > 0 ? s + r.diff! * (r.cost ?? 0) : s), 0);
   const noCost = differ.filter((r) => !r.cost).length;
-  const moved = full?.filter((r) => r.moved).length ?? 0;
   const n = (g: FullGroup) => parts.find((p) => p.key === g)?.rows.length ?? 0;
 
   const th = 'border border-[#c5ccd6] px-2 py-1 text-left font-semibold';
@@ -247,12 +246,7 @@ export default async function ReviewActView({
                 <sup>2</sup> მეორედ დათვლილი (გადამოწმებული)
               </p>
             )}
-            {moved > 0 && (
-              <p>
-                {moved} პროდუქტს ბუღალტრული ნაშთი დათვლის დროისთვის უწერია: მაშინ დაემთხვა, ნაშთი
-                მხოლოდ შემდეგ შეიცვალა.
-              </p>
-            )}
+            <p>ბუღალტრული და ფაქტიური ნაშთი დათვლის დროისაა.</p>
           </div>
           <p className="ml-auto text-right">
             მეტობა <b className="text-[#2b6cb0]">{money(sum(1))} ₾</b> · დანაკლისი{' '}

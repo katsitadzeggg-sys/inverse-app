@@ -9,6 +9,7 @@ import { actSummary, actWork } from '@/lib/act-summary';
 import { headCell, withFilter } from '@/lib/xlsx-table';
 import { loadReview } from '@/lib/review-doc';
 import { reviewXlsx } from './review';
+import { actDate } from '../act-signatures';
 
 /**
  * The stock act as a plain table in Balance's column order (first row =
@@ -165,18 +166,17 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     [null],
     ...summary.map((p) => words(p)),
     [null],
-    ...['საწყობზე პასუხისმგებელი', 'ინვენტარიზაციის სპეციალისტი'].flatMap((who) => [
-      words(who, { fontWeight: 'bold', height: 24 }),
-      words('სახელი, გვარი: ________________________________', { height: 26 }),
-      words('ხელმოწერა: ______________________     თარიღი: ________________', { height: 26 }),
-      [null],
-    ]),
-    words('კომისიის წევრები', { fontWeight: 'bold', height: 24 }),
-    ...[1, 2, 3].map((k) =>
-      words(
-        `${k}. სახელი, გვარი: ____________________   ხელმოწერა: ______________   თარიღი: ____________`,
-        { height: 30 },
-      ),
+    words(`თარიღი: ${actDate(st.closed_at)}`, { height: 24 }),
+    ...[
+      'საწყობზე პასუხისმგებელი',
+      'ინვენტარიზაციის სპეციალისტი',
+      'კომისიის წევრი',
+      'კომისიის წევრი',
+      'კომისიის წევრი',
+    ].map((who, i) =>
+      words(`${i + 1}. ${who}   სახელი, გვარი: ____________________   ხელმოწერა: ______________`, {
+        height: 34,
+      }),
     ),
   ];
   const file = (await writeXlsxFile(
