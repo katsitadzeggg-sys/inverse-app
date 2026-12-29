@@ -336,6 +336,8 @@ export function labelCount(items: LabelData[], copies = 1): number {
  * Source: Zebra AppNote "Bluetooth LE" v4.
  */
 const PARSER = '38eb4a80-c570-11e3-9507-0002a5d5c51b';
+/** Zebra's number in the Bluetooth register (0xFE79), sent out by its printers. */
+const ZEBRA = '0000fe79-0000-1000-8000-00805f9b34fb';
 const TO_PRINTER = '38eb4a82-c570-11e3-9507-0002a5d5c51b';
 
 type BleChar = {
@@ -369,9 +371,16 @@ async function connect(): Promise<BleChar> {
         bluetooth: { requestDevice: (o: unknown) => Promise<BleDevice> };
       }
     ).bluetooth;
-    // Only Zebra printers in the list: they advertise as "XX…" (serial) or "ZQ…".
+    // Only Zebra printers in the list: by name ("XX…" serial or "ZQ…"), or by
+    // Zebra's own Bluetooth number (FE79) when the printer sends no name — on an
+    // iPhone (Bluefy) the list stayed empty with names alone (29.12).
     device = await bt.requestDevice({
-      filters: [{ namePrefix: 'XX' }, { namePrefix: 'ZQ' }, { services: [PARSER] }],
+      filters: [
+        { namePrefix: 'XX' },
+        { namePrefix: 'ZQ' },
+        { services: [ZEBRA] },
+        { services: [PARSER] },
+      ],
       optionalServices: [PARSER],
     });
   }
