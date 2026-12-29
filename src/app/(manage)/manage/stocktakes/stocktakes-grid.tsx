@@ -112,14 +112,24 @@ function Actions({ data }: ICellRendererParams<StRow>) {
               ? 'გადამოწმების დოკუმენტი: II დათვლა, სხვაობა, აქტი'
               : 'დათვლილია, მაგრამ ნაშთს არ ემთხვევა. აქედან შექმნი დოკუმენტს'
           }
-          className={`flex h-20 w-full items-center justify-center rounded-lg border-2 text-base font-semibold ${
+          className={`flex h-13 w-full items-center justify-center gap-2 rounded-full border text-[15px] font-semibold shadow-sm transition hover:shadow-md ${
             !data.reviewId
-              ? 'border-[#d9780f] bg-white text-[#a3480a] hover:bg-[#ffe8cc]'
+              ? 'border-[#c9d4ce] bg-white text-[#3f5148] hover:bg-[#f3f7f5]'
               : data.reviewOpen
-                ? 'border-[#d9780f] bg-[#d9780f] text-white hover:bg-[#b45f08]'
-                : 'border-[#1f7a4d] bg-[#1f7a4d] text-white hover:bg-[#155c39]'
+                ? 'border-[#f2c594] bg-[#fff0dd] text-[#8f4708] hover:bg-[#ffe6c7]'
+                : 'border-[#a5d6ba] bg-[#e2f5ea] text-[#155c39] hover:bg-[#d3efdf]'
           }`}
         >
+          <span
+            aria-hidden
+            className={`h-2.5 w-2.5 rounded-full ${
+              !data.reviewId
+                ? 'border-2 border-[#93a69b]'
+                : data.reviewOpen
+                  ? 'bg-[#e58a1f]'
+                  : 'bg-[#1f9d5c]'
+            }`}
+          />
           საბოლოო
         </Link>
       )}

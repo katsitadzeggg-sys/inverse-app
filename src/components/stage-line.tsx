@@ -17,7 +17,8 @@ export default function StageLine({ stage, pct }: { stage: Stage; pct?: number |
       <span className="text-sm font-medium tabular-nums text-ink-soft">
         {/* From the second step on the per cent is no longer in the words. */}
         {pct != null && stage.step > 1 && <b className="text-ink">{pct}% დათვლილია · </b>}
-        {stage.step === 4 ? '✓' : `${stage.step}.`} {stage.label}
+        {stage.step === 4 && '✓ '}
+        {stage.label}
       </span>
     </span>
   );
