@@ -97,6 +97,7 @@ export default function DataGrid<T extends object>({
   columns,
   height = 560,
   totals,
+  totalsOf,
   pinnedTop,
   fileName = 'table',
   rowId,
@@ -117,6 +118,8 @@ export default function DataGrid<T extends object>({
   /** Pixels (or a CSS length such as 'calc(100dvh - 20rem)'); 'auto' grows with the rows. */
   height?: number | string | 'auto';
   totals?: Partial<T>[];
+  /** Totals of exactly what is shown (search and column filters applied). */
+  totalsOf?: (rows: T[]) => Partial<T>[];
   /** Rows kept on top whatever the sort (e.g. what is still to count). */
   pinnedTop?: Partial<T>[];
   fileName?: string;
@@ -143,6 +146,7 @@ export default function DataGrid<T extends object>({
   const grid = useRef<AgGridReact<T>>(null);
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(rows.length);
+  const [sums, setSums] = useState(() => totalsOf?.(rows));
   const defaultColDef = useMemo<ColDef<T>>(
     () => ({
       sortable: true,
@@ -262,7 +266,7 @@ export default function DataGrid<T extends object>({
           suppressMovableColumns
           suppressDragLeaveHidesColumns
           onGridReady={(e) => onApi?.(e.api)}
-          pinnedBottomRowData={totals as T[] | undefined}
+          pinnedBottomRowData={(totalsOf ? sums : totals) as T[] | undefined}
           pinnedTopRowData={pinnedTop as T[] | undefined}
           domLayout={height === 'auto' ? 'autoHeight' : 'normal'}
           getRowId={rowId ? (p: GetRowIdParams<T>) => rowId(p.data) : undefined}
@@ -289,7 +293,17 @@ export default function DataGrid<T extends object>({
           enableCellTextSelection
           ensureDomOrder
           context={context}
-          onModelUpdated={(e) => setShown(e.api.getDisplayedRowCount())}
+          onModelUpdated={(e) => {
+            setShown(e.api.getDisplayedRowCount());
+            if (!totalsOf) return;
+            const out: T[] = [];
+            e.api.forEachNodeAfterFilter((n) => {
+              if (n.data) out.push(n.data);
+            });
+            const next = totalsOf(out);
+            // The same figures again (a sort): the row stays as it is.
+            setSums((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+          }}
           onFilterChanged={(e) => setFiltered(e.api.isAnyFilterPresent())}
           tooltipShowDelay={1000}
         />

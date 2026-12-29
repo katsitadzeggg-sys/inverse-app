@@ -110,6 +110,30 @@ export type ReviewTotals = {
 };
 
 /** Only confirmed differences are added up: what is not re-counted is not one yet. */
+/** The totals under the re-check table, of the lines shown in it (Giorgi, 30.12). */
+export function reviewSums(rows: ReviewLine[]) {
+  const add = (list: ReviewLine[], of: (r: ReviewLine) => number | null | undefined) =>
+    r3(list.reduce((t, r) => t + (of(r) ?? 0), 0));
+  const gel = (list: ReviewLine[]) =>
+    Math.round(list.reduce((t, r) => t + (r.diff ?? 0) * (r.cost ?? 0), 0) * 100) / 100;
+  // Confirmed differences only, as in the figures above the table.
+  const known = rows.filter((r) => r.status === 'diff');
+  const plus = known.filter((r) => (r.diff ?? 0) > 0);
+  const minus = known.filter((r) => (r.diff ?? 0) < 0);
+  return {
+    plus: { n: plus.length, diff: add(plus, (r) => r.diff), sum: gel(plus) },
+    minus: { n: minus.length, diff: add(minus, (r) => r.diff), sum: gel(minus) },
+    all: {
+      n: rows.length,
+      book: add(rows, (r) => r.book),
+      first: add(rows, (r) => r.first),
+      second: add(rows, (r) => r.second),
+      diff: add(known, (r) => r.diff),
+      sum: gel(known),
+    },
+  };
+}
+
 export function reviewTotals(lines: ReviewLine[]): ReviewTotals {
   const t: ReviewTotals = {
     all: lines.length,

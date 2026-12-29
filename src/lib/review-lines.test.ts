@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewLines, reviewTotals } from './review-lines.ts';
+import { reviewLines, reviewSums, reviewTotals } from './review-lines.ts';
 
 const c = (pid: string, qty: number, shelf: string, at = '2026-01-01') => ({
   pid,
@@ -53,4 +53,17 @@ test('totals: confirmed differences only', () => {
     [t.all, t.ok, t.diff, t.todo, t.minusQty, t.minusSum, t.plusQty, t.plusSum, t.noCost],
     [4, 1, 2, 1, 2, 4, 2, 0, 1],
   );
+});
+
+test('totals under the table: the lines shown, only confirmed differences', () => {
+  const s = reviewSums(lines);
+  assert.deepEqual(s.plus, { n: 1, diff: 2, sum: 0 }); // d: no price
+  assert.deepEqual(s.minus, { n: 1, diff: -2, sum: -4 });
+  assert.equal(s.all.n, 4);
+  assert.equal(s.all.book, 19);
+  assert.equal(s.all.diff, 0);
+  assert.equal(s.all.sum, -4);
+  const t = reviewTotals(lines);
+  assert.equal(t.plusSum - t.minusSum, s.all.sum);
+  assert.equal(reviewSums([by('b')]).all.sum, -4);
 });

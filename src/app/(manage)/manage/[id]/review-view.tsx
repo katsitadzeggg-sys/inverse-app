@@ -3,11 +3,16 @@
 import { useMemo, useState } from 'react';
 import type { ColDef, ICellRendererParams } from 'ag-grid-community';
 import DataGrid from '@/components/data-grid';
-import { reviewTotals, type ReviewLine } from '@/lib/review-lines';
+import { reviewSums, reviewTotals, type ReviewLine } from '@/lib/review-lines';
 import { LinePhoto } from './media-links';
 
 /** Times are written on the server: the browser's own format may differ. */
-export type ReviewRow = ReviewLine & { when1: string; when2: string };
+export type ReviewRow = ReviewLine & {
+  when1: string;
+  when2: string;
+  /** A totals row's amount. */
+  sum?: number;
+};
 type Tab = 'all' | ReviewLine['status'];
 
 const q = (v: number | null | undefined) =>
@@ -21,6 +26,24 @@ const STATUS: Record<ReviewLine['status'], [string, string]> = {
   diff: ['⚠ სხვაობა', 'text-[#c53030]'],
   todo: ['⏳ დასათვლელი', 'text-[#8a5a00]'],
 };
+
+/** Under the table: what is over, what is short and both together. */
+function sumRows(rows: ReviewRow[]): Partial<ReviewRow>[] {
+  const s = reviewSums(rows);
+  return [
+    { id: 't+', name: `მეტობა: ${s.plus.n} პროდუქტი`, diff: s.plus.diff, sum: s.plus.sum },
+    { id: 't-', name: `დანაკლისი: ${s.minus.n} პროდუქტი`, diff: s.minus.diff, sum: s.minus.sum },
+    {
+      id: 't=',
+      name: `ჯამი: ${s.all.n} პროდუქტი`,
+      book: s.all.book,
+      first: s.all.first,
+      second: s.all.second,
+      diff: s.all.diff,
+      sum: s.all.sum,
+    },
+  ];
+}
 
 /** The re-check document: four figures that filter the table under them. */
 export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; fileName: string }) {
@@ -61,7 +84,8 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
       type: 'numericColumn',
       filter: 'agNumberColumnFilter',
       width: 98,
-      valueFormatter: (p) => q(p.value),
+      // A totals row has no figure in every column.
+      valueFormatter: (p) => (p.value == null && p.node?.rowPinned ? '' : q(p.value)),
     };
     const tone = {
       'text-[#d64545] font-semibold': (p: { value: number | null }) => (p.value ?? 0) < 0,
@@ -105,7 +129,7 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         headerName: 'თანხა ₾',
         colId: 'sum',
         valueGetter: (p) =>
-          p.data?.diff != null && p.data.cost ? p.data.diff * p.data.cost : null,
+          p.data?.sum ?? (p.data?.diff != null && p.data.cost ? p.data.diff * p.data.cost : null),
         valueFormatter: (p) => (p.value ? Number(p.value).toFixed(2) : ''),
         cellClassRules: tone,
       },
@@ -182,7 +206,9 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         rowId={(r) => r.id}
         fileName={fileName}
         dense
-        height={Math.min(720, 60 + Math.max(4, shown.length) * 24)}
+        totalsOf={sumRows}
+        rowClass={(p) => (p.node.rowPinned ? 'font-semibold' : undefined)}
+        height={Math.min(720, 60 + (Math.max(4, shown.length) + 3) * 24)}
       />
     </div>
   );
