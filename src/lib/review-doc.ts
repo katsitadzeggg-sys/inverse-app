@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Stocktake } from '@/types/database';
 import { readAll } from './read-all';
+import { stocktakeFamily } from './stage';
 import { shelfName } from './shelf-name';
 import { unitWord } from './stock-act';
 import { reviewLines, type ReviewCount, type ReviewLine } from './review-lines';
@@ -26,15 +27,8 @@ export async function loadReview(
   st: Pick<Stocktake, 'id' | 'cycle_id' | 'kind' | 'branch'>,
   { photos = false }: { photos?: boolean } = {},
 ): Promise<ReviewLine[]> {
-  const { data: sibs } = st.cycle_id
-    ? await supabase
-        .from('stocktakes')
-        .select('id, form_kind')
-        .eq('cycle_id', st.cycle_id)
-        .eq('kind', st.kind)
-        .returns<{ id: string; form_kind: string | null }[]>()
-    : { data: [] };
-  const before = (sibs ?? []).filter((s) => s.form_kind !== 'review').map((s) => s.id);
+  const sibs = await stocktakeFamily(supabase, st.id);
+  const before = sibs.filter((s) => s.form_kind !== 'review').map((s) => s.id);
   const entries = (ids: string[]) =>
     ids.length
       ? readAll<Entry>((a, b) =>

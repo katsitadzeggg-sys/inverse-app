@@ -10,7 +10,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake, StocktakeZone } from '@/types/database';
 import { mapsLink } from '@/lib/geo';
-import { setShowBook, setStocktakeArchived, setStocktakeStatus } from '@/app/(count)/count/actions';
+import { setShowBook } from '@/app/(count)/count/actions';
 import ButtonGroup from './button-group';
 import ExportBox from './export-box';
 import CountDate from './count-date';
@@ -20,6 +20,8 @@ import { readAll } from '@/lib/read-all';
 import { shelfName } from '@/lib/shelf-name';
 import ShelvesView, { type ShelfRow } from './shelves-view';
 import ReviewPage from './review-page';
+import CloseButtons from './close-buttons';
+import { stageState } from '@/lib/stage';
 
 type ZoneRow = StocktakeZone & {
   locations: { code: string } | null;
@@ -239,6 +241,7 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
       </div>
     );
 
+  const stage = await stageState(supabase, id);
   return (
     <div className="grid gap-3">
       {/* Header: back, name; below it number · date · cycle · address; the book switch right. */}
@@ -487,24 +490,7 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
         </details>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2 pt-1">
-        <form action={setStocktakeStatus.bind(null, id, st.status === 'open' ? 'closed' : 'open')}>
-          <button
-            type="submit"
-            className="rounded-full border border-rule-strong px-4 py-2 text-sm hover:bg-paper-sunk"
-          >
-            {st.status === 'open' ? '🔒 დახურვა' : '↺ ხელახლა გახსნა'}
-          </button>
-        </form>
-        <form action={setStocktakeArchived.bind(null, id, !st.archived_at)}>
-          <button
-            type="submit"
-            className="rounded-full border border-rule px-4 py-2 text-sm text-ink-soft hover:bg-paper-sunk"
-          >
-            {st.archived_at ? '↩ არქივიდან დაბრუნება' : '🗄 არქივში გადატანა'}
-          </button>
-        </form>
-      </div>
+      <CloseButtons id={id} open={st.status === 'open'} archived={!!st.archived_at} stage={stage} />
     </div>
   );
 }

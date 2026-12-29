@@ -11,6 +11,7 @@ import CountedShelves, { OpenShelves, type CountedShelf } from './counted-shelve
 import { readAll } from '@/lib/read-all';
 import { mediaByShelf, skuByShelf, type TallyRow } from '@/lib/shelf-tally';
 import { when } from '@/lib/when';
+import { LOCKED_NOTE, stageState } from '@/lib/stage';
 import { PinnedForms, parentOf, pinnedForms } from './pinned-forms';
 import { finishRoom, setMyCountFinished } from '../actions';
 
@@ -52,9 +53,10 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
 
   // The warehouse's open forms (missed, re-check), pinned on top of its
   // stocktake; from a form, back leads to that stocktake.
-  const [forms, parent] = await Promise.all([
+  const [forms, parent, stage] = await Promise.all([
     stocktake.form_kind ? [] : pinnedForms(supabase, stocktake),
     stocktake.form_kind ? parentOf(supabase, stocktake) : null,
+    stageState(supabase, id),
   ]);
 
   const zones = await readAll<ZoneRow>((a, b) =>
@@ -285,6 +287,10 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
 
       {stocktake.status !== 'open' ? (
         <p className="text-ink-soft">ინვენტარიზაცია დახურულია.</p>
+      ) : stage.locked ? (
+        <p className="rounded-control border border-review/60 bg-review/10 px-4 py-3 font-medium">
+          🔒 {LOCKED_NOTE}
+        </p>
       ) : finishedAt ? (
         <div className="grid gap-3 rounded-control border-2 border-match/60 bg-match/5 p-4 text-center">
           <p className="text-lg font-semibold text-match">🏁 აღწერა დაასრულე</p>
@@ -374,7 +380,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
         </div>
       )}
 
-      {stocktake.form_kind && stocktake.status === 'open' && !finishedAt && (
+      {stocktake.form_kind && stocktake.status === 'open' && !stage.locked && !finishedAt && (
         <MissedList
           kind={stocktake.form_kind}
           stocktakeId={id}

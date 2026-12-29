@@ -23,7 +23,9 @@ export async function openPoolForm(
     return {
       error: /no book/.test(error?.message ?? '')
         ? 'ნაშთი ჩატვირთული არ არის.'
-        : 'ფორმა ვერ შეიქმნა. სცადე თავიდან.',
+        : /final/.test(error?.message ?? '')
+          ? 'აღწერა საბოლოოდ დახურულია: ახალი ფორმა აღარ იხსნება.'
+          : 'ფორმა ვერ შეიქმნა. სცადე თავიდან.',
     };
   redirect(`/manage/${data as string}`);
 }

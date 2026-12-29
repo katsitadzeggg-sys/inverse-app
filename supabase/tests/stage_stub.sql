@@ -1,0 +1,25 @@
+-- The least of the schema 0113 needs, for an empty local database. No real data.
+create role anon nologin; create role authenticated nologin;
+create schema auth; grant usage on schema auth, public to anon, authenticated;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create type public.user_role as enum('owner','admin','member','viewer');
+create type public.stocktake_status as enum('open','closed');
+create table public.companies(id uuid primary key default gen_random_uuid(), name text);
+create table public.user_profiles(id uuid primary key, company_id uuid, role public.user_role, disabled_at timestamptz);
+create function public.auth_company_id() returns uuid language sql stable security definer as $$select company_id from public.user_profiles where id=auth.uid() and disabled_at is null$$;
+create function public.auth_role() returns public.user_role language sql stable security definer as $$select role from public.user_profiles where id=auth.uid() and disabled_at is null$$;
+create table public.locations(id uuid primary key default gen_random_uuid(), company_id uuid, code text);
+create table public.categories(id uuid primary key default gen_random_uuid(), name text);
+create table public.products(id uuid primary key default gen_random_uuid(), company_id uuid, name text, barcode text, sku text, unit text, brand text, category_id uuid);
+create table public.stocktakes(id uuid primary key default gen_random_uuid(), company_id uuid references companies on delete cascade, kind text default 'stock', number text, form_kind text, cycle_id uuid, status public.stocktake_status default 'open', closed_at timestamptz, archived_at timestamptz, show_book boolean default true, created_at timestamptz default clock_timestamp());
+create table public.stocktake_book(id uuid primary key default gen_random_uuid(), company_id uuid, stocktake_id uuid references stocktakes on delete cascade, product_id uuid, location_id uuid, book_qty numeric, unit_cost numeric, created_at timestamptz default now());
+create table public.stocktake_book_log(stocktake_id uuid, version_id uuid, product_id uuid, qty numeric);
+create table public.stocktake_book_versions(id uuid, stocktake_id uuid, status text, loaded_at timestamptz);
+create table public.stocktake_entries(id uuid primary key default gen_random_uuid(), company_id uuid references companies on delete cascade, stocktake_id uuid references stocktakes on delete cascade, location_id uuid, product_id uuid, quantity numeric, photo_path text, created_at timestamptz default now());
+create table public.stocktake_second_entries (like public.stocktake_entries including all);
+create table public.stocktake_zones(id uuid primary key default gen_random_uuid(), company_id uuid, stocktake_id uuid references stocktakes on delete cascade, location_id uuid, status text default 'counting', note text);
+create table public.stocktake_second_zones (like public.stocktake_zones including all);
+create function public.can_count_in(p uuid) returns boolean language sql stable security definer as $$select exists(select 1 from public.stocktakes s where s.id=p and s.company_id=public.auth_company_id())$$;
+create function public.book_visible(p uuid) returns boolean language sql stable as $$select true$$;
+create function public.missed_form_ok(p uuid) returns boolean language sql stable security definer as $$select public.can_count_in(p)$$;
+create function public.review_form_ok(p uuid) returns boolean language sql stable security definer as $$select public.can_count_in(p)$$;

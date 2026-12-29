@@ -12,6 +12,7 @@ import MissedHere from './missed-here';
 import { closeZone, finishRoom, finishSecondZone, finishZone } from '../../actions';
 import type { AiResult } from '../../ai-actions';
 import ShelfHud from './done/shelf-hud';
+import { LOCKED_NOTE, stageState } from '@/lib/stage';
 
 /**
  * One shelf. Counting: scan, quantity, Next — then “check the shelf”, which
@@ -143,7 +144,10 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
   if (zone.status === 'done') redirect(`/count/${id}`, RedirectType.replace);
 
   const manager = profile.role === 'owner' || profile.role === 'admin';
-  const canCount = stocktake.status === 'open' && (zone.counter_id === userId || manager);
+  // Left open when the next form was made: it is only closed now (0113).
+  const locked = stocktake.kind !== 'assets' && (await stageState(supabase, id)).locked;
+  const canCount =
+    stocktake.status === 'open' && !locked && (zone.counter_id === userId || manager);
 
   // Fixed assets: a room, not a shelf. Scan labels, then close the room.
   if (stocktake.kind === 'assets') {
@@ -317,6 +321,7 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
       .select('id, number')
       .eq('cycle_id', stocktake.cycle_id)
       .is('form_kind', null)
+      .is('archived_at', null)
       .neq('id', id)
       .returns<{ id: string; number: string }[]>();
     if (sibs?.length) {
@@ -362,7 +367,23 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
         </p>
       )}
 
-      {!canCount ? (
+      {locked ? (
+        <>
+          <p className="rounded-control border border-review/60 bg-review/10 px-4 py-3 font-medium">
+            🔒 {LOCKED_NOTE}
+          </p>
+          {stocktake.status === 'open' && (zone.counter_id === userId || manager) && (
+            <form action={finishZone.bind(null, id, loc)}>
+              <button
+                type="submit"
+                className="w-full rounded-control bg-ink px-4 py-4 text-base font-semibold text-paper"
+              >
+                🔒 თაროს დახურვა
+              </button>
+            </form>
+          )}
+        </>
+      ) : !canCount ? (
         <p className="text-ink-soft">ამ თაროზე ჩაწერა შენთვის დახურულია.</p>
       ) : recount.length > 0 ? (
         <>

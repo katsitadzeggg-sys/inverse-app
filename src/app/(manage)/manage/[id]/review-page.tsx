@@ -3,7 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import TopbarSlot from '@/components/topbar-slot';
 import type { Stocktake } from '@/types/database';
 import { loadReview } from '@/lib/review-doc';
-import { setStocktakeArchived, setStocktakeStatus } from '@/app/(count)/count/actions';
+import { stageState } from '@/lib/stage';
+import CloseButtons from './close-buttons';
 import ButtonGroup from './button-group';
 import ReviewView from './review-view';
 
@@ -29,13 +30,16 @@ export default async function ReviewPage({
   st: Stocktake;
   members: React.ReactNode;
 }) {
-  const lines = await loadReview(supabase, st, { photos: true });
+  const [lines, stage] = await Promise.all([
+    loadReview(supabase, st, { photos: true }),
+    stageState(supabase, st.id),
+  ]);
   const btn =
     'inline-flex items-center justify-center gap-1.5 rounded-full border border-rule-strong bg-paper px-4 py-2 text-sm font-medium text-ink';
   const open = st.status === 'open';
   // Finished: a new list of what still differs, to make the next document from.
   const { data: sibs } =
-    !open && st.cycle_id
+    !open && !stage.final && !st.archived_at && st.cycle_id
       ? await supabase
           .from('stocktakes')
           .select('id')
@@ -108,18 +112,7 @@ export default async function ReviewPage({
         rows={lines.map((l) => ({ ...l, when1: reviewStamp(l.at1), when2: reviewStamp(l.at2) }))}
         fileName={`${st.number}-gadamowmeba`}
       />
-      <div className="flex flex-wrap justify-end gap-2">
-        <form action={setStocktakeStatus.bind(null, st.id, open ? 'closed' : 'open')}>
-          <button type="submit" className={btn}>
-            {open ? '🔒 დახურვა' : '↺ ხელახლა გახსნა'}
-          </button>
-        </form>
-        <form action={setStocktakeArchived.bind(null, st.id, !st.archived_at)}>
-          <button type="submit" className={btn}>
-            {st.archived_at ? '↩ არქივიდან დაბრუნება' : '🗄 არქივში გადატანა'}
-          </button>
-        </form>
-      </div>
+      <CloseButtons id={st.id} open={open} archived={!!st.archived_at} stage={stage} />
     </div>
   );
 }

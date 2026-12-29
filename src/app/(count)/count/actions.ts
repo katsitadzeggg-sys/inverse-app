@@ -4,6 +4,7 @@ import { todayTbilisi } from '@/lib/property';
 import { shelfName } from '@/lib/shelf-name';
 import { revalidatePath } from 'next/cache';
 import { redirect, RedirectType } from 'next/navigation';
+import { LOCKED_NOTE, stageState } from '@/lib/stage';
 import { createClient } from '@/lib/supabase/server';
 import { isTemporary, isUuid } from '@/lib/outbox-rules';
 import { requireSession } from '@/lib/session';
@@ -246,6 +247,7 @@ export async function openZone(
     if (allowed === false)
       return { error: 'ამ ინვენტარიზაციაზე არ ხარ დანიშნული. მიმართე მენეჯერს.' };
   }
+  if ((await stageState(await createClient(), stocktakeId)).locked) return { error: LOCKED_NOTE };
   const code = fixDashes(String(formData.get('code') ?? '').trim());
   if (/^(https?:\/\/|www\.)/i.test(code))
     return { error: 'ეს ვებ-ლინკის QR-ია, თაროს კოდი არ არის. დაასკანერე თაროს ეტიკეტი.' };
@@ -802,11 +804,13 @@ export async function addEntry(
     return { notice: 'ჩაიწერა' };
   if (error)
     return {
-      error: error.message.includes('closed')
-        ? 'ინვენტარიზაცია დახურულია.'
-        : error.message.includes('frozen')
-          ? 'ეს პროდუქტი ამ თაროზე გაყინულია — გადათვლის შემდეგაც არ დაემთხვა. შეცვლა მენეჯერს შეუძლია.'
-          : error.message,
+      error: error.message.includes('stage is closed')
+        ? LOCKED_NOTE
+        : error.message.includes('closed')
+          ? 'ინვენტარიზაცია დახურულია.'
+          : error.message.includes('frozen')
+            ? 'ეს პროდუქტი ამ თაროზე გაყინულია — გადათვლის შემდეგაც არ დაემთხვა. შეცვლა მენეჯერს შეუძლია.'
+            : error.message,
     };
   // A product without a picture gets this one (0101); the line is saved either way.
   if (input.newPhoto && table === 'stocktake_entries')
@@ -2453,6 +2457,7 @@ export async function reopenShelf(
     .eq('id', stocktakeId)
     .maybeSingle<{ status: string; kind: string }>();
   if (st?.status !== 'open') return { error: 'ინვენტარიზაცია დახურულია.' };
+  if ((await stageState(supabase, stocktakeId)).locked) return { error: LOCKED_NOTE };
   // The differences are readable only while the shelf is closed: carry them
   // to the open shelf, where only they are listed for correction (16.12).
   let fix = '';

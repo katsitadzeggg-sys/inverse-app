@@ -53,9 +53,14 @@ export function productHistory(
   const newestFirst = [...stocktakes].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const byId = new Map(stocktakes.map((s) => [s.id, s]));
   const home = (s: HistoryStocktake) =>
-    s.form_kind === 'missed' && s.cycle_id && !s.archived_at
+    s.form_kind === 'missed' && s.cycle_id
       ? (newestFirst.find(
-          (x) => !x.form_kind && !x.archived_at && x.cycle_id === s.cycle_id && x.kind === s.kind,
+          (x) =>
+            !x.form_kind &&
+            !x.archived_at === !s.archived_at &&
+            (!s.archived_at || x.created_at <= s.created_at) &&
+            x.cycle_id === s.cycle_id &&
+            x.kind === s.kind,
         ) ?? s)
       : s;
   const groups = new Map<string, { st: HistoryStocktake; second: boolean; list: HistoryEntry[] }>();

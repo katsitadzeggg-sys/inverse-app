@@ -14,6 +14,7 @@ import { loadShelf, shortHome } from './load';
 import { createClient } from '@/lib/supabase/server';
 import { CONDITION, CONDITION_TONE } from '@/lib/assets-result';
 import { normKey } from '@/lib/text';
+import { stageState } from '@/lib/stage';
 
 // The photo check waits for the vision model.
 export const maxDuration = 120;
@@ -55,6 +56,10 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
   // Another counter's shelf: to look at only, in one's own warehouses, and not
   // while counting the same shelf a second time (that count is blind).
   const looking = !canEdit;
+  const canFix =
+    canEdit &&
+    st.status === 'open' &&
+    (isAssets || !(await stageState(await createClient(), id)).locked);
   let blind = false;
   if (looking) {
     const sb = await createClient();
@@ -264,12 +269,7 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
         <>
           <section className="grid gap-2 rounded-control border-2 border-mismatch/50 p-3">
             <p className="text-lg font-semibold">სხვაობები: {diffs.length}</p>
-            <DiffList
-              diffs={diffs}
-              stocktakeId={id}
-              locationId={loc}
-              canFix={canEdit && st.status === 'open'}
-            />
+            <DiffList diffs={diffs} stocktakeId={id} locationId={loc} canFix={canFix} />
           </section>
           <MovedList moved={moved} />
         </>
@@ -372,7 +372,7 @@ export default async function ShelfDonePage({ params }: PageProps<'/count/[id]/[
         </section>
       )}
 
-      {canEdit && st.status === 'open' && <ReopenButton stocktakeId={id} locationId={loc} />}
+      {canFix && <ReopenButton stocktakeId={id} locationId={loc} />}
 
       {canEdit ? (
         <ShelfSummaryForm

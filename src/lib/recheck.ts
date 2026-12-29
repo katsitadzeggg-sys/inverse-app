@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readAll } from './read-all.ts';
+import { stocktakeFamily } from './stage.ts';
 
 /** One product's lines in one re-check form, added up. */
 export type Recount = { form: string; at: string; qty: number; shelves: string[] };
@@ -30,30 +31,16 @@ export type RecheckLine = {
 
 /**
  * The lines of the re-check forms that belong to this stocktake: the newest
- * ordinary one of its cycle, as with missed forms. RLS: own company only.
+ * ordinary one of its cycle, as with missed forms, in the archive too (0113). RLS: own company only.
  */
 export async function recheckLines(
   supabase: SupabaseClient,
   id: string,
 ): Promise<{ form: string; at: string; lines: RecheckLine[] }[]> {
-  const { data: st } = await supabase
-    .from('stocktakes')
-    .select('cycle_id, kind, form_kind')
-    .eq('id', id)
-    .maybeSingle<{ cycle_id: string | null; kind: string; form_kind: string | null }>();
-  if (!st?.cycle_id || st.form_kind || st.kind === 'assets') return [];
-  const { data } = await supabase
-    .from('stocktakes')
-    .select('id, form_kind, created_at')
-    .eq('cycle_id', st.cycle_id)
-    .eq('kind', st.kind)
-    .is('archived_at', null)
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
-    .returns<{ id: string; form_kind: string | null; created_at: string }[]>();
-  if ((data ?? []).find((s) => !s.form_kind)?.id !== id) return [];
+  const family = await stocktakeFamily(supabase, id);
+  if (family.find((s) => s.id === id)?.form_kind) return [];
   return Promise.all(
-    (data ?? [])
+    family
       .filter((s) => s.form_kind === 'review')
       .map(async (f) => ({
         form: f.id,

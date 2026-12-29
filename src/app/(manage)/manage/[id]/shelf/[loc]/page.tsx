@@ -6,6 +6,8 @@ import MediaGallery from '@/components/media-gallery';
 import { mapsLink } from '@/lib/geo';
 import { loadShelf, shortHome } from '@/app/(count)/count/[id]/[loc]/done/load';
 import AiCheck from '@/app/(count)/count/[id]/[loc]/done/ai-check';
+import { stageState } from '@/lib/stage';
+import { createClient } from '@/lib/supabase/server';
 import ReopenButton from '@/app/(count)/count/[id]/[loc]/done/reopen-button';
 
 export const metadata = { title: 'თარო' };
@@ -27,6 +29,8 @@ export default async function ManagerShelfPage({
   const d = await loadShelf(id, loc);
   if (!d.isManager) redirect(`/count/${id}/${loc}/done`);
   const { st, location, zone, counter, diffs, moved, isAssets, here, away, far } = d;
+  const canReopen =
+    st.status === 'open' && (isAssets || !(await stageState(await createClient(), id)).locked);
   const when = new Date(zone.done_at ?? zone.started_at);
   const minus = diffs.filter((x) => x.diff < 0);
   const plus = diffs.filter((x) => x.diff > 0);
@@ -108,7 +112,7 @@ export default async function ManagerShelfPage({
             </div>
           )}
           {zone.note && <p className="text-sm">💬 {zone.note}</p>}
-          {st.status === 'open' && (
+          {canReopen && (
             <div className="border-t border-rule/60 pt-3">
               <p className="mb-2 text-xs text-ink-faint">
                 თუ რამე გადასათვლელია — თარო აღმწერს დაუბრუნდება.
