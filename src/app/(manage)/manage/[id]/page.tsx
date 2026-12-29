@@ -21,7 +21,8 @@ import { shelfName } from '@/lib/shelf-name';
 import ShelvesView, { type ShelfRow } from './shelves-view';
 import ReviewPage from './review-page';
 import CloseButtons from './close-buttons';
-import { stageState } from '@/lib/stage';
+import { FEATURES } from '@/lib/features';
+import { stageState, stocktakeFamily } from '@/lib/stage';
 
 type ZoneRow = StocktakeZone & {
   locations: { code: string } | null;
@@ -215,6 +216,12 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
       compact={compact}
     />
   );
+  // The lists of what is missed and what to re-check: from the row of the
+  // stocktakes list to here (Giorgi, 30.12).
+  const pool =
+    !FEATURES.rowButtons && st.kind !== 'assets' && !st.form_kind && st.status === 'open'
+      ? (await stocktakeFamily(supabase, id)).map((s) => s.id).join(',')
+      : '';
   // Stock: the pages of this stocktake, two rows of three (Giorgi, 24.12).
   const pages =
     st.kind === 'assets' ? null : (
@@ -238,6 +245,24 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
           🏗 3D რუკა
         </Link>
         {st.status !== 'closed' && members(true)}
+        {pool && (
+          <>
+            <Link
+              href={`/manage/stocktakes/pool?kind=missed&ids=${pool}`}
+              prefetch={false}
+              className={btn}
+            >
+              ⏳ გამორჩენილი
+            </Link>
+            <Link
+              href={`/manage/stocktakes/pool?kind=review&ids=${pool}`}
+              prefetch={false}
+              className={btn}
+            >
+              🔎 გადასამოწმებელი
+            </Link>
+          </>
+        )}
       </div>
     );
 

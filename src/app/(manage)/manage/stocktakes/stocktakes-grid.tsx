@@ -2,6 +2,7 @@
 
 import { when } from '@/lib/when';
 import Link from 'next/link';
+import { FEATURES } from '@/lib/features';
 import { useMemo } from 'react';
 import type { ColDef, ICellRendererParams } from 'ag-grid-community';
 import DataGrid from '@/components/data-grid';
@@ -62,6 +63,29 @@ const hm = (t: string) => when(t, { hour: '2-digit', minute: '2-digit', hourCycl
 function Actions({ data }: ICellRendererParams<StRow>) {
   if (!data) return null;
   if (data.kind === 'assets') return null;
+  // One button of the four's size: the re-check document, or before it is made
+  // the list it is made from; a row with neither, its act.
+  if (!FEATURES.rowButtons)
+    return (
+      <Link
+        href={
+          data.reviewId
+            ? `/manage/${data.reviewId}`
+            : data.poolIds
+              ? `/manage/stocktakes/pool?kind=review&ids=${data.poolIds.join(',')}`
+              : `/manage/${data.id}/act`
+        }
+        prefetch={false}
+        title={
+          data.reviewId
+            ? 'საბოლოო შედეგი: II დათვლა, სხვაობა, აქტი'
+            : 'გადასამოწმებელი ჯერ არ შექმნილა'
+        }
+        className={`flex h-20 w-full max-w-40 items-center justify-center rounded-lg border-2 border-[#d9780f] text-base font-semibold ${data.reviewId ? 'bg-[#d9780f] text-white hover:bg-[#b45f08]' : 'bg-white text-[#a3480a] hover:bg-[#ffe8cc]'}`}
+      >
+        საბოლოო
+      </Link>
+    );
   // Each drawn as a button (Giorgi, 23.12).
   const a =
     'flex h-6 w-full items-center justify-center rounded-md border px-2 text-xs font-semibold leading-none';
