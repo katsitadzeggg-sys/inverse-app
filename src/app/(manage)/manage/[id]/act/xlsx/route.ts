@@ -166,7 +166,6 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     [null],
     ...summary.map((p) => words(p)),
     [null],
-    words(`თარიღი: ${actDate(st.closed_at)}`, { height: 24 }),
     ...[
       'საწყობზე პასუხისმგებელი',
       'ინვენტარიზაციის სპეციალისტი',
@@ -178,6 +177,7 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
         height: 34,
       }),
     ),
+    words(`თარიღი: ${actDate(st.closed_at)}`, { height: 24 }),
   ];
   const file = (await writeXlsxFile(
     [

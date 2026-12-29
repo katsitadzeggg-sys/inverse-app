@@ -44,13 +44,8 @@ type Row = {
 };
 export type ActViewKind = 'diff' | 'all' | 'full';
 
-/** The parts of the longer lists, in this order (Giorgi, 30.12). */
-const GROUPS: [FullGroup, string][] = [
-  ['none', 'ჯერ არ გადათვლილა'],
-  ['diff', 'სხვაობები'],
-  ['again', 'გადამოწმდა და სიზუსტე დადასტურდა'],
-  ['ok', 'თავიდანვე სწორი იყო'],
-];
+/** The longer lists come in this order (Giorgi, 30.12): differences, proved right, right at once. */
+const GROUPS: FullGroup[] = ['none', 'diff', 'again', 'ok'];
 
 /**
  * The re-check act in three lengths: only the differences, the whole re-check
@@ -91,9 +86,8 @@ export default async function ReviewActView({
           group: l.status === 'todo' ? 'none' : l.status === 'diff' ? 'diff' : 'again',
         }));
   // One numbering through all the parts.
-  const parts = GROUPS.map(([key, title]) => ({
+  const parts = GROUPS.map((key) => ({
     key,
-    title,
     rows: rows.filter((r) => r.group === key),
   })).filter((p) => p.rows.length);
   const from = parts.map((_, i) => parts.slice(0, i).reduce((n, p) => n + p.rows.length, 0));
@@ -106,13 +100,13 @@ export default async function ReviewActView({
   const th = 'border border-[#c5ccd6] px-2 py-1 text-left font-semibold';
   const td = 'border border-[#c5ccd6] px-2 py-1';
   const tab = (on: boolean) =>
-    `rounded-control border px-4 py-2 text-base font-medium ${on ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`;
+    `whitespace-nowrap rounded-control border px-3 py-2 text-sm font-medium ${on ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`;
   return (
     <div className="grid gap-4">
       <div className="no-print flex flex-wrap items-center gap-2 print:hidden">
         <Link
           href={`/manage/${st.id}`}
-          className="rounded-control border border-rule-strong px-4 py-2 text-base font-medium"
+          className="whitespace-nowrap rounded-control border border-rule-strong px-3 py-2 text-sm font-medium"
         >
           ← დაბრუნება
         </Link>
@@ -195,13 +189,6 @@ export default async function ReviewActView({
             </thead>
             {parts.map((p, k) => (
               <tbody key={p.key}>
-                {view !== 'diff' && (
-                  <tr className="break-after-avoid bg-[#e6efe9]">
-                    <td colSpan={10} className={`${td} font-semibold`}>
-                      {p.title} ({p.rows.length})
-                    </td>
-                  </tr>
-                )}
                 {p.rows.map((r, i) => (
                   <tr key={r.id} className="break-inside-avoid">
                     <td className={td}>{from[k] + i + 1}</td>
@@ -234,29 +221,11 @@ export default async function ReviewActView({
           </table>
           {!rows.length && <p className="py-3">დადასტურებული სხვაობა არ არის.</p>}
         </div>
-        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-1 px-4 pb-2">
-          <div className="grid max-w-3xl gap-0.5 text-[#4a5568]">
-            {rows.some((r) => r.missed) && (
-              <p>
-                <sup>1</sup> გამორჩენილების ძებნისას დათვლილი
-              </p>
-            )}
-            {rows.some((r) => r.again) && (
-              <p>
-                <sup>2</sup> მეორედ დათვლილი (გადამოწმებული)
-              </p>
-            )}
-            <p>
-              ბუღალტრული ნაშთი დათვლის დროისაა
-              {full && ' ან ის, რომელიც დათვლილ რაოდენობას მოგვიანებით გაუტოლდა'}.
-            </p>
-          </div>
-          <p className="ml-auto text-right">
-            მეტობა <b className="text-[#2b6cb0]">{money(sum(1))} ₾</b> · დანაკლისი{' '}
-            <b className="text-[#c53030]">{money(sum(-1))} ₾</b>
-            {noCost > 0 && ` · ${noCost} პროდუქტს ფასი არ აქვს, თანხაში არ არის`}
-          </p>
-        </div>
+        <p className="px-4 pb-2 text-right">
+          მეტობა <b className="text-[#2b6cb0]">{money(sum(1))} ₾</b> · დანაკლისი{' '}
+          <b className="text-[#c53030]">{money(sum(-1))} ₾</b>
+          {noCost > 0 && ` · ${noCost} პროდუქტს ფასი არ აქვს, თანხაში არ არის`}
+        </p>
         <ActSignatures supabase={supabase} st={st} />
       </article>
     </div>

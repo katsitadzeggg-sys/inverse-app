@@ -75,9 +75,6 @@ export default async function ActSignatures({
       )}
       {/* One look for everyone and one date, filled in by itself (Giorgi, 30.12). */}
       <div className="grid break-inside-avoid gap-5">
-        <p className="text-right">
-          თარიღი: <b>{actDate(st.closed_at)}</b>
-        </p>
         {rows.map(({ label, sig }, i) => (
           <div key={i} className="flex items-end gap-4">
             <span className="w-4 shrink-0">{i + 1}.</span>
@@ -91,6 +88,9 @@ export default async function ActSignatures({
             </Field>
           </div>
         ))}
+        <p className="text-right">
+          თარიღი: <b>{actDate(st.closed_at)}</b>
+        </p>
       </div>
       {closed && live.size < roles.length && (
         <div className="grid gap-3 sm:grid-cols-2 print:hidden">
