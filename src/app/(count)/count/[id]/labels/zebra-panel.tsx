@@ -94,6 +94,14 @@ export default function ZebraPanel({
   }
   const [msg, setMsg] = useState<string | null>(null);
   const [canBt] = useState(() => typeof window !== 'undefined' && canPrintBluetooth());
+  // Bluefy on an iPhone: no print window opens there, so the main button goes
+  // straight to the printer over Bluetooth (Giorgi, 29.12: "არ რეაგირებს").
+  const [viaBt] = useState(
+    () =>
+      canBt &&
+      (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)),
+  );
   const preview = useRef<HTMLDivElement>(null);
 
   const size: LabelSize =
@@ -210,7 +218,7 @@ export default function ZebraPanel({
       setMsg(
         /cancel/i.test(String(e))
           ? 'პრინტერი არ აირჩიე — სცადე ისევ.'
-          : `Bluetooth: ${String(e).slice(0, 120)} — გამოიყენე „🖨 ბეჭდვა“.`,
+          : `Bluetooth: ${String(e).slice(0, 120)}${viaBt ? ' — სცადე ისევ.' : ' — გამოიყენე „🖨 ბეჭდვა“.'}`,
       );
     }
   }
@@ -240,7 +248,7 @@ export default function ZebraPanel({
       <div className="grid gap-2 sm:grid-cols-2">
         <button
           type="button"
-          onClick={() => printPages(null)}
+          onClick={() => (viaBt ? void printBt() : printPages(null))}
           disabled={!jobs.length || !okSize}
           className="rounded-control bg-ink px-4 py-3 text-base font-semibold text-paper disabled:opacity-50"
         >
