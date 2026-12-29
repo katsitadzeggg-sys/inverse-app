@@ -35,7 +35,7 @@ test('re-check, then finished; a new form brings it back', () => {
   const r = { missed_open: false, missed_left: 0, review_total: 92 };
   assert.deepEqual(stageOf(row({ ...r, review_open: true, review_left: 92 })), {
     step: 3,
-    label: 'გადასამოწმებელი · დარჩა 92 / 92',
+    label: 'გადასამოწმებელი · დარჩა 92/92',
   });
   assert.equal(stageOf(row({ ...r, review_open: true, review_left: 0 })).step, 4);
   assert.equal(stageOf(row({ ...r, review_open: false, review_left: 3 })).step, 4);

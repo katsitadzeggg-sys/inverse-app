@@ -31,7 +31,7 @@ export const CLOSED_STAGE: Stage = { step: 4, label: 'დასრულებ�
  */
 export function stageOf(r: StageRow): Stage {
   if (r.review_open && r.review_left)
-    return { step: 3, label: `გადასამოწმებელი · დარჩა ${r.review_left} / ${r.review_total}` };
+    return { step: 3, label: `გადასამოწმებელი · დარჩა ${r.review_left}/${r.review_total}` };
   if (r.missed_open && r.missed_left)
     return { step: 2, label: `გამორჩენილების ძებნა · დარჩა ${r.missed_left}` };
   if (r.review_open !== null) return CLOSED_STAGE;
