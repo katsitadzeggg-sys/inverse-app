@@ -14,11 +14,13 @@ export default function StageLine({ stage, pct }: { stage: Stage; pct?: number |
           />
         ))}
       </span>
-      <span className="text-sm font-medium tabular-nums text-ink-soft">
-        {/* From the second step on the per cent is no longer in the words. */}
-        {pct != null && stage.step > 1 && <b className="text-ink">{pct}% დათვლილია · </b>}
-        {stage.step === 4 && '✓ '}
-        {stage.label}
+      {/* The per cent on a line of its own: in a narrow column the words broke anywhere. */}
+      <span className="grid text-sm font-medium leading-snug tabular-nums text-ink-soft">
+        {pct != null && stage.step > 1 && <b className="text-ink">{pct}% დათვლილია</b>}
+        <span>
+          {stage.step === 4 && '✓ '}
+          {stage.label}
+        </span>
       </span>
     </span>
   );

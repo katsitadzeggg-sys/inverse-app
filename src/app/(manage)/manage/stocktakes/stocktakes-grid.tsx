@@ -112,7 +112,7 @@ function Actions({ data }: ICellRendererParams<StRow>) {
               ? 'გადამოწმების დოკუმენტი: II დათვლა, სხვაობა, აქტი'
               : 'დათვლილია, მაგრამ ნაშთს არ ემთხვევა. აქედან შექმნი დოკუმენტს'
           }
-          className={`flex h-13 w-full items-center justify-center gap-2 rounded-full border text-[15px] font-semibold shadow-sm transition hover:shadow-md ${
+          className={`flex h-12 w-36 items-center justify-center gap-2 rounded-full border text-[15px] font-semibold shadow-sm transition hover:shadow-md ${
             !data.reviewId
               ? 'border-[#c9d4ce] bg-white text-[#3f5148] hover:bg-[#f3f7f5]'
               : data.reviewOpen
