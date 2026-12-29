@@ -16,4 +16,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **No secrets** (keys, passwords, tokens) in code, commits, messages or documents.
 - **Unknown prices, terms or legal details are marked to check**, never made up.
 - **Session start:** read `claude/STATUS.md`. **End of a long run:** update it and report under three headings — **Blocked on me** (what Giorgi must decide or approve), **Changed**, **Found**.
-- Talk to Giorgi in Georgian, short and plain; word "ბალანსი" is not used for the book quantity ("სააღრიცხვო ნაშთი" / "ნაშთი").
+- Talk to Giorgi in Georgian, short and plain; word "ბალანსი" is not used for the book quantity ("სააღრიცხვო ნაშთი" / "ნაშთი"). Never write "ბალანსი" / "Balance" anywhere in the app: not in texts, notes, comments on a record or file names (Giorgi, 29.12).

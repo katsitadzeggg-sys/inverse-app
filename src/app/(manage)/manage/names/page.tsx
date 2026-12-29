@@ -89,8 +89,8 @@ export default async function NamesPage() {
       <section className="grid gap-2">
         <h2 className="font-semibold">⚠ მთვლელებმა მონიშნეს ({(flags ?? []).length})</h2>
         <p className="text-sm text-ink-faint">
-          სახელი ნივთს არ ემთხვევა. ჩაასწორე ბუღალტრულ პროგრამაში (ბალანსში) — შემდეგი ნაშთის
-          ატვირთვა აქაც გაასწორებს.
+          სახელი ნივთს არ ემთხვევა. ჩაასწორე ბუღალტრულ პროგრამაში — შემდეგი ნაშთის ატვირთვა აქაც
+          გაასწორებს.
         </p>
         {(flags ?? []).length === 0 ? (
           <p className="text-sm text-ink-soft">ჯერ არაფერია.</p>

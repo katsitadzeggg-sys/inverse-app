@@ -419,7 +419,7 @@ export default function CardView({
               </p>
               {asset.value != null && (
                 <p className="flex justify-between border-t border-rule pt-2">
-                  <span>საბალანსო ღირებულება</span>
+                  <span>ღირებულება ცვეთის შემდეგ</span>
                   <b className="tabular-nums">{lari(asset.value - worn)}</b>
                 </p>
               )}

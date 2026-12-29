@@ -269,7 +269,7 @@ export default function RegisterView({ rows, counts }: { rows: RegisterRow[]; co
         valueFormatter: money,
       },
       {
-        headerName: 'საბალანსო ღირებულება',
+        headerName: 'ღირებულება ცვეთის შემდეგ',
         width: 150,
         type: 'rightAligned',
         filter: 'agNumberColumnFilter',
@@ -307,7 +307,7 @@ export default function RegisterView({ rows, counts }: { rows: RegisterRow[]; co
       'მდგომარეობა',
       'ღირებულება ₾',
       'ცვეთა ₾',
-      'საბალანსო ₾',
+      'ცვეთის შემდეგ ₾',
       'GPS',
     ];
     await writeXlsxFile(
@@ -347,7 +347,7 @@ export default function RegisterView({ rows, counts }: { rows: RegisterRow[]; co
           ღირებულება: <b className="tabular-nums">{lari(value)}</b>
         </p>
         <p>
-          საბალანსო: <b className="tabular-nums">{lari(value - worn)}</b>
+          ცვეთის შემდეგ: <b className="tabular-nums">{lari(value - worn)}</b>
         </p>
         {lacking > 0 && (
           <p className="text-mismatch">
