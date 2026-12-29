@@ -19,6 +19,8 @@ export type ReviewRow = ReviewLine & {
   /** A totals row's amount, and its counts for the columns without numbers. */
   sum?: number;
   counts?: ReturnType<typeof reviewCounts>;
+  /** Its sign, and in words on hover: figures only under the table (Giorgi, 30.12). */
+  mark?: readonly [string, string];
 };
 type Tab = 'all' | ReviewLine['status'];
 
@@ -27,8 +29,6 @@ const q = (v: number | null | undefined) =>
     ? '—'
     : Number(v).toLocaleString('en-US', { maximumFractionDigits: 3, useGrouping: false });
 const gel = (v: number) => `${Math.round(v).toLocaleString('ka-GE')} ₾`;
-
-const people = (n: number) => (n ? `${n} მთვლელი` : '');
 
 const STATUS: Record<ReviewLine['status'], [string, string]> = {
   ok: ['✓ დაემთხვა', 'text-[#155c39]'],
@@ -41,11 +41,11 @@ function sumRows(rows: ReviewRow[]): Partial<ReviewRow>[] {
   const s = reviewSums(rows);
   return (
     [
-      ['t+', 'მეტობა', s.plus],
-      ['t-', 'დანაკლისი', s.minus],
-      ['t=', 'ჯამი', s.all],
+      ['t+', ['+', 'მეტობა'], s.plus],
+      ['t-', ['−', 'დანაკლისი'], s.minus],
+      ['t=', ['Σ', 'ჯამი'], s.all],
     ] as const
-  ).map(([id, label, { n, ...sums }]) => ({ id, name: `${label}: ${n} პროდუქტი`, ...sums }));
+  ).map(([id, mark, { n, ...sums }]) => ({ id, mark, name: String(n), ...sums }));
 }
 
 /** The re-check document: four figures that filter the table under them. */
@@ -103,14 +103,8 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         filterValueGetter: (p) => (p.data ? STATUS[p.data.status][0] : ''),
         cellRenderer: (p: ICellRendererParams<ReviewRow>) =>
           p.data?.counts ? (
-            <span className="tabular-nums">
-              {[
-                p.data.counts.ok && `✓ ${p.data.counts.ok}`,
-                p.data.counts.diff && `⚠ ${p.data.counts.diff}`,
-                p.data.counts.todo && `⏳ ${p.data.counts.todo}`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+            <span className="text-base" title={p.data.mark?.[1]}>
+              {p.data.mark?.[0]}
             </span>
           ) : p.data?.status ? (
             <span
@@ -130,7 +124,7 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         headerName: 'ბარკოდი',
         colId: 'code',
         width: 140,
-        valueGetter: (p) => (p.data?.counts ? `${p.data.counts.codes} კოდი` : p.data?.code),
+        valueGetter: (p) => (p.data?.counts ? p.data.counts.codes : p.data?.code),
       },
       { headerName: 'ერთ.', field: 'unit', width: 75 },
       { ...num, headerName: 'ნაშთი', field: 'book' },
@@ -156,18 +150,13 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         colId: 'shelf',
         width: 150,
         valueGetter: (p) =>
-          p.data?.counts
-            ? `${p.data.counts.shelves} თარო`
-            : p.data
-              ? shownShelves(p.data).join(', ')
-              : '',
+          p.data?.counts ? p.data.counts.shelves : p.data ? shownShelves(p.data).join(', ') : '',
       },
       {
         headerName: 'ვინ გადათვალა',
         colId: 'who',
         width: 150,
-        valueGetter: (p) =>
-          p.data?.counts ? people(p.data.counts.who) : (p.data?.by2 ?? []).join(', '),
+        valueGetter: (p) => (p.data?.counts ? p.data.counts.who : (p.data?.by2 ?? []).join(', ')),
       },
       { headerName: 'როდის', field: 'when2', width: 115 },
       {
@@ -189,7 +178,7 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
         width: 200,
         valueGetter: (p) =>
           p.data?.counts
-            ? people(p.data.counts.who1)
+            ? p.data.counts.who1
             : [(p.data?.by1 ?? []).join(', '), p.data?.when1].filter(Boolean).join(' · '),
       },
     ];
