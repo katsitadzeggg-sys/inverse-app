@@ -118,20 +118,18 @@ export function reviewSums(rows: ReviewLine[]) {
     Math.round(list.reduce((t, r) => t + (r.diff ?? 0) * (r.cost ?? 0), 0) * 100) / 100;
   // Confirmed differences only, as in the figures above the table.
   const known = rows.filter((r) => r.status === 'diff');
+  /** Every column with numbers in it (Giorgi, 30.12). */
+  const of = (list: ReviewLine[], differing: ReviewLine[]) => ({
+    n: list.length,
+    book: add(list, (r) => r.book),
+    first: add(list, (r) => r.first),
+    second: add(list, (r) => r.second),
+    diff: add(differing, (r) => r.diff),
+    sum: gel(differing),
+  });
   const plus = known.filter((r) => (r.diff ?? 0) > 0);
   const minus = known.filter((r) => (r.diff ?? 0) < 0);
-  return {
-    plus: { n: plus.length, diff: add(plus, (r) => r.diff), sum: gel(plus) },
-    minus: { n: minus.length, diff: add(minus, (r) => r.diff), sum: gel(minus) },
-    all: {
-      n: rows.length,
-      book: add(rows, (r) => r.book),
-      first: add(rows, (r) => r.first),
-      second: add(rows, (r) => r.second),
-      diff: add(known, (r) => r.diff),
-      sum: gel(known),
-    },
-  };
+  return { plus: of(plus, plus), minus: of(minus, minus), all: of(rows, known) };
 }
 
 export function reviewTotals(lines: ReviewLine[]): ReviewTotals {

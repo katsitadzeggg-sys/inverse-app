@@ -30,19 +30,13 @@ const STATUS: Record<ReviewLine['status'], [string, string]> = {
 /** Under the table: what is over, what is short and both together. */
 function sumRows(rows: ReviewRow[]): Partial<ReviewRow>[] {
   const s = reviewSums(rows);
-  return [
-    { id: 't+', name: `მეტობა: ${s.plus.n} პროდუქტი`, diff: s.plus.diff, sum: s.plus.sum },
-    { id: 't-', name: `დანაკლისი: ${s.minus.n} პროდუქტი`, diff: s.minus.diff, sum: s.minus.sum },
-    {
-      id: 't=',
-      name: `ჯამი: ${s.all.n} პროდუქტი`,
-      book: s.all.book,
-      first: s.all.first,
-      second: s.all.second,
-      diff: s.all.diff,
-      sum: s.all.sum,
-    },
-  ];
+  return (
+    [
+      ['t+', 'მეტობა', s.plus],
+      ['t-', 'დანაკლისი', s.minus],
+      ['t=', 'ჯამი', s.all],
+    ] as const
+  ).map(([id, label, { n, ...sums }]) => ({ id, name: `${label}: ${n} პროდუქტი`, ...sums }));
 }
 
 /** The re-check document: four figures that filter the table under them. */

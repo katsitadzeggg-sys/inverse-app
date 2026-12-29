@@ -57,8 +57,8 @@ test('totals: confirmed differences only', () => {
 
 test('totals under the table: the lines shown, only confirmed differences', () => {
   const s = reviewSums(lines);
-  assert.deepEqual(s.plus, { n: 1, diff: 2, sum: 0 }); // d: no price
-  assert.deepEqual(s.minus, { n: 1, diff: -2, sum: -4 });
+  assert.deepEqual(s.plus, { n: 1, book: 4, first: 1, second: 6, diff: 2, sum: 0 }); // d: no price
+  assert.deepEqual(s.minus, { n: 1, book: 5, first: 3, second: 3, diff: -2, sum: -4 });
   assert.equal(s.all.n, 4);
   assert.equal(s.all.book, 19);
   assert.equal(s.all.diff, 0);
