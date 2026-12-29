@@ -7,6 +7,7 @@ import NewStocktakeForm from '@/app/(manage)/manage/new-stocktake-form';
 import TopbarSlot from '@/components/topbar-slot';
 import CountTabs, { modsOf, type Mod } from './count-tabs';
 import { FEATURES } from '@/lib/features';
+import { stageOf, type Stage, type StageRow } from '@/lib/count-stage';
 
 /** Which home-screen app opened this screen (/count green, /stock orange). */
 export type CounterApp = 'assets' | 'stock';
@@ -76,6 +77,14 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
   // when that one is closed or not this person's.
   const parents = new Set(mine.filter((s) => !s.form_kind && s.cycle_id).map((s) => s.cycle_id));
   const open = mine.filter((s) => !s.form_kind || !parents.has(s.cycle_id));
+  // The stage of each stock count; without an answer the list stays as it was.
+  const stockIds = open.filter((s) => s.kind === 'stock' && !s.form_kind).map((s) => s.id);
+  const { data: stageRows } = stockIds.length
+    ? await supabase.rpc('count_stages', { p_ids: stockIds })
+    : { data: null };
+  const stages = new Map(
+    ((stageRows ?? []) as StageRow[]).map((r) => [r.stocktake_id, stageOf(r)]),
+  );
 
   return (
     // While the new-stocktake form is open, the list of earlier ones is hidden.
@@ -132,15 +141,18 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
             <li key={s.id}>
               <Link
                 href={`/count/${s.id}`}
-                className="flex items-center justify-between gap-3 rounded-control border border-rule/70 bg-paper-sunk px-3 py-2.5"
+                className="grid gap-2 rounded-control border border-rule/70 bg-paper-sunk px-3 py-2.5"
               >
-                <span className="min-w-0 truncate font-semibold">
-                  {s.branch ?? s.client_name ?? s.name}
+                <span className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate font-semibold">
+                    {s.branch ?? s.client_name ?? s.name}
+                  </span>
+                  <span className="shrink-0 text-xs tabular-nums text-ink-faint">
+                    {s.number.replace(/^INV-\d{4}-/, '№')} ·{' '}
+                    {new Date(s.count_date).toLocaleDateString('ka-GE')}
+                  </span>
                 </span>
-                <span className="shrink-0 text-xs tabular-nums text-ink-faint">
-                  {s.number.replace(/^INV-\d{4}-/, '№')} ·{' '}
-                  {new Date(s.count_date).toLocaleDateString('ka-GE')}
-                </span>
+                {stages.has(s.id) && <StageLine stage={stages.get(s.id)!} />}
               </Link>
             </li>
           ))}
@@ -156,5 +168,26 @@ export default async function CounterHome({ app, m }: { app: CounterApp; m?: str
         </Link>
       )}
     </div>
+  );
+}
+
+const STAGE_BAR = ['bg-[#2563eb]', 'bg-[#7c3aed]', 'bg-review', 'bg-match'];
+
+/** Four steps, filled up to the present one, and what it is in words. */
+function StageLine({ stage }: { stage: Stage }) {
+  return (
+    <span className="grid gap-1.5">
+      <span aria-hidden className="grid grid-cols-4 gap-1">
+        {STAGE_BAR.map((_, i) => (
+          <span
+            key={i}
+            className={`h-1.5 rounded-full ${i < stage.step ? STAGE_BAR[stage.step - 1] : 'bg-rule/60'}`}
+          />
+        ))}
+      </span>
+      <span className="text-sm font-medium tabular-nums text-ink-soft">
+        {stage.step === 4 ? '✓' : `${stage.step}.`} {stage.label}
+      </span>
+    </span>
   );
 }
