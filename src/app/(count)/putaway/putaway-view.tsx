@@ -25,11 +25,9 @@ export default async function PutawayView({
   const list = await listPutaways({ siteId: site || undefined, days: nDays });
 
   return (
-    // A manager on a computer: the form on the left, what was put away on the right.
-    <div
-      data-wide={manager ? '' : undefined}
-      className={`grid gap-5 ${manager ? 'mx-auto w-full max-w-xl lg:max-w-none lg:grid-cols-2 lg:items-start' : ''}`}
-    >
+    // One column in the middle, as the other counting screens: the form, under it
+    // what was put away (Giorgi, 30.12).
+    <div className="grid gap-5">
       {manager && base === '/putaway' && (
         <TopbarSlot>
           <h1 className="text-2xl font-semibold">📥 თაროზე დადება</h1>
