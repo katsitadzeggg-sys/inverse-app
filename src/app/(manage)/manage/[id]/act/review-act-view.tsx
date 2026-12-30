@@ -4,6 +4,7 @@ import type { Stocktake } from '@/types/database';
 import { loadReview } from '@/lib/review-doc';
 import { reviewTotals } from '@/lib/review-lines';
 import { actFigures, loadFullAct, type FullGroup } from '@/lib/full-act';
+import { hasSalePrices } from '@/lib/features';
 import { unitWord } from '@/lib/stock-act';
 import { actPeople, peopleToChoose } from '@/lib/act-people';
 import { actWork } from '@/lib/act-summary';
@@ -74,7 +75,7 @@ export default async function ReviewActView({
     // Every list is a part of the whole count: the text speaks of all of it.
     loadFullAct(supabase, st, unitWord),
     actPeople(supabase, st.id),
-    peopleToChoose(supabase, st.company_id),
+    peopleToChoose(supabase, st.company_id, st.client_name),
     // From the first line of the whole count to the last one of its forms.
     stocktakeFamily(supabase, st.id).then((f) => {
       const root = f.find((s) => !s.form_kind)?.id ?? st.id;
@@ -85,11 +86,12 @@ export default async function ReviewActView({
       );
     }),
   ]);
-  const org = people?.org || st.client_name || st.name;
+  const org = people?.org || choose.last?.org || st.client_name || st.name;
   const address = people?.address || st.address || '';
   const place = [st.branch, address].filter(Boolean).join(', ');
   const t = reviewTotals(lines);
   const f = actFigures(full);
+  const none = f.checked - f.found - f.missing;
   const net = f.plus.sum + f.minus.sum;
   const whole = view === 'full';
   const rows: Row[] = whole
@@ -205,10 +207,21 @@ export default async function ReviewActView({
                   <b>{count(v)}</b> {u}
                 </span>
               ))}
-              , ღირებულებით <b>{money(f.value)} ₾</b>. სხვაობა დაფიქსირდა{' '}
-              <b>{count(f.plus.n + f.minus.n)}</b> SKU-ზე: მეტობა <b>{count(f.plus.n)}</b> SKU,{' '}
-              <b className="text-[#2b6cb0]">{money(f.plus.sum)} ₾</b>; დანაკლისი{' '}
-              <b>{count(f.minus.n)}</b> SKU,{' '}
+              , ღირებულებით <b>{money(f.value)} ₾</b>.{' '}
+              {f.missing > 0 && (
+                <>
+                  ადგილზე ვერ მოიძებნა <b>{count(f.missing)}</b> SKU, რომელიც ბუღალტრულ ნაშთში
+                  ირიცხებოდა.{' '}
+                </>
+              )}
+              {none > 0 && (
+                <>
+                  <b>{count(none)}</b> SKU-ს ნაშთი ნული იყო და ადგილზეც არ აღმოჩნდა.{' '}
+                </>
+              )}
+              სხვაობა დაფიქსირდა <b>{count(f.plus.n + f.minus.n)}</b> SKU-ზე: მეტობა{' '}
+              <b>{count(f.plus.n)}</b> SKU, <b className="text-[#2b6cb0]">{money(f.plus.sum)} ₾</b>;
+              დანაკლისი <b>{count(f.minus.n)}</b> SKU,{' '}
               <b className="text-[#c53030]">{money(f.minus.sum)} ₾</b>; საბოლოო სხვაობა{' '}
               <b>{money(net)} ₾</b>.
               {f.noCost > 0 && ` ${count(f.noCost)} SKU-ს ფასი არ აქვს და თანხებში არ შედის.`}
@@ -216,6 +229,8 @@ export default async function ReviewActView({
               ფაქტიური ნაშთი არის 1-ელ პუნქტში მითითებულ თარიღებში ადგილზე დათვლილი რაოდენობა.
               ბუღალტრული ნაშთი და ფასები მიღებულია კომპანიის ბუღალტერიისგან. სხვაობა ამ ორი ნაშთის
               შედარებით დადგინდა.
+              {hasSalePrices(st.company_id) &&
+                ' თანხები გაანგარიშებულია საქონლის გასაყიდი ფასებით და თვითღირებულებით განსაზღვრულ ზარალს არ წარმოადგენს.'}
             </li>
           </ol>
         </div>

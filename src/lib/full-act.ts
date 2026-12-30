@@ -266,6 +266,8 @@ export type ActFigures = {
   /** Products with a result, and those of them found on the shelves. */
   checked: number;
   found: number;
+  /** Stood in the balance and was not found at all; the rest of `checked` was nought in both. */
+  missing: number;
   /** Counted quantity by unit: pieces and kilograms are not added up. */
   units: [string, number][];
   value: number;
@@ -286,6 +288,7 @@ export function actFigures(rows: Pick<FullLine, 'fact' | 'diff' | 'cost' | 'unit
   return {
     checked: done.length,
     found: done.filter((r) => r.fact! > 0).length,
+    missing: done.filter((r) => !r.fact && r.diff! < 0).length,
     units: [...units].sort((a, b) => b[1] - a[1]),
     value: done.reduce((t, r) => t + r.fact! * (r.cost ?? 0), 0),
     noCost: done.filter((r) => !r.cost && (r.fact || r.diff)).length,

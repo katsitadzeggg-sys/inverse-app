@@ -94,11 +94,13 @@ test('the figures of the text: units apart, what waits is left out', () => {
     { fact: 0, diff: -3, cost: 4, unit: 'ცალი' },
     { fact: 1.5, diff: 0, cost: 10, unit: 'კგ' },
     { fact: 2, diff: 2, cost: null, unit: 'ცალი' },
+    { fact: 0, diff: 0, cost: 5, unit: 'ცალი' },
     { fact: null, diff: null, cost: 5, unit: 'ცალი' },
   ]);
   assert.deepEqual(f, {
-    checked: 4,
+    checked: 5,
     found: 3,
+    missing: 1,
     units: [
       ['ცალი', 8],
       ['კგ', 1.5],

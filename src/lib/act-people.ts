@@ -28,12 +28,18 @@ export async function actPeople(supabase: SupabaseClient, id: string): Promise<A
 }
 
 /** For the form: the people of the company's last act, and its team to choose from. */
-export async function peopleToChoose(supabase: SupabaseClient, companyId: string) {
+export async function peopleToChoose(
+  supabase: SupabaseClient,
+  companyId: string,
+  client: string | null,
+) {
   const [last, team] = await Promise.all([
     supabase
       .from('act_people')
-      .select('org, address, names, act_date')
+      .select('org, address, names, act_date, stocktakes!inner (client_name)')
       .eq('company_id', companyId)
+      // One company may count for several clients: only this client's last act.
+      .eq('stocktakes.client_name', client ?? '')
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle<ActPeople>(),

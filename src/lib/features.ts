@@ -14,3 +14,10 @@ export const FEATURES = {
    */
   rowButtons: false,
 } as const;
+
+/**
+ * Companies whose balance files carry the sale price (Extra: never the cost price,
+ * Giorgi). Only their acts say so; what price another company sends is not known.
+ */
+const SALE_PRICES = new Set(['3611b3a8-042f-4d9c-8b8a-a2b9b890b5f5']);
+export const hasSalePrices = (companyId: string) => SALE_PRICES.has(companyId);
