@@ -21,6 +21,7 @@ import ShelvesView, { type ShelfRow } from './shelves-view';
 import ReviewPage from './review-page';
 import CloseButtons from './close-buttons';
 import BookSwitch from './book-switch';
+import BookWindow from './book-window';
 import { FEATURES } from '@/lib/features';
 import { reviewNumber } from '@/lib/review-number';
 import { stageState, stocktakeFamily } from '@/lib/stage';
@@ -282,6 +283,43 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
     );
 
   const stage = await stageState(supabase, id);
+  // Stock: in one row with the view and the photos (Giorgi, 30.12).
+  const oneRow = !!balance && !framed && list.length > 0;
+  const actions = (
+    <>
+      {st.kind === 'stock' && !framed && (
+        <>
+          {/* While it goes on: who counts it, and what is still missed. */}
+          {st.status !== 'closed' && members(true)}
+          {pool && (
+            <Link
+              href={`/manage/stocktakes/pool?kind=missed&ids=${pool}`}
+              prefetch={false}
+              className={btn}
+            >
+              ⏳ რა გამოგვრჩა
+            </Link>
+          )}
+          <BookWindow
+            id={id}
+            open={st.status === 'open'}
+            place={st.branch ?? st.name}
+            className={btn}
+          />
+          <Link href={`/manage/${id}/map?view=3d`} className={btn}>
+            🏗 3D რუკა
+          </Link>
+        </>
+      )}
+      <CloseButtons
+        id={id}
+        open={st.status === 'open'}
+        archived={!!st.archived_at}
+        stage={stage}
+        boxed={st.kind === 'stock' && !framed}
+      />
+    </>
+  );
   return (
     <div className="grid gap-3">
       {/* Header: back, name; below it number · date · cycle · address; the book switch right. */}
@@ -333,36 +371,7 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
         </div>
       </TopbarSlot>
       {/* On top: under the long list of shelves they were not found (Giorgi, 30.12). */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {st.kind === 'stock' && !framed && (
-          <>
-            {/* While it goes on: who counts it, and what is still missed. */}
-            {st.status !== 'closed' && members(true)}
-            {pool && (
-              <Link
-                href={`/manage/stocktakes/pool?kind=missed&ids=${pool}`}
-                prefetch={false}
-                className={btn}
-              >
-                ⏳ რა გამოგვრჩა
-              </Link>
-            )}
-            <Link href={`/count/${id}/book`} className={btn}>
-              📄 ნაშთი
-            </Link>
-            <Link href={`/manage/${id}/map?view=3d`} className={btn}>
-              🏗 3D რუკა
-            </Link>
-          </>
-        )}
-        <CloseButtons
-          id={id}
-          open={st.status === 'open'}
-          archived={!!st.archived_at}
-          stage={stage}
-          boxed={st.kind === 'stock' && !framed}
-        />
-      </div>
+      {!oneRow && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
 
       {st.kind === 'assets' && (
         <div className="flex flex-wrap items-center gap-2">
@@ -474,6 +483,7 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
           fileName={st.number}
           ai={aiLines}
           pages={pages}
+          actions={oneRow ? actions : undefined}
           act={st.kind === 'stock' ? `/manage/${id}/act/xlsx` : undefined}
         />
       )}

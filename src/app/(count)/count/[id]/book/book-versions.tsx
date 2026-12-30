@@ -2,19 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { Alert } from '@/components/ui';
+import type { BookVersion } from '@/lib/book-versions';
 import { cancelBookVersion } from '../../actions';
-
-export type BookVersion = {
-  id: string;
-  loaded_at: string;
-  who: string | null;
-  file_name: string | null;
-  note: string | null;
-  lines: number;
-  units: number;
-  value: number;
-  status: 'active' | 'replaced' | 'cancelled';
-};
 
 const fmt = (n: number) => Math.round(Number(n)).toLocaleString('ka-GE');
 /** DD.MM, HH:MM in Tbilisi time, whatever the browser's language. */
@@ -49,10 +38,15 @@ export default function BookVersions({
   stocktakeId,
   versions,
   open,
+  title = 'ჩატვირთული ნაშთები',
+  onChange,
 }: {
   stocktakeId: string;
   versions: BookVersion[];
   open: boolean;
+  title?: string;
+  /** After one is cancelled: where the list is not the page's own. */
+  onChange?: () => void;
 }) {
   const [ask, setAsk] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ error?: string; notice?: string } | null>(null);
@@ -62,7 +56,7 @@ export default function BookVersions({
   return (
     <section className="grid gap-3 rounded-2xl border border-rule/70 bg-paper-sunk/60 p-5 text-sm">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">ჩატვირთული ნაშთები</h2>
+        <h2 className="text-base font-semibold">{title}</h2>
         <span className="text-xs text-ink-faint">არაფერი იშლება — არასწორი ნაშთი უქმდება</span>
       </div>
       <div className="overflow-x-auto">
@@ -139,6 +133,7 @@ export default function BookVersions({
                 start(async () => {
                   setMsg(await cancelBookVersion(stocktakeId, ask));
                   setAsk(null);
+                  onChange?.();
                 })
               }
               className="rounded-xl bg-[#d64545] px-4 py-2 font-semibold text-white"

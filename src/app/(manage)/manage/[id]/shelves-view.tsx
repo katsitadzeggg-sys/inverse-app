@@ -45,6 +45,7 @@ export default function ShelvesView({
   ai,
   act,
   pages,
+  actions,
 }: {
   id: string;
   shelves: ShelfRow[];
@@ -58,6 +59,8 @@ export default function ShelvesView({
   act?: string;
   /** The buttons of the stocktake's pages in frames; without them only photos and the view. */
   pages?: React.ReactNode;
+  /** Without frames: the book, the map and closing, at the end of the same row. */
+  actions?: React.ReactNode;
 }) {
   const [mode, setMode] = useState<'shelves' | 'all'>('shelves');
   // What stands open in the window; the last one stays marked in the list.
@@ -277,6 +280,7 @@ export default function ShelvesView({
           shelves={shelves.map((s) => ({ id: s.locationId, code: s.code }))}
           view={switcher}
           mediaOnly
+          actions={actions}
         />
       )}
       {mode === 'all' ? (

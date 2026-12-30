@@ -18,6 +18,7 @@ export default function ExportBox({
   find,
   act,
   mediaOnly = false,
+  actions,
 }: {
   stocktakeId: string;
   number: string;
@@ -26,6 +27,8 @@ export default function ExportBox({
   act?: string;
   /** Only the photos and the view: no shelf search and no Excel. */
   mediaOnly?: boolean;
+  /** With mediaOnly: more buttons, at the right end of the row. */
+  actions?: React.ReactNode;
   /** Fixed assets: rooms, not shelves. */
   rooms?: boolean;
   /** Stock: the by-shelf / full-list switch; the downloads and it make one two-row group. */
@@ -106,10 +109,15 @@ export default function ExportBox({
   );
   if (mediaOnly)
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 lg:[&>a]:px-2.5 lg:[&>a]:text-[13px] lg:[&>button]:px-2.5 lg:[&>button]:text-[13px] lg:[&>span>button]:px-2 lg:[&>span>button]:text-[13px]">
         {view}
         {media}
         {training}
+        {actions && (
+          <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto lg:[&>*>button]:px-2.5 lg:[&>*>button]:text-[13px] lg:[&_form>button]:px-2.5 lg:[&_form>button]:text-[13px] lg:[&>a]:px-2.5 lg:[&>a]:text-[13px] lg:[&>button]:px-2.5 lg:[&>button]:text-[13px]">
+            {actions}
+          </div>
+        )}
       </div>
     );
   const first = (

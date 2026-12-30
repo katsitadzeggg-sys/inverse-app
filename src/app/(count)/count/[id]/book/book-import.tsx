@@ -91,6 +91,8 @@ export default function BookImport({
   cardClass = '',
   replace = false,
   place = '',
+  template = true,
+  onDone,
 }: {
   stocktakeId: string;
   expiry?: boolean;
@@ -101,6 +103,10 @@ export default function BookImport({
   replace?: boolean;
   /** The stocktake's branch or warehouse: picks its column in a report with one column per location. */
   place?: string;
+  /** The template's link under the button; false where it stands elsewhere. */
+  template?: boolean;
+  /** After a book is loaded: a list of books shown beside reads itself again. */
+  onDone?: () => void;
 }) {
   const [table, setTable] = useState<string[][] | null>(null);
   const [headerRow, setHeaderRow] = useState(0);
@@ -530,6 +536,7 @@ export default function BookImport({
         file: fileName ?? undefined,
         ...spread,
       });
+      onDone?.();
       router.refresh();
     });
   }
@@ -551,13 +558,15 @@ export default function BookImport({
             }}
           />
         </label>
-        <a
-          href="/templates/nashti-shabloni.xlsx"
-          download
-          className="text-center text-sm text-[#1f7a4d] underline decoration-dotted"
-        >
-          ⬇ შაბლონის ჩამოტვირთვა
-        </a>
+        {template && (
+          <a
+            href="/templates/nashti-shabloni.xlsx"
+            download
+            className="text-center text-sm text-[#1f7a4d] underline decoration-dotted"
+          >
+            ⬇ შაბლონის ჩამოტვირთვა
+          </a>
+        )}
       </section>
       {(table || done || msg) && (
         <div className="order-last grid gap-4 lg:col-span-3">
