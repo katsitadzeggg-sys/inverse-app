@@ -109,12 +109,12 @@ export default function ExportBox({
   );
   if (mediaOnly)
     return (
-      <div className="flex flex-wrap items-center gap-1.5 lg:[&>a]:px-2.5 lg:[&>a]:text-[13px] lg:[&>button]:px-2.5 lg:[&>button]:text-[13px] lg:[&>span>button]:px-2 lg:[&>span>button]:text-[13px]">
+      <div className="flex flex-wrap items-center gap-1.5 lg:[&>a]:px-2 lg:[&>a]:text-xs lg:[&>button]:px-2 lg:[&>button]:text-xs lg:[&>span>button]:px-2 lg:[&>span>button]:text-xs">
         {view}
         {media}
         {training}
         {actions && (
-          <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto lg:[&>*>button]:px-2.5 lg:[&>*>button]:text-[13px] lg:[&_form>button]:px-2.5 lg:[&_form>button]:text-[13px] lg:[&>a]:px-2.5 lg:[&>a]:text-[13px] lg:[&>button]:px-2.5 lg:[&>button]:text-[13px]">
+          <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto lg:[&>*>button]:px-2 lg:[&>*>button]:text-xs lg:[&_form>button]:px-2 lg:[&_form>button]:text-xs lg:[&>a]:px-2 lg:[&>a]:text-xs lg:[&>button]:px-2 lg:[&>button]:text-xs">
             {actions}
           </div>
         )}
