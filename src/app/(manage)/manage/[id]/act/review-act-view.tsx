@@ -92,6 +92,8 @@ export default async function ReviewActView({
   const t = reviewTotals(lines);
   const f = actFigures(full);
   const none = f.checked - f.found - f.missing;
+  const weighed = f.units.find(([u]) => u === 'კგ');
+  const pieces = f.units.filter(([u]) => u !== 'კგ');
   const net = f.plus.sum + f.minus.sum;
   const whole = view === 'full';
   const shelfOf = new Map(full.map((r) => [r.pid, r.shelf]));
@@ -172,42 +174,35 @@ export default async function ReviewActView({
         <div className="grid gap-1 border-b border-[#c5ccd6] px-4 py-3">
           <h1 className="text-center text-lg font-semibold">ინვენტარიზაციის აქტი № {st.number}</h1>
           {/* The words of the act (Giorgi, 30.12), after the official results act (form INV-2). */}
-          <ol className="grid list-decimal gap-1 pl-5 text-[14px] leading-relaxed print:text-[9pt] print:leading-snug">
-            <li>
-              აღწერა ჩატარდა კომპანიაში <b>{org}</b>
-              {place && (
-                <>
-                  , ობიექტზე: <b>{place}</b>
-                </>
-              )}
-              .{' '}
+          <div className="grid gap-1.5 text-[14px] leading-relaxed print:text-[9pt] print:leading-snug">
+            <p>
+              აღწერა ჩატარდა <b>{org}</b>-ს ობიექტზე{place && ': '}
+              <b>{place}</b>.{' '}
               {work.from && work.to && (
                 <>
-                  აღწერა მიმდინარეობდა <b>{day(work.from)}</b>-დან <b>{day(work.to)}</b>-მდე.
+                  აღწერა მიმდინარეობდა <b>{day(work.from)}</b>-დან <b>{day(work.to)}</b>-ის ჩათვლით.
                 </>
               )}
-            </li>
-            <li>
-              აქტი შედგენილია <PageCount of={`${view} ${rows.length} ${JSON.stringify(people)}`} />{' '}
-              გვერდზე.
-            </li>
-            <li>
-              დანართში მოყვანილია პროდუქტების ბუღალტრული და ფაქტიური ნაშთი, სხვაობა, დათვლის თარიღი
-              და ადგილმდებარეობა. დანართი აქტის განუყოფელი ნაწილია.
-            </li>
-            <li>
+            </p>
+            <p>
               აღწერაში მონაწილე პირები გაეცნენ აქტსა და დანართს, ეთანხმებიან აღწერის შედეგებს და
-              ამას ხელმოწერით ადასტურებენ.
-            </li>
-            <li>
+              ამას ხელმოწერით ადასტურებენ. შენიშვნის შემთხვევაში მათ უფლება აქვთ, ის აქტს წერილობით
+              დაურთონ.
+            </p>
+            <p>
               აღწერის შედეგი: შემოწმდა <b>{count(f.checked)}</b> SKU, ადგილზე დაითვალა{' '}
-              <b>{count(f.found)}</b> SKU,{' '}
-              {f.units.map(([u, v], i) => (
+              <b>{count(f.found)}</b> SKU:{' '}
+              {pieces.map(([u, v], i) => (
                 <span key={u}>
-                  {i > 0 && ' და '}
+                  {i > 0 && ', '}
                   <b>{count(v)}</b> {u}
                 </span>
               ))}
+              {weighed && (
+                <>
+                  {pieces.length > 0 && ' და '}აიწონა <b>{count(weighed[1])}</b> კგ
+                </>
+              )}
               , ღირებულებით <b>{money(f.value)} ₾</b>.{' '}
               {f.missing > 0 && (
                 <>
@@ -226,14 +221,20 @@ export default async function ReviewActView({
               <b className="text-[#c53030]">{money(f.minus.sum)} ₾</b>; საბოლოო სხვაობა{' '}
               <b>{money(net)} ₾</b>.
               {f.noCost > 0 && ` ${count(f.noCost)} SKU-ს ფასი არ აქვს და თანხებში არ შედის.`}
-              <br />
-              ფაქტიური ნაშთი არის 1-ელ პუნქტში მითითებულ თარიღებში ადგილზე დათვლილი რაოდენობა.
-              ბუღალტრული ნაშთი და ფასები მიღებულია კომპანიის ბუღალტერიისგან. სხვაობა ამ ორი ნაშთის
-              შედარებით დადგინდა.
+            </p>
+            <p>
+              ფაქტიური ნაშთი არის ზემოთ მითითებულ თარიღებში ადგილზე დათვლილი რაოდენობა. ბუღალტრული
+              ნაშთი და ფასები მიღებულია კომპანიის ბუღალტერიისგან. სხვაობა ამ ორი ნაშთის შედარებით
+              დადგინდა.
               {hasSalePrices(st.company_id) &&
                 ' თანხები გაანგარიშებულია საქონლის გასაყიდი ფასებით და თვითღირებულებით განსაზღვრულ ზარალს არ წარმოადგენს.'}
-            </li>
-          </ol>
+            </p>
+            <p>
+              აქტი შედგენილია <PageCount of={`${view} ${rows.length} ${JSON.stringify(people)}`} />{' '}
+              გვერდზე. დანართში მოყვანილია პროდუქტების ბუღალტრული და ფაქტიური ნაშთი, სხვაობა,
+              დათვლის თარიღი და ადგილმდებარეობა. დანართი აქტის განუყოფელი ნაწილია.
+            </p>
+          </div>
         </div>
         {(whole ? todo : t.todo) > 0 && (
           <p className="mx-4 mt-3 rounded-[4px] border border-[#f6ad55] bg-[#fffaf0] px-3 py-1.5 text-[#9c4221]">

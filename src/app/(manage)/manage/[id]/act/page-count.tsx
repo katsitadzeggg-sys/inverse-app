@@ -85,5 +85,5 @@ export default function PageCount({ of }: { of: string }) {
     };
     // `of`: what the act now holds; another list or other names are counted again.
   }, [of]);
-  return <b>{n ?? '____'}</b>;
+  return <b data-pages>{n ?? '____'}</b>;
 }
