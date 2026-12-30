@@ -954,6 +954,10 @@ select:focus {
     break-inside: avoid;
     padding-block: 6px;
   }
+  /* The title stands away from the top of the sheet, the text from the title. */
+  #stock-act.act-tall > :first-child {
+    padding-block: 14mm 6mm;
+  }
 }
 
 /* Manager backdrop: the blue ring takes the colours of the three apps in turn —

@@ -171,7 +171,7 @@ export default async function ReviewActView({
         id="stock-act"
         className="act-tall mx-auto w-full max-w-6xl overflow-hidden rounded-md border border-[#c5ccd6] bg-white text-[13px] text-[#1a202c] print:rounded-none print:border-0"
       >
-        <div className="grid gap-1 border-b border-[#c5ccd6] px-4 py-3">
+        <div className="grid gap-6 border-b border-[#c5ccd6] px-4 pt-12 pb-6">
           <h1 className="text-center text-lg font-semibold">ინვენტარიზაციის აქტი № {st.number}</h1>
           {/* The words of the act (Giorgi, 30.12), after the official results act (form INV-2). */}
           <div className="grid gap-1.5 text-[14px] leading-relaxed print:text-[9pt] print:leading-snug">
