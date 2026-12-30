@@ -383,6 +383,7 @@ export default async function StocktakePage({ params }: PageProps<'/count/[id]'>
       {stocktake.form_kind && stocktake.status === 'open' && !stage.locked && !finishedAt && (
         <MissedList
           kind={stocktake.form_kind}
+          manager={manager}
           stocktakeId={id}
           companyId={company.id}
           shelves={shelfIds}

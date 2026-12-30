@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
-import { analyzeShelfImages, type ShelfImage } from '@/lib/verification/analyze';
+import { analyzeShelfImages, VISION_MODEL, type ShelfImage } from '@/lib/verification/analyze';
 import { mergedQuantity } from '@/lib/verification/merge';
 import { catalogueParts, joinParts } from '@/lib/verification/parts';
 import { inTurns } from '@/lib/pool-stats';
@@ -14,6 +14,8 @@ import { identifyProduct, IDENTIFY_MODEL, type Candidate } from '@/lib/verificat
 import { aiUnavailable } from '@/lib/ai-error';
 import { logAiUsage } from '@/lib/ai-usage';
 import { readAssetPhoto } from '@/lib/verification/read-asset';
+import { countUnits } from '@/lib/verification/count-photo';
+import { countableUnit, photoAdvice, type PhotoAdvice } from '@/lib/photo-advice';
 import { findProducts, type ProductHit } from './actions';
 
 export type AiItem = {
@@ -396,6 +398,55 @@ export async function identifyByPhoto(
     return { hits: hits.slice(0, 6), guess: r.name_guess.trim() || r.label_text.trim() };
   } catch (e) {
     return { hits: [], guess: '', error: aiUnavailable('identify', e, manager) };
+  }
+}
+
+/**
+ * "დათვალე ფოტოთი" in the missed and re-check forms (Giorgi, 31.12): photos of one
+ * known product, and how many of it they show. A proposal: nothing is written
+ * here. Managers only while it is being tried. The balance is not sent.
+ */
+export async function countByPhoto(
+  stocktakeId: string,
+  productId: string,
+  photos: string[],
+): Promise<PhotoAdvice | { error: string }> {
+  if (!isManager((await requireSession()).profile.role))
+    return { error: 'ფოტოთი დათვლა ჯერ მხოლოდ მენეჯერს აქვს.' };
+  if (!process.env.ANTHROPIC_API_KEY) return { error: aiUnavailable('identify', NO_KEY, true) };
+  const images = photos
+    .slice(0, 5)
+    .map((p) => Buffer.from(p.replace(/^data:image\/jpeg;base64,/, ''), 'base64'))
+    .filter((b) => b.length > 100);
+  if (!images.length) return { error: 'ფოტო ვერ წავიკითხე.' };
+  const supabase = await createClient();
+  // Both are read as the user: another company's form or product is not found.
+  const [{ data: form }, { data: p }] = await Promise.all([
+    supabase
+      .from('stocktakes')
+      .select('id')
+      .eq('id', stocktakeId)
+      .eq('status', 'open')
+      .in('form_kind', ['missed', 'review'])
+      .maybeSingle<{ id: string }>(),
+    supabase.from('products').select('name, brand, variant, unit').eq('id', productId).maybeSingle<{
+      name: string;
+      brand: string | null;
+      variant: string | null;
+      unit: string | null;
+    }>(),
+  ]);
+  if (!form || !p) return { error: 'ეს ფორმა დახურულია.' };
+  if (!countableUnit(p.unit)) return { error: 'ეს პროდუქტი ცალობით არ ითვლება — ჩაწერე ხელით.' };
+  try {
+    const { usage, ...seen } = await countUnits(
+      images,
+      [p.name, p.brand, p.variant].filter(Boolean).join(' | '),
+    );
+    await logAiUsage(supabase, 'identify', VISION_MODEL, usage);
+    return photoAdvice(seen);
+  } catch (e) {
+    return { error: aiUnavailable('identify', e, true) };
   }
 }
 

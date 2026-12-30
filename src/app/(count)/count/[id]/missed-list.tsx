@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { inputClass } from '@/components/ui';
 import ComboInput from '@/components/combo-input';
 import { useMissed } from '@/components/use-missed';
@@ -8,11 +8,14 @@ import { barcodeVariants, normKey } from '@/lib/text';
 import { tidyShelf } from '@/lib/shelf-code';
 import { createClient } from '@/lib/supabase/client';
 import { shrink } from '@/lib/shrink-photo';
+import { MAX_LINE_PHOTOS } from '@/lib/line-photos';
+import { countableUnit, type PhotoAdvice } from '@/lib/photo-advice';
 import { isOffline, queueEntry } from '@/lib/outbox';
 import { reviewMatch, totalWith } from '@/lib/review-match';
 import type { Guess } from '@/lib/shelf-guess';
 import Scanner from '../scanner';
 import { findProducts } from '../actions';
+import { countByPhoto } from '../ai-actions';
 import { writeMissed, type ListKind, type MissedItem } from '../missed-actions';
 
 const NO_GROUP = 'ჯგუფის გარეშე';
@@ -22,6 +25,14 @@ const byGroup = (a: string, b: string) =>
   a === NO_GROUP ? 1 : b === NO_GROUP ? -1 : a.localeCompare(b, 'ka');
 
 type Shelf = { id: string; code: string };
+type Shot = { file: File; url: string };
+const dataUrl = (b: Blob) =>
+  new Promise<string>((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(b);
+  });
 
 /** A re-check (0102): what differs by 10 GEL and more, one tap away. */
 const FIRST = '⭐ პირველ რიგში';
@@ -69,6 +80,7 @@ function Photo({ url, big = false }: { url?: string; big?: boolean }) {
 /** The product just scanned (or tapped): how many, and on which shelf it stands. */
 function WriteCard({
   review,
+  manager,
   stocktakeId,
   companyId,
   item,
@@ -81,6 +93,8 @@ function WriteCard({
   onClose,
 }: {
   review: boolean;
+  /** Counting by photo is tried by managers first. */
+  manager: boolean;
   stocktakeId: string;
   companyId: string;
   item: MissedItem;
@@ -108,9 +122,16 @@ function WriteCard({
   } | null>(null);
   // Taken before saving, required (Giorgi, 23.12); kept with the line. Only a
   // correction of what is written already may go without a new one.
-  const [photo, setPhoto] = useState<{ file: File; url: string; path?: string } | null>(null);
+  // More than one when it does not fit into a picture (Giorgi, 31.12).
+  const [photos, setPhotos] = useState<Shot[]>([]);
+  const photo = photos[0];
+  const [advice, setAdvice] = useState<PhotoAdvice | null>(null);
+  const [looking, setLooking] = useState(false);
   // One key per card: a slow save tapped twice is still one line.
   const [clientKey] = useState(() => crypto.randomUUID());
+  // Photos sent already: address on the phone → path in the store.
+  const sent = useRef(new Map<string, string>());
+  const newPath = () => `${companyId}/${stocktakeId}/missed/${crypto.randomUUID()}.jpg`;
   const codes = useMemo(() => shelves.map((s) => s.code), [shelves]);
   const value = Number(qty.replace(',', '.'));
   const none = review && qty.trim() !== '' && value === 0; // "there is none": nothing to photograph
@@ -142,18 +163,21 @@ function WriteCard({
     setBusy(true);
     setError(null);
     try {
-      let path = photo?.path;
-      if (photo && !path) {
-        path = `${companyId}/${stocktakeId}/missed/${crypto.randomUUID()}.jpg`;
-        const { error: up } = await createClient()
-          .storage.from('stocktake-media')
-          .upload(path, await shrink(photo.file), { contentType: 'image/jpeg' });
-        if (up) {
-          if (isOffline(up)) throw up;
-          return setError('ფოტო ვერ აიტვირთა. სცადე თავიდან ან წაშალე ფოტო და ჩაწერე.');
+      const paths: string[] = [];
+      for (const s of photos) {
+        if (!sent.current.has(s.url)) {
+          const path = newPath();
+          const { error: up } = await createClient()
+            .storage.from('stocktake-media')
+            .upload(path, await shrink(s.file), { contentType: 'image/jpeg' });
+          if (up) {
+            if (isOffline(up)) throw up;
+            return setError('ფოტო ვერ აიტვირთა. სცადე თავიდან ან წაშალე ფოტო და ჩაწერე.');
+          }
+          // Sent once, also when the shelf still has to be confirmed.
+          sent.current.set(s.url, path);
         }
-        // Sent once, also when the shelf still has to be confirmed.
-        setPhoto({ ...photo, path });
+        paths.push(sent.current.get(s.url)!);
       }
       const r = await writeMissed(stocktakeId, {
         productId: item.id,
@@ -163,7 +187,9 @@ function WriteCard({
         move: opt.move,
         add: opt.add,
         clientKey,
-        photo: path,
+        photo: paths[0],
+        morePhotos: paths.slice(1),
+        photoQty: advice?.qty,
       });
       if (r.unknownShelf) {
         setAsked({ move: opt.move, add: opt.add });
@@ -189,18 +215,50 @@ function WriteCard({
             boxes: null,
             perBox: null,
             clientKey,
-            newPhoto: photo
-              ? `${companyId}/${stocktakeId}/missed/${crypto.randomUUID()}.jpg`
-              : null,
+            newPhoto: photo ? newPath() : null,
+            morePhotos: photos.slice(1).map(newPath),
+            photoQty: advice?.qty,
           },
           `${item.name} · ${item.code}`,
           photo ? await shrink(photo.file) : undefined,
+          await Promise.all(photos.slice(1).map((s) => shrink(s.file))),
         );
         return onDone(value, known.code, photo?.url, !!photo);
       }
       setError('ვერ ჩაიწერა — ქსელი არ არის. სცადე თავიდან.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  // A photo added or taken away: what the earlier ones showed no longer holds.
+  function change(next: Shot[]) {
+    setPhotos(next);
+    setAdvice(null);
+    setError(null);
+  }
+
+  async function look() {
+    if (looking || !photos.length) return;
+    setLooking(true);
+    setAdvice(null);
+    setError(null);
+    try {
+      const r = await countByPhoto(
+        stocktakeId,
+        item.id,
+        await Promise.all(photos.map(async (s) => dataUrl(await shrink(s.file)))),
+      );
+      if ('error' in r) setError(r.error);
+      else setAdvice(r);
+    } catch (e) {
+      setError(
+        isOffline(e)
+          ? 'ფოტოთი დათვლას ინტერნეტი სჭირდება — დათვალე ხელით.'
+          : 'ფოტოთი დათვლა ვერ მოხერხდა — დათვალე ხელით.',
+      );
+    } finally {
+      setLooking(false);
     }
   }
 
@@ -371,11 +429,33 @@ function WriteCard({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          {photos.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {photos.map((s, i) => (
+                <li key={s.url} className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={s.url}
+                    alt={`ფოტო ${i + 1}`}
+                    className="h-20 w-20 rounded-control object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => change(photos.filter((x) => x !== s))}
+                    aria-label={`ფოტო ${i + 1} — წაშლა`}
+                    className="absolute -right-1 -top-1 h-8 w-8 rounded-full border border-rule-strong bg-paper text-sm font-semibold"
+                  >
+                    ✕
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {photos.length < MAX_LINE_PHOTOS && (
             <label
-              className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-control border-2 px-4 py-4 text-base font-semibold ${needPhoto ? 'border-review text-review' : 'border-rule-strong'}`}
+              className={`flex cursor-pointer items-center justify-center gap-2 rounded-control border-2 px-4 py-4 text-base font-semibold ${needPhoto ? 'border-review text-review' : 'border-rule-strong'}`}
             >
-              📷 {photo ? 'თავიდან გადაღება' : 'ფოტოს გადაღება'}
+              📷 {photo ? '+ კიდევ ერთი ფოტო' : 'ფოტოს გადაღება'}
               <input
                 type="file"
                 accept="image/*"
@@ -384,29 +464,38 @@ function WriteCard({
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.target.value = '';
-                  if (f) setPhoto({ file: f, url: URL.createObjectURL(f) });
+                  if (f) change([...photos, { file: f, url: URL.createObjectURL(f) }]);
                 }}
               />
             </label>
-            {photo && (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photo.url}
-                  alt="გადაღებული ფოტო"
-                  className="h-16 w-16 rounded-control object-cover"
-                />
+          )}
+          {manager && photo && countableUnit(item.unit) && (
+            <button
+              type="button"
+              disabled={looking}
+              onClick={() => void look()}
+              className="rounded-control border-2 border-[#1f7a4d] px-4 py-3 text-base font-semibold text-[#155c39] disabled:opacity-60"
+            >
+              {looking ? 'ვითვლი…' : '🔢 დათვალე ფოტოთი'}
+            </button>
+          )}
+          {advice && (
+            <div
+              role="status"
+              className={`grid gap-2 rounded-control p-3 text-center ${advice.tone === 'ok' ? 'bg-match/10' : 'bg-review/10'}`}
+            >
+              <p className="text-base font-semibold">{advice.text}</p>
+              {advice.qty !== null && (
                 <button
                   type="button"
-                  onClick={() => setPhoto(null)}
-                  aria-label="ფოტოს წაშლა"
-                  className="h-11 w-11 rounded-full border border-rule-strong"
+                  onClick={() => setQty(String(advice.qty))}
+                  className="rounded-control border border-rule-strong bg-paper px-4 py-3 text-base font-semibold"
                 >
-                  ✕
+                  ჩასვი რაოდენობაში: {advice.qty}
                 </button>
-              </>
-            )}
-          </div>
+              )}
+            </div>
+          )}
           {error && <p className="text-sm font-semibold text-mismatch">{error}</p>}
           {unknown ? (
             <div className="grid gap-2 rounded-control border-2 border-review p-3">
@@ -496,11 +585,13 @@ function WriteCard({
  */
 export default function MissedList({
   kind = 'missed',
+  manager = false,
   stocktakeId,
   companyId,
   shelves,
 }: {
   kind?: ListKind;
+  manager?: boolean;
   stocktakeId: string;
   companyId: string;
   shelves: Shelf[];
@@ -750,6 +841,7 @@ export default function MissedList({
         <WriteCard
           key={item.id}
           review={review}
+          manager={manager}
           stocktakeId={stocktakeId}
           item={item}
           companyId={companyId}

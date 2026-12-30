@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { readAll } from '@/lib/read-all';
 import { tidyShelf } from '@/lib/shelf-code';
+import { lineExtras } from '@/lib/line-photos';
 import { addEntry, matchShelf } from './actions';
 import { guessShelves, type Guess, type Known, type Wanted } from '@/lib/shelf-guess';
 
@@ -179,6 +180,9 @@ export async function writeMissed(
     clientKey?: string;
     /** The photo taken before saving, required (Giorgi, 23.12) (stocktake-media, the company's own folder). */
     photo?: string;
+    /** The photos after the first, and what counting by photo proposed (0117). */
+    morePhotos?: string[];
+    photoQty?: number | null;
   },
 ): Promise<{
   error?: string;
@@ -272,7 +276,15 @@ export async function writeMissed(
         location_id: shelf.id,
         boxes: null,
         per_box: null,
-        ...(line.photo ? { photo_path: line.photo } : {}),
+        ...(line.photo
+          ? {
+              photo_path: line.photo,
+              // New photos take the place of the old ones, the proposed number too.
+              more_photos: null,
+              photo_qty: null,
+              ...lineExtras(session.company.id, line.morePhotos, line.photoQty),
+            }
+          : {}),
       })
       .eq('id', old[0]!.id)
       .select('id');
@@ -304,6 +316,8 @@ export async function writeMissed(
       perBox: null,
       clientKey: line.clientKey,
       newPhoto: line.photo ?? null,
+      morePhotos: line.morePhotos,
+      photoQty: line.photoQty,
     });
     if (r.error) return { error: r.error };
   }

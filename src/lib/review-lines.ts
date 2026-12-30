@@ -20,7 +20,10 @@ export type ReviewLine = {
   by2: string[];
   at1: string | null;
   at2: string | null;
-  photo: string | null;
+  /** Every photo of the re-count, in the order taken. */
+  photos: string[];
+  /** Counted by photo: what the photos showed beside what was written (0117). */
+  byPhoto?: { seen: number; wrote: number }[];
   /** It came in with a missed form. */
   missed?: boolean;
 };
@@ -31,7 +34,8 @@ export type ReviewCount = {
   shelf: string | null;
   who: string | null;
   at: string;
-  photo?: string | null;
+  photos?: string[];
+  photoQty?: number | null;
   missed?: boolean;
 };
 type Product = { id: string; code: string; name: string; unit: string };
@@ -93,7 +97,14 @@ export function reviewLines(
         by2: uniq(c.map((x) => x.who)),
         at1: lastAt(a),
         at2: lastAt(c),
-        photo: c.findLast((x) => x.photo)?.photo ?? null,
+        photos: c.flatMap((x) => x.photos ?? []),
+        ...(c.some((x) => x.photoQty != null)
+          ? {
+              byPhoto: c.flatMap((x) =>
+                x.photoQty == null ? [] : [{ seen: x.photoQty, wrote: x.qty }],
+              ),
+            }
+          : {}),
         ...(a.some((x) => x.missed) ? { missed: true } : {}),
       };
     })
@@ -129,7 +140,7 @@ export function reviewCounts(rows: ReviewLine[]) {
     shelves: distinct(shownShelves),
     who: distinct((r) => r.by2),
     who1: distinct((r) => r.by1),
-    photos: rows.filter((r) => r.photo).length,
+    photos: rows.reduce((t, r) => t + r.photos.length, 0),
   };
 }
 

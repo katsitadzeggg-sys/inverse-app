@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/server';
 import { isTemporary, isUuid } from '@/lib/outbox-rules';
 import { requireSession } from '@/lib/session';
 import { codeFilters } from '@/lib/code-filters';
+import { lineExtras } from '@/lib/line-photos';
 import { barcodeVariants, fixDashes, mkhedruli, upperLatin } from '@/lib/text';
 import type { Product } from '@/types/database';
 
@@ -644,6 +645,9 @@ export type EntryInput = {
   newNote?: string | null;
   /** Storage path of the new product's photo (stocktake-media). */
   newPhoto?: string | null;
+  /** The line's photos after the first, and what a photo's count proposed (0117). */
+  morePhotos?: string[];
+  photoQty?: number | null;
   unknownLabel: string | null;
   quantity: number;
   boxes: number | null;
@@ -797,6 +801,7 @@ export async function addEntry(
     counter_id: session.userId,
     // The photo taken for this very line (new product) stays with the line.
     photo_path: input.newPhoto ?? null,
+    ...lineExtras(session.company.id, input.morePhotos, input.photoQty),
     client_key: clientKey,
   });
   // Already here: the first try arrived and only its answer was lost.

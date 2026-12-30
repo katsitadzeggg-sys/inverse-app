@@ -49,8 +49,8 @@ export function ShelfMediaLinks({
   );
 }
 
-/** 🖼 the photo of one line, in the same viewer. */
-export function LinePhoto({ url, name }: { url: string; name: string }) {
+/** 🖼 the photos of one line, in the same viewer; the number when there are several. */
+export function LinePhoto({ urls, name }: { urls: string[]; name: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -60,10 +60,14 @@ export function LinePhoto({ url, name }: { url: string; name: string }) {
         title="პოზიციის ფოტო"
         className="text-[#2b6cb0]"
       >
-        🖼
+        🖼{urls.length > 1 ? ` ${urls.length}` : ''}
       </button>
       {open && (
-        <Lightbox items={[{ url, kind: 'photo' }]} title={name} onClose={() => setOpen(false)} />
+        <Lightbox
+          items={urls.map((url) => ({ url, kind: 'photo' }))}
+          title={name}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );

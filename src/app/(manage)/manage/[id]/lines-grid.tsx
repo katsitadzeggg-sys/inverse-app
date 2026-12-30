@@ -183,7 +183,9 @@ export default function LinesGrid({
         sortable: false,
         filter: false,
         cellRenderer: (p: ICellRendererParams<Row>) =>
-          p.data?.photo ? <LinePhoto url={p.data.photo} name={p.data.name} /> : null,
+          p.data?.photo ? (
+            <LinePhoto urls={[p.data.photo, ...(p.data.morePhotos ?? [])]} name={p.data.name} />
+          ) : null,
       },
       { headerName: 'კომენტარი', field: 'comment', width: 160 },
     ];

@@ -183,15 +183,21 @@ export default function ReviewView({
       { headerName: 'როდის', field: 'when2', width: 115, valueFormatter: dash },
       {
         headerName: '📷',
-        field: 'photo',
+        colId: 'photo',
         width: 65,
         filter: false,
         sortable: false,
         cellRenderer: (p: ICellRendererParams<ReviewRow>) =>
           p.data?.counts ? (
             <span className="tabular-nums">{p.data.counts.photos}</span>
-          ) : p.data?.photo ? (
-            <LinePhoto url={p.data.photo} name={p.data.name} />
+          ) : p.data?.photos?.length ? (
+            <LinePhoto
+              urls={p.data.photos}
+              name={[
+                p.data.name,
+                ...(p.data.byPhoto ?? []).map((b) => `ფოტოთი ${b.seen}, ჩაიწერა ${b.wrote}`),
+              ].join(' · ')}
+            />
           ) : (
             '—'
           ),

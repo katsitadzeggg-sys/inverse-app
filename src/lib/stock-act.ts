@@ -41,6 +41,8 @@ export type ActLine = {
   first?: number;
   /** Link to the photo taken of this product in this stocktake (new products), if any. */
   photo: string | null;
+  /** Its further photos (0117). */
+  morePhotos?: string[];
   /** In the cycle (0073): times counted, counts differ, who re-checked it. */
   times?: number;
   differ?: boolean;
@@ -104,6 +106,7 @@ type Book = {
 type Entry = {
   product_id: string | null;
   photo_path: string | null;
+  more_photos: string[] | null;
   unknown_label: string | null;
   quantity: number;
   location_id: string;
@@ -156,7 +159,9 @@ export async function stockActData(
     pages<Entry>((a, b) =>
       supabase
         .from('stocktake_entries')
-        .select('product_id, unknown_label, quantity, location_id, photo_path, updated_at')
+        .select(
+          'product_id, unknown_label, quantity, location_id, photo_path, more_photos, updated_at',
+        )
         .eq('stocktake_id', id)
         .range(a, b),
     ),
@@ -188,7 +193,7 @@ export async function stockActData(
       supabase
         .from('stocktake_entries')
         .select(
-          'product_id, unknown_label, quantity, location_id, photo_path, updated_at, locations (code), user_profiles (full_name, email)',
+          'product_id, unknown_label, quantity, location_id, photo_path, more_photos, updated_at, locations (code), user_profiles (full_name, email)',
         )
         .eq('stocktake_id', f.id)
         .order('id')
@@ -464,23 +469,26 @@ export async function stockActData(
     for (const p of data ?? []) info.set(p.id, p);
   });
   // Product photos of counted products, as links that work for a week.
-  const photoOf = new Map<string, string>();
+  const photoOf = new Map<string, string[]>();
   {
     // Only a photo taken in this very stocktake (a new product's line), not
     // the product's picture from some earlier count.
-    const taken = new Map<string, string>();
+    const taken = new Map<string, string[]>();
     for (const e of entries)
-      if (e.product_id && e.photo_path && counts(e)) taken.set(e.product_id, e.photo_path);
+      if (e.product_id && e.photo_path && counts(e))
+        taken.set(e.product_id, [e.photo_path, ...(e.more_photos ?? [])]);
     const want = [...taken.entries()].filter(([pid]) => rows.get(pid)?.counted);
-    const stored = want.filter(([, path]) => !/^https?:\/\//.test(path));
-    for (const [pid, path] of want) if (/^https?:\/\//.test(path)) photoOf.set(pid, path);
+    const open = new Map<string, string>();
+    const stored = want.flatMap(([, paths]) => paths).filter((p) => !/^https?:\/\//.test(p));
     for (let i = 0; i < stored.length; i += 100) {
-      const part = stored.slice(i, i + 100);
-      const { data } = await supabase.storage.from('stocktake-media').createSignedUrls(
-        part.map(([, path]) => path),
-        60 * 60 * 24 * 7,
-      );
-      (data ?? []).forEach((d, j) => d.signedUrl && photoOf.set(part[j][0], d.signedUrl));
+      const { data } = await supabase.storage
+        .from('stocktake-media')
+        .createSignedUrls(stored.slice(i, i + 100), 60 * 60 * 24 * 7);
+      for (const d of data ?? []) if (d.path && d.signedUrl) open.set(d.path, d.signedUrl);
+    }
+    for (const [pid, paths] of want) {
+      const urls = paths.flatMap((p) => (/^https?:\/\//.test(p) ? p : (open.get(p) ?? [])));
+      if (urls.length) photoOf.set(pid, urls);
     }
   }
   const { data: cats } = await supabase.from('categories').select('id, name');
@@ -510,7 +518,8 @@ export async function stockActData(
         missed: Object.keys(r.missed).length ? r.missed : undefined,
         first: firstCount.get(pid),
         countedAt: r.at,
-        photo: photoOf.get(pid) ?? null,
+        photo: photoOf.get(pid)?.[0] ?? null,
+        ...(photoOf.get(pid)?.[1] ? { morePhotos: photoOf.get(pid)!.slice(1) } : {}),
         wholeWarehouse: wholeWarehouse.has(pid) || undefined,
         photoCheck: photoCheckOf.get(pid),
       };

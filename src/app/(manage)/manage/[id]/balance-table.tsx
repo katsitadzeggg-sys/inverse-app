@@ -168,7 +168,7 @@ export default function BalanceTable({
               )}
               {/* The photo taken of this very product (separate from the shelf's photos). */}
               <td className={`${td} text-center print:hidden`}>
-                {l.photo && <LinePhoto url={l.photo} name={l.name} />}
+                {l.photo && <LinePhoto urls={[l.photo, ...(l.morePhotos ?? [])]} name={l.name} />}
               </td>
               {/* What the shelf's photo check saw (last check of each shelf). */}
               <td className={`${td} print:hidden`}>

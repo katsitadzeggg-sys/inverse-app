@@ -55,6 +55,8 @@ export type EntryJob = {
   label?: string;
   /** The line's photo, not sent yet; goes to input.newPhoto before the line. */
   photo?: Blob;
+  /** Its further photos, in the order of input.morePhotos. */
+  more?: Blob[];
   at: number;
 };
 
@@ -160,6 +162,7 @@ export async function queueEntry(
   input: EntryInput,
   label?: string,
   photo?: Blob,
+  more?: Blob[],
 ): Promise<void> {
   await tx(JOBS, 'readwrite', (s) =>
     s.put({
@@ -170,6 +173,7 @@ export async function queueEntry(
       input,
       label,
       photo,
+      more,
       at: Date.now(),
     } satisfies EntryJob),
   );
@@ -294,16 +298,29 @@ export const flushOutbox = oneAtATime(async () => {
     for (const job of jobs) {
       if (job.refused) continue;
       if (job.type === 'entry') {
-        if (job.photo && job.input.newPhoto) {
+        const files: [string | null | undefined, Blob | undefined][] = [
+          [job.input.newPhoto, job.photo],
+          ...(job.more ?? []).map((b, i): [string | undefined, Blob] => [
+            job.input.morePhotos?.[i],
+            b,
+          ]),
+        ];
+        let failed: string | null = null;
+        for (const [path, blob] of files) {
+          if (!path || !blob) continue;
           const { error } = await supabase.storage
             .from('stocktake-media')
-            .upload(job.input.newPhoto, job.photo, { contentType: 'image/jpeg' });
+            .upload(path, blob, { contentType: 'image/jpeg' });
           // Already there: an earlier try got this far.
           if (error && !/exists|duplicate/i.test(error.message)) {
             if (isOffline(error)) throw error;
-            await refuse(job, error.message);
-            continue;
+            failed = error.message;
+            break;
           }
+        }
+        if (failed) {
+          await refuse(job, failed);
+          continue;
         }
         const res = await addEntry(job.stocktakeId, job.locationId, job.input);
         if (res.error) {

@@ -12,6 +12,8 @@ type Entry = {
   quantity: number;
   created_at: string;
   photo_path: string | null;
+  more_photos: string[] | null;
+  photo_qty: number | null;
   locations: { code: string } | null;
   user_profiles: { full_name: string | null; email: string } | null;
 };
@@ -37,7 +39,7 @@ export async function loadReview(
           supabase
             .from('stocktake_entries')
             .select(
-              'stocktake_id, product_id, quantity, created_at, photo_path, locations (code), user_profiles (full_name, email)',
+              'stocktake_id, product_id, quantity, created_at, photo_path, more_photos, photo_qty, locations (code), user_profiles (full_name, email)',
             )
             .in('stocktake_id', ids)
             .not('product_id', 'is', null)
@@ -92,7 +94,8 @@ export async function loadReview(
     shelf: e.locations?.code ? shelfName(st.branch, e.locations.code) : null,
     who: e.user_profiles?.full_name ?? e.user_profiles?.email ?? null,
     at: e.created_at,
-    photo: e.photo_path,
+    photos: [e.photo_path, ...(e.more_photos ?? [])].filter((p): p is string => !!p),
+    photoQty: e.photo_qty == null ? null : Number(e.photo_qty),
     missed: missed.has(e.stocktake_id),
   });
   const lines = reviewLines(
@@ -107,12 +110,12 @@ export async function loadReview(
   );
   // Paths become links that work for an hour, or nothing.
   const url = new Map<string, string>();
-  const paths = photos ? lines.flatMap((l) => (l.photo ? [l.photo] : [])) : [];
+  const paths = photos ? lines.flatMap((l) => l.photos) : [];
   for (let i = 0; i < paths.length; i += 100) {
     const { data } = await supabase.storage
       .from('stocktake-media')
       .createSignedUrls(paths.slice(i, i + 100), 60 * 60);
     for (const u of data ?? []) if (u.path && u.signedUrl) url.set(u.path, u.signedUrl);
   }
-  return lines.map((l) => ({ ...l, photo: (l.photo && url.get(l.photo)) ?? null }));
+  return lines.map((l) => ({ ...l, photos: l.photos.flatMap((p) => url.get(p) ?? []) }));
 }

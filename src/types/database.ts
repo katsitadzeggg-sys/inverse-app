@@ -269,6 +269,8 @@ export type StocktakeEntry = {
   per_box: number | null;
   counter_id: string | null;
   photo_path: string | null;
+  more_photos: string[] | null;
+  photo_qty: number | null;
   recounted: boolean;
   created_at: string;
   updated_at: string;
