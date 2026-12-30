@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { zip } from 'fflate';
 import { mediaForExport } from '@/app/(count)/count/actions';
+import { tile, TileFace } from './tile';
 
 /**
  * Downloads: the counted lines as Excel (every shelf or one), and the shelf
@@ -19,6 +20,7 @@ export default function ExportBox({
   act,
   mediaOnly = false,
   actions,
+  shots,
 }: {
   stocktakeId: string;
   number: string;
@@ -29,6 +31,8 @@ export default function ExportBox({
   mediaOnly?: boolean;
   /** With mediaOnly: more buttons, at the right end of the row. */
   actions?: React.ReactNode;
+  /** With mediaOnly: how many photos and videos the ZIP holds. */
+  shots?: { photos: number; videos: number };
   /** Fixed assets: rooms, not shelves. */
   rooms?: boolean;
   /** Stock: the by-shelf / full-list switch; the downloads and it make one two-row group. */
@@ -109,15 +113,36 @@ export default function ExportBox({
   );
   if (mediaOnly)
     return (
-      <div className="flex flex-wrap items-center gap-1.5 lg:[&>a]:px-2 lg:[&>a]:text-xs lg:[&>button]:px-2 lg:[&>button]:text-xs lg:[&>span>button]:px-2 lg:[&>span>button]:text-xs">
+      <div className="flex flex-wrap items-stretch gap-2">
         {view}
-        {media}
-        {training}
-        {actions && (
-          <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto lg:[&>*>button]:px-2 lg:[&>*>button]:text-xs lg:[&_form>button]:px-2 lg:[&_form>button]:text-xs lg:[&>a]:px-2 lg:[&>a]:text-xs lg:[&>button]:px-2 lg:[&>button]:text-xs">
-            {actions}
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => downloadMedia()}
+          disabled={!!busy || (!!shots && !shots.photos && !shots.videos)}
+          title="ყველა ფოტო და ვიდეო ერთ ZIP ფაილში, თაროების საქაღალდეებით"
+          className={tile}
+        >
+          <TileFace
+            sign="🖼"
+            note={shots && !busy ? `📷 ${shots.photos} · 🎬 ${shots.videos}` : undefined}
+          >
+            {busy ?? 'ფოტოების ჩამოტვირთვა'}
+          </TileFace>
+        </button>
+        <button
+          type="button"
+          onClick={() => downloadMedia(true)}
+          disabled={!!busy}
+          title="მხოლოდ თაროების ფოტოები, ერთ საქაღალდეში — თაროს მოდელის გასაწვრთნელად"
+          className={tile}
+        >
+          <TileFace sign="🧠">
+            ფოტოები
+            <br />
+            გაწვრთნისთვის
+          </TileFace>
+        </button>
+        {actions && <div className="flex flex-wrap items-stretch gap-2 lg:ml-auto">{actions}</div>}
       </div>
     );
   const first = (

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { setStocktakeArchived, setStocktakeStatus } from '@/app/(count)/count/actions';
 import type { StageState } from '@/lib/stage';
+import { tile as tileKey, TileFace } from './tile';
 
 const btn =
   'inline-flex items-center justify-center rounded-full border border-rule-strong bg-paper px-4 py-2 text-sm font-medium text-ink';
@@ -15,6 +16,7 @@ export default function CloseButtons({
   stage,
   boxed = false,
   square = false,
+  tile = false,
 }: {
   id: string;
   open: boolean;
@@ -24,11 +26,15 @@ export default function CloseButtons({
   boxed?: boolean;
   /** A tall square beside two rows of buttons: the sign above, the word below. */
   square?: boolean;
+  /** In the count's row of tiles: a switch, open or closed (Giorgi, 30.12). */
+  tile?: boolean;
 }) {
   const [ask, setAsk] = useState(false);
-  const key = square
-    ? 'inline-flex h-[5.5rem] min-w-[5.5rem] flex-col items-center justify-center gap-1 rounded-full border border-rule-strong bg-paper px-3 text-center text-sm font-medium leading-tight text-ink'
-    : btn;
+  const key = tile
+    ? tileKey
+    : square
+      ? 'inline-flex h-[5.5rem] min-w-[5.5rem] flex-col items-center justify-center gap-1 rounded-full border border-rule-strong bg-paper px-3 text-center text-sm font-medium leading-tight text-ink'
+      : btn;
   const face = (sign: string, word: string) =>
     square ? (
       <>
@@ -58,6 +64,24 @@ export default function CloseButtons({
       </div>
     </div>
   );
+  // The switch shows how it stands; a press turns it over.
+  const turn = (
+    <>
+      <span
+        className={`relative inline-block h-6 w-11 rounded-full transition ${open ? 'bg-[#16a34a]' : 'bg-[#c05621]'}`}
+      >
+        <span
+          className={`absolute top-0.5 grid h-5 w-5 place-items-center rounded-full bg-white text-[10px] leading-none shadow ${open ? 'left-[22px]' : 'left-0.5'}`}
+        >
+          {open ? '' : '🔒'}
+        </span>
+      </span>
+      <span className={open ? 'text-[#15803d]' : 'text-[#9c4221]'}>
+        {open ? 'ღიაა' : 'დახურულია'}
+      </span>
+      <span className="font-medium text-ink-soft">{open ? 'დახურვა' : 'ხელახლა გახსნა'}</span>
+    </>
+  );
   if (ask && !boxed) return question;
   const canReopen = !stage.final && !(stage.locked && !stage.archive_alone);
   return (
@@ -76,13 +100,13 @@ export default function CloseButtons({
       )}
       {open && stage.ends_count ? (
         <button type="button" onClick={() => setAsk(true)} className={key}>
-          {face('🔒', 'დახურვა')}
+          {tile ? turn : face('🔒', 'დახურვა')}
         </button>
       ) : (
         (open || (canReopen && !archived)) && (
           <form action={setStocktakeStatus.bind(null, id, open ? 'closed' : 'open')}>
             <button type="submit" className={key}>
-              {open ? face('🔒', 'დახურვა') : face('↺', 'ხელახლა გახსნა')}
+              {tile ? turn : open ? face('🔒', 'დახურვა') : face('↺', 'ხელახლა გახსნა')}
             </button>
           </form>
         )
@@ -90,7 +114,17 @@ export default function CloseButtons({
       {stage.archive_alone && (
         <form action={setStocktakeArchived.bind(null, id, !archived)}>
           <button type="submit" className={key}>
-            {archived ? face('↩', 'არქივიდან დაბრუნება') : face('🗄', 'არქივში გადატანა')}
+            {tile ? (
+              <TileFace sign={archived ? '↩' : '🗄'}>
+                {archived ? 'არქივიდან' : 'არქივში'}
+                <br />
+                {archived ? 'დაბრუნება' : 'გადატანა'}
+              </TileFace>
+            ) : archived ? (
+              face('↩', 'არქივიდან დაბრუნება')
+            ) : (
+              face('🗄', 'არქივში გადატანა')
+            )}
           </button>
         </form>
       )}

@@ -7,6 +7,7 @@ import BookVersions from '@/app/(count)/count/[id]/book/book-versions';
 import type { BookVersion } from '@/lib/book-versions';
 import { bookWindowVersions } from './book-window-actions';
 import ListWindow from './list-window';
+import { tile, TileFace } from './tile';
 
 /**
  * "ნაშთი" opens a window, not a page: the template, the upload and every book
@@ -16,13 +17,11 @@ export default function BookWindow({
   id,
   open,
   place,
-  className,
 }: {
   id: string;
   /** The stocktake is open: only then its book may change. */
   open: boolean;
   place: string;
-  className: string;
 }) {
   const [shown, setShown] = useState(false);
   const [versions, setVersions] = useState<BookVersion[] | null>(null);
@@ -43,8 +42,12 @@ export default function BookWindow({
 
   return (
     <>
-      <button type="button" onClick={show} className={className}>
-        📄 ნაშთის ატვირთვა
+      <button type="button" onClick={show} className={tile}>
+        <TileFace sign="📄">
+          ნაშთის
+          <br />
+          ატვირთვა
+        </TileFace>
       </button>
       {shown && (
         <ListWindow

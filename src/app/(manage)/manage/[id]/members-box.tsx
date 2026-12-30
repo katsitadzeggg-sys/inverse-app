@@ -1,5 +1,6 @@
 'use client';
 
+import { tile, TileFace } from './tile';
 import { useState, useTransition } from 'react';
 import { setStocktakeMembers } from '@/app/(count)/count/actions';
 
@@ -14,12 +15,15 @@ export default function MembersBox({
   team,
   members,
   compact = false,
+  tiled = false,
 }: {
   stocktakeId: string;
   team: Person[];
   members: string[];
   /** One button among the others; the list opens under it. */
   compact?: boolean;
+  /** With compact: a tile, the sign above the word. */
+  tiled?: boolean;
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set(members));
   const [saved, setSaved] = useState<string | null>(null);
@@ -38,12 +42,20 @@ export default function MembersBox({
       <summary
         className={
           compact
-            ? 'flex w-full cursor-pointer list-none items-center justify-center gap-1.5 rounded-full border border-rule-strong bg-paper px-4 py-2 text-sm font-medium text-ink transition hover:border-[#1f7a4d] hover:text-[#155c39] [&::-webkit-details-marker]:hidden'
+            ? tiled
+              ? `${tile} cursor-pointer list-none [&::-webkit-details-marker]:hidden`
+              : 'flex w-full cursor-pointer list-none items-center justify-center gap-1.5 rounded-full border border-rule-strong bg-paper px-4 py-2 text-sm font-medium text-ink transition hover:border-[#1f7a4d] hover:text-[#155c39] [&::-webkit-details-marker]:hidden'
             : 'cursor-pointer text-sm font-semibold'
         }
         title={compact ? `ვინ ითვლის აქ: ${names || 'მთელი გუნდი'}` : undefined}
       >
-        {compact ? (
+        {tiled ? (
+          <TileFace sign="👥">
+            ვინ ითვლის
+            <br />
+            {picked.size || 'ყველა'}
+          </TileFace>
+        ) : compact ? (
           <>
             <span className="truncate">
               👥 {picked.size ? `ითვლის ${picked.size}` : 'მთელი გუნდი'}
@@ -57,7 +69,7 @@ export default function MembersBox({
       <div
         className={
           compact
-            ? 'absolute right-0 top-full z-30 mt-2 grid max-h-[60vh] w-80 max-w-[85vw] gap-2 overflow-auto rounded-2xl border border-rule-strong bg-paper p-4 shadow-xl'
+            ? 'absolute right-0 max-lg:left-0 max-lg:right-auto top-full z-30 mt-2 grid max-h-[60vh] w-80 max-w-[85vw] gap-2 overflow-auto rounded-2xl border border-rule-strong bg-paper p-4 shadow-xl'
             : 'mt-3 grid gap-2'
         }
       >

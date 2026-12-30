@@ -46,6 +46,7 @@ export default function ShelvesView({
   act,
   pages,
   actions,
+  shots,
 }: {
   id: string;
   shelves: ShelfRow[];
@@ -61,6 +62,7 @@ export default function ShelvesView({
   pages?: React.ReactNode;
   /** Without frames: the book, the map and closing, at the end of the same row. */
   actions?: React.ReactNode;
+  shots?: { photos: number; videos: number };
 }) {
   const [mode, setMode] = useState<'shelves' | 'all'>('shelves');
   // What stands open in the window; the last one stays marked in the list.
@@ -227,7 +229,7 @@ export default function ShelvesView({
     </ListWindow>
   );
 
-  const switcher = (
+  const pills = (
     <span className="inline-flex rounded-full border border-ink/40 bg-paper p-0.5">
       <button
         type="button"
@@ -246,6 +248,28 @@ export default function ShelvesView({
       >
         📋 სრული სია ({lines.length})
       </button>
+    </span>
+  );
+  // Without frames: two joined keys, the name above and the number below.
+  const half = (key: 'shelves' | 'all', name: string, count: number) => (
+    <button
+      type="button"
+      aria-pressed={mode === key}
+      onClick={() => setMode(key)}
+      className={`grid min-w-[6rem] content-center gap-1 px-3 text-center transition ${
+        mode === key ? 'bg-[#1f7a4d] text-white' : 'bg-paper-sunk text-ink hover:bg-[#1f7a4d]/10'
+      }`}
+    >
+      <span className="text-xs font-semibold leading-none">{name}</span>
+      <span className="text-xl font-bold leading-none tabular-nums">{count}</span>
+    </button>
+  );
+  const switcher = pages ? (
+    pills
+  ) : (
+    <span className="inline-flex h-[4.5rem] overflow-hidden rounded-xl border-[1.5px] border-[#1f7a4d] shadow-sm">
+      {half('shelves', '🗂 თაროები', shelves.length)}
+      {half('all', '📋 სრული სია', lines.length)}
     </span>
   );
   return (
@@ -281,6 +305,7 @@ export default function ShelvesView({
           view={switcher}
           mediaOnly
           actions={actions}
+          shots={shots}
         />
       )}
       {mode === 'all' ? (
