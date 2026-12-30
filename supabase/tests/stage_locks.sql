@@ -1,4 +1,4 @@
--- 0113 on an empty local database: stage_stub.sql, the migration, this file.
+-- 0113 and 0116 on an empty local database: stage_stub.sql, the migrations, this file.
 \set ON_ERROR_STOP on
 create function pg_temp.refused(q text, want text) returns void language plpgsql as $$
 begin
@@ -91,14 +91,40 @@ begin
  update stocktakes set archived_at=null where id=m;
  if (select count(*) from stocktakes where cycle_id=cy and archived_at is null)<>4 then raise exception 'back'; end if;
  select * into y from stocktake_stats4(array[m]); if x is distinct from y then raise exception 'back stats'; end if;
- -- Two re-checks, the second with lines: archiving ends it too. Closing one by one or all at once is the same.
- cy := gen_random_uuid();
+ -- Two re-checks, the second open with lines: the archive ends nothing, and all comes back as it was (0116).
+ cy := gen_random_uuid(); insert into count_cycles(id) values(cy);
  insert into stocktakes(company_id,number,cycle_id) values(co,'8',cy) returning id into m;
  insert into stocktakes(company_id,number,cycle_id,form_kind) values(co,'9',cy,'review') returning id into r1;
+ update stocktakes set status='closed', closed_at='2026-01-02' where id=r1;
  insert into stocktakes(company_id,number,cycle_id,form_kind) values(co,'10',cy,'review') returning id into r2;
  insert into stocktake_entries(company_id,stocktake_id,location_id,product_id,quantity) values(co,r2,l,a,1);
- update stocktakes set archived_at=now(), status='closed' where id=m;
- if (select count(*) from stocktakes where cycle_id=cy and final_at is not null and archived_at is not null)<>3 then raise exception 'archive end'; end if;
+ update stocktakes set status='closed', closed_at='2026-01-03' where id=m;
+ for n in 1..2 loop
+  update stocktakes set archived_at=clock_timestamp(), status='closed', closed_at=clock_timestamp() where id=m;
+  if (select count(*) from stocktakes where cycle_id=cy and final_at is null and archived_at is not null and status='closed')<>3 then raise exception 'archive ended it'; end if;
+  if (select closed_at from stocktakes where id=m)<>'2026-01-03' then raise exception 'closing date lost'; end if;
+  update stocktakes set archived_at=null where id=m;
+  if (select string_agg(status||coalesce(' '||closed_at::date,''),',' order by created_at) from stocktakes where cycle_id=cy and archived_at is null)<>'closed 2026-01-03,closed 2026-01-02,open' then
+   raise exception 'back: %',(select string_agg(status||coalesce(' '||closed_at::date,''),',' order by created_at) from stocktakes where cycle_id=cy); end if;
+ end loop;
+ -- An open count comes back open; from a finished cycle, closed.
+ update stocktakes set status='open', closed_at=null where id=m;
+ update stocktakes set archived_at=clock_timestamp(), status='closed', closed_at=clock_timestamp() where id=m;
+ insert into act_signatures(company_id,stocktake_id) values(co,m);
+ update stocktakes set archived_at=null where id=m;
+ if (select count(*) from stocktakes where cycle_id=cy and status='open')<>2 then raise exception 'open again'; end if;
+ if (select voided_at from act_signatures where stocktake_id=m) is null then raise exception 'signature stands'; end if;
+ update stocktakes set archived_at=clock_timestamp(), status='closed', closed_at=clock_timestamp() where id=m;
+ update count_cycles set closed_at=now() where id=cy;
+ update stocktakes set archived_at=null where id=m;
+ if (select count(*) from stocktakes where cycle_id=cy and status='closed' and archived_at is null and final_at is null)<>3 then raise exception 'finished cycle'; end if;
+ -- Closing the last re-check still ends the count, and the archive keeps that.
+ update count_cycles set closed_at=null where id=cy;
+ update stocktakes set status='open', closed_at=null where id=r2;
+ update stocktakes set status='closed', closed_at=now() where id=r2;
+ update stocktakes set archived_at=clock_timestamp(), status='closed', closed_at=clock_timestamp() where id=m;
+ update stocktakes set archived_at=null where id=m;
+ if (select count(*) from stocktakes where cycle_id=cy and status='closed' and final_at is not null and archived_at is null)<>3 then raise exception 'final lost'; end if;
  cy := gen_random_uuid();
  insert into stocktakes(company_id,number,cycle_id) values(co,'11',cy) returning id into m;
  insert into stocktakes(company_id,number,cycle_id,form_kind) values(co,'12',cy,'review') returning id into r1;

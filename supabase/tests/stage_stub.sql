@@ -1,4 +1,4 @@
--- The least of the schema 0113 needs, for an empty local database. No real data.
+-- The least of the schema 0113 and 0116 need, for an empty local database. No real data.
 create role anon nologin; create role authenticated nologin;
 create schema auth; grant usage on schema auth, public to anon, authenticated;
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
@@ -11,6 +11,7 @@ create function public.auth_role() returns public.user_role language sql stable 
 create table public.locations(id uuid primary key default gen_random_uuid(), company_id uuid, code text);
 create table public.categories(id uuid primary key default gen_random_uuid(), name text);
 create table public.products(id uuid primary key default gen_random_uuid(), company_id uuid, name text, barcode text, sku text, unit text, brand text, category_id uuid);
+create table public.count_cycles(id uuid primary key default gen_random_uuid(), closed_at timestamptz);
 create table public.stocktakes(id uuid primary key default gen_random_uuid(), company_id uuid references companies on delete cascade, kind text default 'stock', number text, form_kind text, cycle_id uuid, status public.stocktake_status default 'open', closed_at timestamptz, archived_at timestamptz, show_book boolean default true, created_at timestamptz default clock_timestamp());
 create table public.stocktake_book(id uuid primary key default gen_random_uuid(), company_id uuid, stocktake_id uuid references stocktakes on delete cascade, product_id uuid, location_id uuid, book_qty numeric, unit_cost numeric, created_at timestamptz default now());
 create table public.stocktake_book_log(stocktake_id uuid, version_id uuid, product_id uuid, qty numeric);
@@ -23,3 +24,5 @@ create function public.can_count_in(p uuid) returns boolean language sql stable 
 create function public.book_visible(p uuid) returns boolean language sql stable as $$select true$$;
 create function public.missed_form_ok(p uuid) returns boolean language sql stable security definer as $$select public.can_count_in(p)$$;
 create function public.review_form_ok(p uuid) returns boolean language sql stable security definer as $$select public.can_count_in(p)$$;
+create table public.act_signatures(id uuid primary key default gen_random_uuid(), company_id uuid, stocktake_id uuid, voided_at timestamptz);
+create function public.act_signatures_void_on_reopen() returns trigger language plpgsql security definer as $$begin if old.status='closed' and new.status<>'closed' then update public.act_signatures set voided_at=now() where stocktake_id=new.id and company_id=new.company_id and voided_at is null; end if; return new; end$$;
