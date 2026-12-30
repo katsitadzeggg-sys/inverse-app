@@ -47,6 +47,7 @@ export default function ShelvesView({
   pages,
   actions,
   shots,
+  middle,
 }: {
   id: string;
   shelves: ShelfRow[];
@@ -63,6 +64,8 @@ export default function ShelvesView({
   /** Without frames: the book, the map and closing, at the end of the same row. */
   actions?: React.ReactNode;
   shots?: { photos: number; videos: number };
+  /** The act and Excel, in the middle of the row. */
+  middle?: React.ReactNode;
 }) {
   const [mode, setMode] = useState<'shelves' | 'all'>('shelves');
   // What stands open in the window; the last one stays marked in the list.
@@ -306,6 +309,7 @@ export default function ShelvesView({
           mediaOnly
           actions={actions}
           shots={shots}
+          middle={middle}
         />
       )}
       {mode === 'all' ? (

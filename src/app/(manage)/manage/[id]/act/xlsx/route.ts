@@ -4,11 +4,13 @@ import writeXlsxFile from 'write-excel-file/node';
 import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import type { Stocktake } from '@/types/database';
-import { stockActData } from '@/lib/stock-act';
+import { stockActData, unitWord } from '@/lib/stock-act';
+import { loadFullAct } from '@/lib/full-act';
 import { actSummary, actWork } from '@/lib/act-summary';
 import { headCell, withFilter } from '@/lib/xlsx-table';
 import { loadReview } from '@/lib/review-doc';
 import { reviewXlsx } from './review';
+import { fullXlsx } from './full';
 import { actDate } from '../act-signatures';
 
 /**
@@ -19,7 +21,8 @@ import { actDate } from '../act-signatures';
 export async function GET(request: Request, { params }: RouteContext<'/manage/[id]/act/xlsx'>) {
   const { id } = await params;
   await requireSession();
-  const onlyDiff = new URL(request.url).searchParams.get('only') === 'diff';
+  const only = new URL(request.url).searchParams.get('only');
+  const onlyDiff = only === 'diff';
   const supabase = await createClient();
   const { data: st } = await supabase
     .from('stocktakes')
@@ -28,6 +31,19 @@ export async function GET(request: Request, { params }: RouteContext<'/manage/[i
     .maybeSingle<Stocktake>();
   if (!st) return new NextResponse('Not found', { status: 404 });
 
+  // The whole count with its forms, as in the act (Giorgi, 30.12).
+  if (st.form_kind === 'review' && only === 'full') {
+    const name = `${st.branch ?? st.number}_სრული აღწერა.xlsx`;
+    return new NextResponse(
+      new Uint8Array(await fullXlsx(await loadFullAct(supabase, st, unitWord))),
+      {
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition': `attachment; filename="${st.number}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+        },
+      },
+    );
+  }
   if (st.form_kind === 'review') return reviewXlsx(await loadReview(supabase, st), st);
 
   const act0 = await stockActData(supabase, id);

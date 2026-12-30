@@ -300,6 +300,32 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
     ? await Promise.all([countOf('photo'), countOf('video')])
     : [0, 0];
   const shots = { photos, videos };
+  // The act and Excel, as on the re-check's page and the same document: the
+  // newest re-check speaks of the whole count. Before one, the count's own.
+  const review = forms
+    .filter((f) => f.form_kind === 'review')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const papers = st.form_kind ? undefined : (
+    <>
+      <Link href={`/manage/${review?.id ?? id}/act`} prefetch={false} className={tile}>
+        <TileFace sign="🖨">
+          აქტი და
+          <br />
+          ხელმოწერა
+        </TileFace>
+      </Link>
+      <a
+        href={review ? `/manage/${review.id}/act/xlsx?only=full` : `/manage/${id}/act/xlsx`}
+        className={tile}
+      >
+        <TileFace sign="📊">
+          ექსპორტი
+          <br />
+          ექსელი
+        </TileFace>
+      </a>
+    </>
+  );
   const actions = (
     <>
       {st.kind === 'stock' && !framed && (
@@ -499,6 +525,7 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
           ai={aiLines}
           pages={pages}
           actions={oneRow ? actions : undefined}
+          middle={oneRow ? papers : undefined}
           shots={shots}
           act={st.kind === 'stock' ? `/manage/${id}/act/xlsx` : undefined}
         />

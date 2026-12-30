@@ -21,6 +21,7 @@ export default function ExportBox({
   mediaOnly = false,
   actions,
   shots,
+  middle,
 }: {
   stocktakeId: string;
   number: string;
@@ -33,6 +34,8 @@ export default function ExportBox({
   actions?: React.ReactNode;
   /** With mediaOnly: how many photos and videos the ZIP holds. */
   shots?: { photos: number; videos: number };
+  /** With mediaOnly: buttons in the middle of the row. */
+  middle?: React.ReactNode;
   /** Fixed assets: rooms, not shelves. */
   rooms?: boolean;
   /** Stock: the by-shelf / full-list switch; the downloads and it make one two-row group. */
@@ -142,6 +145,7 @@ export default function ExportBox({
             გაწვრთნისთვის
           </TileFace>
         </button>
+        {middle && <div className="flex flex-wrap items-stretch gap-2 lg:mx-auto">{middle}</div>}
         {actions && <div className="flex flex-wrap items-stretch gap-2 lg:ml-auto">{actions}</div>}
       </div>
     );
