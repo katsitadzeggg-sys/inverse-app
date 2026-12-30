@@ -104,13 +104,22 @@ export default async function ReviewPage({
         fileName={`${st.number}-gadamowmeba`}
         documents={
           <>
-            <Link href={`/manage/${st.id}/act`} className={btn}>
-              🖨 აქტი და ხელმოწერა
-            </Link>
-            <a href={`/manage/${st.id}/act/xlsx`} className={btn}>
-              📊 ექსპორტი ექსელი
-            </a>
-            <CloseButtons id={st.id} open={open} archived={!!st.archived_at} stage={stage} boxed />
+            <div className="grid content-between gap-2">
+              <Link href={`/manage/${st.id}/act`} className={btn}>
+                🖨 აქტი და ხელმოწერა
+              </Link>
+              <a href={`/manage/${st.id}/act/xlsx`} className={btn}>
+                📊 ექსპორტი ექსელი
+              </a>
+            </div>
+            <CloseButtons
+              id={st.id}
+              open={open}
+              archived={!!st.archived_at}
+              stage={stage}
+              boxed
+              square
+            />
           </>
         }
       />

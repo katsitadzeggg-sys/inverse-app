@@ -56,8 +56,8 @@ export default function ShelvesView({
   ai: Record<string, AiLine>;
   /** The act's Excel (not for expiry: its act has the dates). */
   act?: string;
-  /** The buttons of the stocktake's pages (differences, book, act…). */
-  pages: React.ReactNode;
+  /** The buttons of the stocktake's pages in frames; without them only photos and the view. */
+  pages?: React.ReactNode;
 }) {
   const [mode, setMode] = useState<'shelves' | 'all'>('shelves');
   // What stands open in the window; the last one stays marked in the list.
@@ -224,50 +224,61 @@ export default function ShelvesView({
     </ListWindow>
   );
 
+  const switcher = (
+    <span className="inline-flex rounded-full border border-ink/40 bg-paper p-0.5">
+      <button
+        type="button"
+        aria-pressed={mode === 'shelves'}
+        className={tab(mode === 'shelves')}
+        onClick={() => setMode('shelves')}
+      >
+        🗂 თაროებით ({shelves.length})
+      </button>
+      <button
+        type="button"
+        aria-pressed={mode === 'all'}
+        className={tab(mode === 'all')}
+        onClick={() => setMode('all')}
+        title={`${lines.length} პოზიცია`}
+      >
+        📋 სრული სია ({lines.length})
+      </button>
+    </span>
+  );
   return (
     <section className="@container grid gap-4">
       {/* What opens the stocktake's pages on the left; downloads and the view on the right. */}
-      <div className="grid gap-3 @min-[1080px]:grid-cols-[auto_auto] @min-[1080px]:justify-between">
-        <ButtonGroup title="ინვენტარიზაცია">{pages}</ButtonGroup>
-        <ButtonGroup title="ჩამოტვირთვა და ხედი" tone="blue">
-          <ExportBox
-            stocktakeId={id}
-            number={fileName}
-            act={act}
-            shelves={shelves.map((s) => ({ id: s.locationId, code: s.code }))}
-            find={{
-              text,
-              onText: (v) => {
-                setText(v);
-                if (v.trim()) setMode('shelves');
-              },
-              onEnter: () => found.one && show(found.one.id),
-              one: found.one?.id,
-            }}
-            view={
-              <span className="inline-flex rounded-full border border-ink/40 bg-paper p-0.5">
-                <button
-                  type="button"
-                  aria-pressed={mode === 'shelves'}
-                  className={tab(mode === 'shelves')}
-                  onClick={() => setMode('shelves')}
-                >
-                  🗂 თაროებით ({shelves.length})
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={mode === 'all'}
-                  className={tab(mode === 'all')}
-                  onClick={() => setMode('all')}
-                  title={`${lines.length} პოზიცია`}
-                >
-                  📋 სრული სია ({lines.length})
-                </button>
-              </span>
-            }
-          />
-        </ButtonGroup>
-      </div>
+      {pages ? (
+        <div className="grid gap-3 @min-[1080px]:grid-cols-[auto_auto] @min-[1080px]:justify-between">
+          <ButtonGroup title="ინვენტარიზაცია">{pages}</ButtonGroup>
+          <ButtonGroup title="ჩამოტვირთვა და ხედი" tone="blue">
+            <ExportBox
+              stocktakeId={id}
+              number={fileName}
+              act={act}
+              shelves={shelves.map((s) => ({ id: s.locationId, code: s.code }))}
+              find={{
+                text,
+                onText: (v) => {
+                  setText(v);
+                  if (v.trim()) setMode('shelves');
+                },
+                onEnter: () => found.one && show(found.one.id),
+                one: found.one?.id,
+              }}
+              view={switcher}
+            />
+          </ButtonGroup>
+        </div>
+      ) : (
+        <ExportBox
+          stocktakeId={id}
+          number={fileName}
+          shelves={shelves.map((s) => ({ id: s.locationId, code: s.code }))}
+          view={switcher}
+          mediaOnly
+        />
+      )}
       {mode === 'all' ? (
         lines.length ? (
           <LinesGrid id={id} ai={ai} lines={lines} hasCost={hasCost} fileName={fileName} />

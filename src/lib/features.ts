@@ -18,6 +18,12 @@ export const FEATURES = {
    * the shelves; hidden (Giorgi, 30.12). The document buttons stand beside the figures.
    */
   reviewPanel: false,
+  /**
+   * Stock count's page: the two frames of buttons (differences, act, forms; shelf
+   * search, the act's Excel); hidden (Giorgi, 30.12). The book, the map, photos and
+   * the view stand without frames.
+   */
+  countPanels: false,
 } as const;
 
 /**

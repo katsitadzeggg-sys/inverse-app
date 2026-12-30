@@ -14,6 +14,7 @@ export default function CloseButtons({
   archived,
   stage,
   boxed = false,
+  square = false,
 }: {
   id: string;
   open: boolean;
@@ -21,8 +22,22 @@ export default function CloseButtons({
   stage: StageState;
   /** Among other buttons in a narrow box: the question opens over the page. */
   boxed?: boolean;
+  /** A tall square beside two rows of buttons: the sign above, the word below. */
+  square?: boolean;
 }) {
   const [ask, setAsk] = useState(false);
+  const key = square
+    ? 'inline-flex h-[5.5rem] min-w-[5.5rem] flex-col items-center justify-center gap-1 rounded-full border border-rule-strong bg-paper px-3 text-center text-sm font-medium leading-tight text-ink'
+    : btn;
+  const face = (sign: string, word: string) =>
+    square ? (
+      <>
+        <span className="text-2xl leading-none">{sign}</span>
+        <span className="max-w-[6rem]">{word}</span>
+      </>
+    ) : (
+      `${sign} ${word}`
+    );
   const question = (
     <div className="grid max-w-xl gap-3 rounded-2xl border-2 border-review bg-paper-sunk p-4">
       <p className="font-semibold">
@@ -60,22 +75,22 @@ export default function CloseButtons({
         <span className="text-sm font-semibold text-match">✓ აღწერა საბოლოოდ დახურულია</span>
       )}
       {open && stage.ends_count ? (
-        <button type="button" onClick={() => setAsk(true)} className={btn}>
-          🔒 დახურვა
+        <button type="button" onClick={() => setAsk(true)} className={key}>
+          {face('🔒', 'დახურვა')}
         </button>
       ) : (
         (open || (canReopen && !archived)) && (
           <form action={setStocktakeStatus.bind(null, id, open ? 'closed' : 'open')}>
-            <button type="submit" className={btn}>
-              {open ? '🔒 დახურვა' : '↺ ხელახლა გახსნა'}
+            <button type="submit" className={key}>
+              {open ? face('🔒', 'დახურვა') : face('↺', 'ხელახლა გახსნა')}
             </button>
           </form>
         )
       )}
       {stage.archive_alone && (
         <form action={setStocktakeArchived.bind(null, id, !archived)}>
-          <button type="submit" className={btn}>
-            {archived ? '↩ არქივიდან დაბრუნება' : '🗄 არქივში გადატანა'}
+          <button type="submit" className={key}>
+            {archived ? face('↩', 'არქივიდან დაბრუნება') : face('🗄', 'არქივში გადატანა')}
           </button>
         </form>
       )}

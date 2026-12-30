@@ -226,8 +226,9 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
   const pool = st.status === 'open' ? family.map((s) => s.id).join(',') : '';
   const forms = family.filter((s) => s.form_kind);
   // Stock: the pages of this stocktake, two rows of three (Giorgi, 24.12).
+  const framed = st.kind === 'expiry' || FEATURES.countPanels;
   const pages =
-    st.kind === 'assets' ? null : (
+    st.kind === 'assets' || !framed ? null : (
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Link href={`/count/${id}/report`} className={main}>
           {st.kind === 'expiry' ? '📊 სხვაობები / ვადები' : '📊 სხვაობები'}
@@ -332,7 +333,36 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
         </div>
       </TopbarSlot>
       {/* On top: under the long list of shelves they were not found (Giorgi, 30.12). */}
-      <CloseButtons id={id} open={st.status === 'open'} archived={!!st.archived_at} stage={stage} />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {st.kind === 'stock' && !framed && (
+          <>
+            {/* While it goes on: who counts it, and what is still missed. */}
+            {st.status !== 'closed' && members(true)}
+            {pool && (
+              <Link
+                href={`/manage/stocktakes/pool?kind=missed&ids=${pool}`}
+                prefetch={false}
+                className={btn}
+              >
+                ⏳ რა გამოგვრჩა
+              </Link>
+            )}
+            <Link href={`/count/${id}/book`} className={btn}>
+              📄 ნაშთი
+            </Link>
+            <Link href={`/manage/${id}/map?view=3d`} className={btn}>
+              🏗 3D რუკა
+            </Link>
+          </>
+        )}
+        <CloseButtons
+          id={id}
+          open={st.status === 'open'}
+          archived={!!st.archived_at}
+          stage={stage}
+          boxed={st.kind === 'stock' && !framed}
+        />
+      </div>
 
       {st.kind === 'assets' && (
         <div className="flex flex-wrap items-center gap-2">

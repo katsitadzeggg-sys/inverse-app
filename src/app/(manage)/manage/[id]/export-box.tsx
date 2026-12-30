@@ -17,12 +17,15 @@ export default function ExportBox({
   view,
   find,
   act,
+  mediaOnly = false,
 }: {
   stocktakeId: string;
   number: string;
   shelves: { id: string; code: string }[];
   /** The act's Excel, given for every shelf: one act, wherever it is taken from. */
   act?: string;
+  /** Only the photos and the view: no shelf search and no Excel. */
+  mediaOnly?: boolean;
   /** Fixed assets: rooms, not shelves. */
   rooms?: boolean;
   /** Stock: the by-shelf / full-list switch; the downloads and it make one two-row group. */
@@ -90,6 +93,25 @@ export default function ExportBox({
       🧠 ფოტოები გაწვრთნისთვის
     </button>
   );
+  const media = (
+    <button
+      type="button"
+      onClick={() => downloadMedia()}
+      disabled={!!busy || unclear}
+      title={pickOne}
+      className={key}
+    >
+      {busy ?? '🖼 ფოტო/ვიდეო (ZIP)'}
+    </button>
+  );
+  if (mediaOnly)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {view}
+        {media}
+        {training}
+      </div>
+    );
   const first = (
     <>
       {find ? (
@@ -150,15 +172,7 @@ export default function ExportBox({
           {act ? (shelf === 'all' ? '📊 აქტი Excel' : '📊 ამ თაროს Excel') : '📊 Excel'}
         </a>
       )}
-      <button
-        type="button"
-        onClick={() => downloadMedia()}
-        disabled={!!busy || unclear}
-        title={pickOne}
-        className={key}
-      >
-        {busy ?? '🖼 ფოტო/ვიდეო (ZIP)'}
-      </button>
+      {media}
     </>
   );
   if (view)
