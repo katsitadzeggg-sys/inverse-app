@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 
-/** A4 on its side less the 8 mm margins of `@page act`, in CSS pixels. */
-const W = (281 / 25.4) * 96;
-const H = (194 / 25.4) * 96;
+/** A4 upright less the 8 mm margins of `@page act-tall`, in CSS pixels. */
+const W = (194 / 25.4) * 96;
+const H = (281 / 25.4) * 96;
 
 /** In the hidden copy the print rules always hold. */
 function asPrinted(rules: CSSRuleList) {
@@ -55,6 +55,14 @@ async function countPages(): Promise<number | null> {
     const head = pages.querySelector<HTMLElement>('thead');
     if (head) {
       const h = head.offsetHeight;
+      // Without its names the table would share out the width anew: keep it.
+      const table = head.closest('table')!;
+      const widths = [...head.querySelectorAll('th')].map((c) => c.getBoundingClientRect().width);
+      const cols = doc.createElement('colgroup');
+      for (const w of widths)
+        cols.append(Object.assign(doc.createElement('col'), { width: `${w}` }));
+      table.prepend(cols);
+      table.style.tableLayout = 'fixed';
       head.style.display = 'none';
       pages.style.height = `${H - h}px`;
     }

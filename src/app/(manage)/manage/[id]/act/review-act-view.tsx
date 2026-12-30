@@ -41,7 +41,7 @@ type Row = {
   code: string;
   name: string;
   unit: string;
-  shelves: string[];
+  shelf: string | null;
   book: number;
   fact: number | null;
   diff: number | null;
@@ -94,6 +94,7 @@ export default async function ReviewActView({
   const none = f.checked - f.found - f.missing;
   const net = f.plus.sum + f.minus.sum;
   const whole = view === 'full';
+  const shelfOf = new Map(full.map((r) => [r.pid, r.shelf]));
   const rows: Row[] = whole
     ? full.map((r) => ({ ...r, id: r.pid }))
     : lines
@@ -103,7 +104,7 @@ export default async function ReviewActView({
           code: l.code,
           name: l.name,
           unit: l.unit,
-          shelves: l.shelves2.length ? l.shelves2 : l.shelves1,
+          shelf: shelfOf.get(l.id) ?? null,
           book: l.book,
           fact: l.second,
           diff: l.partly ? null : l.diff,
@@ -166,7 +167,7 @@ export default async function ReviewActView({
       </div>
       <article
         id="stock-act"
-        className="mx-auto w-full max-w-6xl overflow-hidden rounded-md border border-[#c5ccd6] bg-white text-[13px] text-[#1a202c] print:rounded-none print:border-0"
+        className="act-tall mx-auto w-full max-w-6xl overflow-hidden rounded-md border border-[#c5ccd6] bg-white text-[13px] text-[#1a202c] print:rounded-none print:border-0"
       >
         <div className="grid gap-1 border-b border-[#c5ccd6] px-4 py-3">
           <h1 className="text-center text-lg font-semibold">ინვენტარიზაციის აქტი № {st.number}</h1>
@@ -277,15 +278,7 @@ export default async function ReviewActView({
                     </td>
                     <td className={td}>{r.code}</td>
                     <td className={td}>{r.unit}</td>
-                    <td className={td}>
-                      {r.shelves.map((v, i) => (
-                        <span key={v}>
-                          {i > 0 && ', '}
-                          <span className="whitespace-nowrap">{v}</span>
-                        </span>
-                      ))}
-                      {!r.shelves.length && '—'}
-                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{r.shelf ?? '—'}</td>
                     <td className={`${td} whitespace-nowrap`}>{day(r.at)}</td>
                     <td className={`${td} text-right`}>{q(r.book)}</td>
                     <td className={`${td} text-right font-semibold`}>{q(r.fact)}</td>

@@ -111,3 +111,25 @@ test('the figures of the text: units apart, what waits is left out', () => {
     minus: { n: 1, sum: -12 },
   });
 });
+
+test('one shelf: the last one it was seen on, else the last one looked at', () => {
+  const late = '2026-12-29T10:00:00Z';
+  const rows = fullRows({
+    book: book({ gone: 3, moved: 2, never: 1 }),
+    main: [n('gone', 3, 'A1'), n('moved', 1, 'A1'), n('never', 0, 'A1')],
+    missed: [],
+    reviews: [
+      {
+        id: 'r',
+        at: '2026-12-28',
+        book: book({ gone: 3, moved: 2, never: 1 }),
+        lines: [n('gone', 0, 'B2', late), n('moved', 2, 'C3', late), n('never', 0, 'D4', late)],
+      },
+    ],
+  });
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.pid, r.shelf])), {
+    gone: 'A1',
+    moved: 'C3',
+    never: 'D4',
+  });
+});

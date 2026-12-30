@@ -889,6 +889,16 @@ select:focus {
     color: #4a5568;
   }
 }
+/* The re-check act stands upright, the annex too (Giorgi, 30.12). */
+@page act-tall {
+  size: A4 portrait;
+  margin: 8mm;
+  @bottom-right {
+    content: 'გვერდი ' counter(page) ' / ' counter(pages);
+    font-size: 7pt;
+    color: #4a5568;
+  }
+}
 @media print {
   #stock-act {
     page: act;
@@ -896,6 +906,12 @@ select:focus {
     max-width: none !important;
     overflow: visible !important;
     font-size: 8pt;
+  }
+  #stock-act.act-tall {
+    page: act-tall;
+  }
+  #stock-act.act-tall :is(td, th) {
+    padding-inline: 3px;
   }
   body:has(#stock-act) :is(header, .side-menu, .no-print) {
     display: none !important;

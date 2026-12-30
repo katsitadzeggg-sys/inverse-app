@@ -20,6 +20,8 @@ export type FullRow = {
   diff: number | null;
   cost: number | null;
   shelves: string[];
+  /** Where it was last seen; never found: where it was last looked for (Giorgi, 30.12). */
+  shelf: string | null;
   at: string | null;
   /** Counted a second time / came in with a missed form. */
   again: boolean;
@@ -44,6 +46,17 @@ const byPid = (rows: FullCount[]) => {
 const total = (l: FullCount[]) => r3(l.reduce((t, x) => t + x.qty, 0));
 const shelvesOf = (l: FullCount[]) =>
   [...new Set(l.flatMap((x) => (x.shelf ? [x.shelf] : [])))].sort();
+/** The newest line with a shelf, of those that found something if there are any. */
+const seenOn = (l: FullCount[]) => {
+  const on = l.filter((x) => x.shelf);
+  const found = on.filter((x) => x.qty > 0);
+  return (
+    (found.length ? found : on).reduce<FullCount | null>(
+      (a, x) => (!a || x.at > a.at ? x : a),
+      null,
+    )?.shelf ?? null
+  );
+};
 const last = (l: FullCount[]) => l.reduce((a, x) => (x.at > a ? x.at : a), '') || null;
 
 /**
@@ -98,6 +111,7 @@ export function fullRows(d: {
       diff,
       cost,
       shelves: shelvesOf(lines),
+      shelf: seenOn([...first, ...reviews.flatMap((r) => r.by.get(pid) ?? [])]),
       at,
       again: !!re,
       missed: extra.length > 0,
