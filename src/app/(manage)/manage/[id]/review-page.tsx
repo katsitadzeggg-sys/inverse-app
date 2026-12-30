@@ -72,8 +72,6 @@ export default async function ReviewPage({
           </div>
         </div>
       </TopbarSlot>
-      {/* On top: under the long list of shelves they were not found (Giorgi, 30.12). */}
-      <CloseButtons id={st.id} open={open} archived={!!st.archived_at} stage={stage} />
       {FEATURES.reviewPanel && (
         <ButtonGroup title="გადასამოწმებელი">
           <div className="flex flex-wrap items-center gap-2">
@@ -112,6 +110,7 @@ export default async function ReviewPage({
             <a href={`/manage/${st.id}/act/xlsx`} className={btn}>
               📊 ექსპორტი ექსელი
             </a>
+            <CloseButtons id={st.id} open={open} archived={!!st.archived_at} stage={stage} boxed />
           </>
         }
       />

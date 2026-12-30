@@ -13,37 +13,49 @@ export default function CloseButtons({
   open,
   archived,
   stage,
+  boxed = false,
 }: {
   id: string;
   open: boolean;
   archived: boolean;
   stage: StageState;
+  /** Among other buttons in a narrow box: the question opens over the page. */
+  boxed?: boolean;
 }) {
   const [ask, setAsk] = useState(false);
-  if (ask)
-    return (
-      <div className="grid gap-3 rounded-2xl border-2 border-review bg-paper-sunk p-4">
-        <p className="font-semibold">
-          ამ გადასამოწმებლის დახურვით მთელი აღწერა საბოლოოდ დაიხურება და ვეღარავინ გახსნის.
-        </p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={() => setAsk(false)} className={btn}>
-            არა, უკან
+  const question = (
+    <div className="grid max-w-xl gap-3 rounded-2xl border-2 border-review bg-paper-sunk p-4">
+      <p className="font-semibold">
+        ამ გადასამოწმებლის დახურვით მთელი აღწერა საბოლოოდ დაიხურება და ვეღარავინ გახსნის.
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => setAsk(false)} className={btn}>
+          არა, უკან
+        </button>
+        <form action={setStocktakeStatus.bind(null, id, 'closed')}>
+          <button
+            type="submit"
+            className="rounded-full bg-review px-4 py-2 text-sm font-semibold text-white"
+          >
+            🔒 დიახ, საბოლოოდ დახურვა
           </button>
-          <form action={setStocktakeStatus.bind(null, id, 'closed')}>
-            <button
-              type="submit"
-              className="rounded-full bg-review px-4 py-2 text-sm font-semibold text-white"
-            >
-              🔒 დიახ, საბოლოოდ დახურვა
-            </button>
-          </form>
-        </div>
+        </form>
       </div>
-    );
+    </div>
+  );
+  if (ask && !boxed) return question;
   const canReopen = !stage.final && !(stage.locked && !stage.archive_alone);
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className={boxed ? 'contents' : 'flex flex-wrap items-center justify-end gap-2'}>
+      {ask && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          {question}
+        </div>
+      )}
       {stage.final && (
         <span className="text-sm font-semibold text-match">✓ აღწერა საბოლოოდ დახურულია</span>
       )}

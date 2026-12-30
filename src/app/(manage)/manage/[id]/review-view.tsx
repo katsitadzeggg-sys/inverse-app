@@ -67,7 +67,7 @@ export default function ReviewView({
 }: {
   rows: ReviewRow[];
   fileName: string;
-  /** The act and the Excel, as the fifth box beside the figures (Giorgi, 30.12). */
+  /** The act, the Excel and closing, as the fifth box beside the figures (Giorgi, 30.12). */
   documents?: React.ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>('all');
@@ -212,7 +212,7 @@ export default function ReviewView({
   return (
     <div className="grid gap-4">
       <div
-        className={`grid gap-3 sm:grid-cols-2 ${documents ? 'lg:grid-cols-5' : 'xl:grid-cols-4'}`}
+        className={`grid gap-3 sm:grid-cols-2 ${documents ? 'lg:grid-cols-[1fr_1fr_1.2fr_1fr_2fr]' : 'xl:grid-cols-4'}`}
       >
         {tiles.map((x) => (
           <button
@@ -237,9 +237,9 @@ export default function ReviewView({
           </button>
         ))}
         {documents && (
-          <div className="grid content-between gap-2 rounded-xl border-[1.5px] border-l-8 border-[#2563eb] bg-paper-sunk px-4 py-3">
+          <div className="grid content-start gap-2 rounded-xl border-[1.5px] border-l-8 border-[#2563eb] bg-paper-sunk px-4 py-3">
             <span className="text-sm font-semibold">📄 დოკუმენტი</span>
-            {documents}
+            <div className="flex flex-wrap gap-2">{documents}</div>
           </div>
         )}
       </div>
