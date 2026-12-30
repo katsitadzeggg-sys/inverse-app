@@ -64,6 +64,8 @@ export default async function ActSignatures({
   const closed = st.status === 'closed';
   const roles = ROLES.map((r) => ({ ...r, label: st.kind === 'assets' ? r.assets : r.stock }));
   // The commission signs on paper; assets have their own list above.
+  // The day chosen in the calendar, else the automatic one.
+  const chosen = people?.act_date?.split('-').reverse().join('.');
   const rows: { label: string; name?: string; sig?: Sig }[] = [
     ...roles.map((r, i) => {
       const sig = live.get(r.role);
@@ -98,7 +100,7 @@ export default async function ActSignatures({
           </div>
         ))}
         <p className="text-right">
-          თარიღი: <b>{actDate(st.closed_at)}</b>
+          თარიღი: <b>{chosen ?? actDate(st.closed_at)}</b>
         </p>
       </div>
       {closed && live.size < roles.length && (

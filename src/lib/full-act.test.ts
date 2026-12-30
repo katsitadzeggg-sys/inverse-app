@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fullRows, pastOf, type FullCount } from './full-act.ts';
+import { actFigures, fullRows, pastOf, type FullCount } from './full-act.ts';
 
 const n = (pid: string, qty: number, shelf = 'A1', at = '2026-12-10T10:00:00Z'): FullCount => ({
   pid,
@@ -86,4 +86,26 @@ test('the balance before and after the count; a load repeated in part is left ou
   );
   assert.deepEqual(past('a', '2026-12-10T10:00:00Z'), [4, 2]);
   assert.deepEqual(past('a', '2026-12-20T10:00:00Z'), [2]);
+});
+
+test('the figures of the text: units apart, what waits is left out', () => {
+  const f = actFigures([
+    { fact: 6, diff: 1, cost: 2, unit: 'ცალი' },
+    { fact: 0, diff: -3, cost: 4, unit: 'ცალი' },
+    { fact: 1.5, diff: 0, cost: 10, unit: 'კგ' },
+    { fact: 2, diff: 2, cost: null, unit: 'ცალი' },
+    { fact: null, diff: null, cost: 5, unit: 'ცალი' },
+  ]);
+  assert.deepEqual(f, {
+    checked: 4,
+    found: 3,
+    units: [
+      ['ცალი', 8],
+      ['კგ', 1.5],
+    ],
+    value: 27,
+    noCost: 1,
+    plus: { n: 2, sum: 2 },
+    minus: { n: 1, sum: -12 },
+  });
 });

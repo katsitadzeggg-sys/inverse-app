@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Stocktake } from '@/types/database';
 import { loadReview } from '@/lib/review-doc';
 import { reviewTotals } from '@/lib/review-lines';
-import { loadFullAct, type FullGroup } from '@/lib/full-act';
+import { actFigures, loadFullAct, type FullGroup } from '@/lib/full-act';
 import { unitWord } from '@/lib/stock-act';
 import { actPeople, peopleToChoose } from '@/lib/act-people';
 import { actWork } from '@/lib/act-summary';
@@ -20,6 +20,11 @@ const q = (v: number | null) =>
 const money = (v: number) =>
   v.toLocaleString('ka-GE', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 
+const count = (v: number) =>
+  v.toLocaleString('ka-GE', { maximumFractionDigits: 3 }).replace(/\u00a0/g, ' ');
+/** The automatic date for the calendar: closed that day, else today, in Tbilisi. */
+const isoDay = (t: string | null) =>
+  (t ? new Date(t) : new Date()).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tbilisi' });
 const day = (iso: string | null) =>
   iso
     ? new Date(iso).toLocaleDateString('ka-GE', {
@@ -66,7 +71,8 @@ export default async function ReviewActView({
 }) {
   const [lines, full, people, choose, work] = await Promise.all([
     loadReview(supabase, st),
-    view === 'full' ? loadFullAct(supabase, st, unitWord) : null,
+    // Every list is a part of the whole count: the text speaks of all of it.
+    loadFullAct(supabase, st, unitWord),
     actPeople(supabase, st.id),
     peopleToChoose(supabase, st.company_id),
     // From the first line of the whole count to the last one of its forms.
@@ -80,9 +86,13 @@ export default async function ReviewActView({
     }),
   ]);
   const org = people?.org || st.client_name || st.name;
-  const place = [st.branch, st.address].filter(Boolean).join(', ');
+  const address = people?.address || st.address || '';
+  const place = [st.branch, address].filter(Boolean).join(', ');
   const t = reviewTotals(lines);
-  const rows: Row[] = full
+  const f = actFigures(full);
+  const net = f.plus.sum + f.minus.sum;
+  const whole = view === 'full';
+  const rows: Row[] = whole
     ? full.map((r) => ({ ...r, id: r.pid }))
     : lines
         .filter((l) => view === 'all' || l.status === 'diff')
@@ -108,10 +118,6 @@ export default async function ReviewActView({
     rows: rows.filter((r) => r.group === key),
   })).filter((p) => p.rows.length);
   const from = parts.map((_, i) => parts.slice(0, i).reduce((n, p) => n + p.rows.length, 0));
-  const differ = rows.filter((r) => r.diff);
-  const sum = (sign: 1 | -1) =>
-    differ.reduce((s, r) => (r.diff! * sign > 0 ? s + r.diff! * (r.cost ?? 0) : s), 0);
-  const noCost = differ.filter((r) => !r.cost).length;
   const todo = parts.find((p) => p.key === 'none')?.rows.length ?? 0;
 
   const th = 'border border-[#c5ccd6] px-2 py-1 text-left font-semibold';
@@ -120,6 +126,20 @@ export default async function ReviewActView({
     `whitespace-nowrap rounded-control border px-3 py-2 text-sm font-medium ${on ? 'border-ink bg-ink text-paper' : 'border-rule-strong'}`;
   return (
     <div className="grid gap-4">
+      {/* Above everything: without the names the act is not ready (Giorgi, 30.12). */}
+      <ActPeopleForm
+        key={JSON.stringify(people)}
+        stocktakeId={st.id}
+        start={{
+          org,
+          address,
+          names: people?.names ?? choose.last?.names ?? [],
+          // The calendar opens on the date the act shows.
+          act_date: people?.act_date ?? isoDay(st.closed_at),
+        }}
+        team={choose.team}
+        filled={!!people?.names.some(Boolean)}
+      />
       <div className="no-print flex flex-wrap items-center gap-2 print:hidden">
         <Link
           href={`/manage/${st.id}`}
@@ -139,17 +159,8 @@ export default async function ReviewActView({
           prefetch={false}
           className={tab(view === 'full')}
         >
-          სრული აღწერა{full && ` (${full.length})`}
+          სრული აღწერა ({full.length})
         </Link>
-      </div>
-      <div className="no-print flex flex-wrap items-center gap-2 print:hidden">
-        <ActPeopleForm
-          key={JSON.stringify(people)}
-          stocktakeId={st.id}
-          start={people ?? { org, names: choose.last?.names ?? [] }}
-          team={choose.team}
-          filled={!!people?.names.some(Boolean)}
-        />
       </div>
       <article
         id="stock-act"
@@ -185,11 +196,32 @@ export default async function ReviewActView({
               აღწერაში მონაწილე პირები გაეცნენ აქტსა და დანართს, ეთანხმებიან აღწერის შედეგებს და
               ამას ხელმოწერით ადასტურებენ.
             </li>
+            <li>
+              აღწერის შედეგი: შემოწმდა <b>{count(f.checked)}</b> SKU, ადგილზე დაითვალა{' '}
+              <b>{count(f.found)}</b> SKU,{' '}
+              {f.units.map(([u, v], i) => (
+                <span key={u}>
+                  {i > 0 && ' და '}
+                  <b>{count(v)}</b> {u}
+                </span>
+              ))}
+              , ღირებულებით <b>{money(f.value)} ₾</b>. სხვაობა დაფიქსირდა{' '}
+              <b>{count(f.plus.n + f.minus.n)}</b> SKU-ზე: მეტობა <b>{count(f.plus.n)}</b> SKU,{' '}
+              <b className="text-[#2b6cb0]">{money(f.plus.sum)} ₾</b>; დანაკლისი{' '}
+              <b>{count(f.minus.n)}</b> SKU,{' '}
+              <b className="text-[#c53030]">{money(f.minus.sum)} ₾</b>; საბოლოო სხვაობა{' '}
+              <b>{money(net)} ₾</b>.
+              {f.noCost > 0 && ` ${count(f.noCost)} SKU-ს ფასი არ აქვს და თანხებში არ შედის.`}
+              <br />
+              ფაქტიური ნაშთი არის 1-ელ პუნქტში მითითებულ თარიღებში ადგილზე დათვლილი რაოდენობა.
+              ბუღალტრული ნაშთი და ფასები მიღებულია კომპანიის ბუღალტერიისგან. სხვაობა ამ ორი ნაშთის
+              შედარებით დადგინდა.
+            </li>
           </ol>
         </div>
-        {(full ? todo : t.todo) > 0 && (
+        {(whole ? todo : t.todo) > 0 && (
           <p className="mx-4 mt-3 rounded-[4px] border border-[#f6ad55] bg-[#fffaf0] px-3 py-1.5 text-[#9c4221]">
-            {full ? todo : t.todo} პროდუქტი ჯერ ბოლომდე არ გადათვლილა. მათი სხვაობა ჯამში არ შედის.
+            {whole ? todo : t.todo} პროდუქტი ჯერ ბოლომდე არ გადათვლილა. მათი სხვაობა ჯამში არ შედის.
           </p>
         )}
         <div className="overflow-x-auto px-4 py-3">
@@ -257,13 +289,8 @@ export default async function ReviewActView({
           </table>
           {!rows.length && <p className="py-3">დადასტურებული სხვაობა არ არის.</p>}
         </div>
-        {/* One block that no page break divides: the sums go with the signatures. */}
+        {/* One block that no page break divides. */}
         <div className="inline-block w-full break-inside-avoid">
-          <p className="px-4 pb-2 text-right">
-            მეტობა <b className="text-[#2b6cb0]">{money(sum(1))} ₾</b> · დანაკლისი{' '}
-            <b className="text-[#c53030]">{money(sum(-1))} ₾</b>
-            {noCost > 0 && ` · ${noCost} პროდუქტს ფასი არ აქვს, თანხაში არ არის`}
-          </p>
           <ActSignatures supabase={supabase} st={st} people={people} />
         </div>
       </article>

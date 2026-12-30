@@ -261,3 +261,35 @@ export async function loadFullAct(
     .map((r) => ({ ...r, ...(info.get(r.pid) ?? { code: '', name: '—', unit: '' }) }))
     .sort((a, b) => ORDER[a.group] - ORDER[b.group] || a.name.localeCompare(b.name, 'ka'));
 }
+
+export type ActFigures = {
+  /** Products with a result, and those of them found on the shelves. */
+  checked: number;
+  found: number;
+  /** Counted quantity by unit: pieces and kilograms are not added up. */
+  units: [string, number][];
+  value: number;
+  noCost: number;
+  plus: { n: number; sum: number };
+  minus: { n: number; sum: number };
+};
+
+/** The figures of the act's text; products not counted yet are left out. */
+export function actFigures(rows: Pick<FullLine, 'fact' | 'diff' | 'cost' | 'unit'>[]): ActFigures {
+  const done = rows.filter((r) => r.fact !== null);
+  const units = new Map<string, number>();
+  for (const r of done) if (r.fact) units.set(r.unit, r3((units.get(r.unit) ?? 0) + r.fact));
+  const side = (sign: 1 | -1) => {
+    const l = done.filter((r) => r.diff! * sign > 0);
+    return { n: l.length, sum: l.reduce((t, r) => t + r.diff! * (r.cost ?? 0), 0) };
+  };
+  return {
+    checked: done.length,
+    found: done.filter((r) => r.fact! > 0).length,
+    units: [...units].sort((a, b) => b[1] - a[1]),
+    value: done.reduce((t, r) => t + r.fact! * (r.cost ?? 0), 0),
+    noCost: done.filter((r) => !r.cost && (r.fact || r.diff)).length,
+    plus: side(1),
+    minus: side(-1),
+  };
+}

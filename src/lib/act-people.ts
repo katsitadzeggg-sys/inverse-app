@@ -9,13 +9,19 @@ export const ACT_ROLES = [
   'კომისიის წევრი',
 ] as const;
 
-export type ActPeople = { org: string; names: string[] };
+export type ActPeople = {
+  org: string;
+  address: string;
+  names: string[];
+  /** yyyy-mm-dd chosen in the calendar; null = the automatic date. */
+  act_date: string | null;
+};
 
 /** The act's company and people; null until they are written. RLS: own company. */
 export async function actPeople(supabase: SupabaseClient, id: string): Promise<ActPeople | null> {
   const { data } = await supabase
     .from('act_people')
-    .select('org, names')
+    .select('org, address, names, act_date')
     .eq('stocktake_id', id)
     .maybeSingle<ActPeople>();
   return data ?? null;
@@ -26,7 +32,7 @@ export async function peopleToChoose(supabase: SupabaseClient, companyId: string
   const [last, team] = await Promise.all([
     supabase
       .from('act_people')
-      .select('org, names')
+      .select('org, address, names, act_date')
       .eq('company_id', companyId)
       .order('updated_at', { ascending: false })
       .limit(1)

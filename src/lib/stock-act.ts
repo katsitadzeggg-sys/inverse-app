@@ -118,7 +118,14 @@ type FormEntry = Entry & {
 
 /** Balance shows units in full words. */
 export const unitWord = (u?: string | null) =>
-  !u || u === 'pcs' || u === 'ც' ? 'ცალი' : u === 'kg' ? 'კგ' : u === 'l' ? 'ლ' : u;
+  // '#ERROR_undefined' came with a balance file: packed goods without a unit.
+  !u || u === 'pcs' || u === 'ც' || u.startsWith('#')
+    ? 'ცალი'
+    : u === 'kg'
+      ? 'კგ'
+      : u === 'l'
+        ? 'ლ'
+        : u;
 
 async function pages<T>(
   make: (from: number, to: number) => PromiseLike<{ data: T[] | null }>,
