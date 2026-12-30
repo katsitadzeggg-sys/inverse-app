@@ -4,6 +4,7 @@ import TopbarSlot from '@/components/topbar-slot';
 import type { Stocktake } from '@/types/database';
 import { loadReview } from '@/lib/review-doc';
 import { stageState } from '@/lib/stage';
+import { FEATURES } from '@/lib/features';
 import CloseButtons from './close-buttons';
 import ButtonGroup from './button-group';
 import ReviewView from './review-view';
@@ -73,7 +74,7 @@ export default async function ReviewPage({
       </TopbarSlot>
       {/* On top: under the long list of shelves they were not found (Giorgi, 30.12). */}
       <CloseButtons id={st.id} open={open} archived={!!st.archived_at} stage={stage} />
-      <div className="flex flex-wrap gap-4">
+      {FEATURES.reviewPanel && (
         <ButtonGroup title="გადასამოწმებელი">
           <div className="flex flex-wrap items-center gap-2">
             {open && (
@@ -99,20 +100,20 @@ export default async function ReviewPage({
             </Link>
           </div>
         </ButtonGroup>
-        <ButtonGroup title="დოკუმენტი" tone="blue">
-          <div className="flex flex-wrap items-center gap-2">
+      )}
+      <ReviewView
+        rows={lines.map((l) => ({ ...l, when1: reviewStamp(l.at1), when2: reviewStamp(l.at2) }))}
+        fileName={`${st.number}-gadamowmeba`}
+        documents={
+          <>
             <Link href={`/manage/${st.id}/act`} className={btn}>
               🖨 აქტი და ხელმოწერა
             </Link>
             <a href={`/manage/${st.id}/act/xlsx`} className={btn}>
-              📊 Excel
+              📊 ექსპორტი ექსელი
             </a>
-          </div>
-        </ButtonGroup>
-      </div>
-      <ReviewView
-        rows={lines.map((l) => ({ ...l, when1: reviewStamp(l.at1), when2: reviewStamp(l.at2) }))}
-        fileName={`${st.number}-gadamowmeba`}
+          </>
+        }
       />
     </div>
   );

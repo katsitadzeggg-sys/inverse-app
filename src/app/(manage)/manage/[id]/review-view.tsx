@@ -60,7 +60,16 @@ function sumRows(rows: ReviewRow[]): Partial<ReviewRow>[] {
 }
 
 /** The re-check document: four figures that filter the table under them. */
-export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; fileName: string }) {
+export default function ReviewView({
+  rows,
+  fileName,
+  documents,
+}: {
+  rows: ReviewRow[];
+  fileName: string;
+  /** The act and the Excel, as the fifth box beside the figures (Giorgi, 30.12). */
+  documents?: React.ReactNode;
+}) {
   const [tab, setTab] = useState<Tab>('all');
   const t = useMemo(() => reviewTotals(rows), [rows]);
   const shown = useMemo(
@@ -202,7 +211,9 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div
+        className={`grid gap-3 sm:grid-cols-2 ${documents ? 'lg:grid-cols-5' : 'xl:grid-cols-4'}`}
+      >
         {tiles.map((x) => (
           <button
             key={x.key}
@@ -225,6 +236,12 @@ export default function ReviewView({ rows, fileName }: { rows: ReviewRow[]; file
             <span className="block text-xs text-ink-soft">{x.line}</span>
           </button>
         ))}
+        {documents && (
+          <div className="grid content-between gap-2 rounded-xl border-[1.5px] border-l-8 border-[#2563eb] bg-paper-sunk px-4 py-3">
+            <span className="text-sm font-semibold">📄 დოკუმენტი</span>
+            {documents}
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-3 text-sm font-semibold">
         <span className="h-3 flex-1 overflow-hidden rounded-full border border-rule-strong bg-paper-sunk">

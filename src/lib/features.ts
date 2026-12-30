@@ -13,6 +13,11 @@ export const FEATURES = {
    * count's own page.
    */
   rowButtons: false,
+  /**
+   * Re-check page: the panel with "start counting", the team, a new re-check and
+   * the shelves; hidden (Giorgi, 30.12). The document buttons stand beside the figures.
+   */
+  reviewPanel: false,
 } as const;
 
 /**
