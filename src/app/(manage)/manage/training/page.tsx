@@ -11,7 +11,7 @@ type Row = {
   id: string;
   path: string;
   locations: { code: string } | null;
-  stocktakes: { site_id: string | null; name: string } | null;
+  stocktakes: { name: string } | null;
 };
 
 /** Whole-shelf photos of the stock counts, ordered for teaching the shelf model. */
@@ -22,9 +22,9 @@ export default async function TrainingPage() {
   const supabase = await createClient();
   const rows: Row[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('stocktake_media')
-      .select('id, path, locations (code), stocktakes!inner (site_id, name, kind)')
+      .select('id, path, locations (code), stocktakes!inner (name, kind)')
       .eq('company_id', company.id)
       .eq('kind', 'photo')
       .eq('stocktakes.kind', 'stock')
@@ -32,6 +32,8 @@ export default async function TrainingPage() {
       .order('id')
       .range(from, from + 999)
       .returns<Row[]>();
+    // An error is said, not shown as "0 photos".
+    if (error) throw new Error(`Training photos did not load: ${error.message}`);
     rows.push(...(data ?? []));
     if (!data || data.length < 1000) break;
   }

@@ -22,7 +22,7 @@ export default async function PhotoTestPage() {
   if ((profile.role !== 'owner' && profile.role !== 'admin') || !hasPhotoTest(company.id))
     notFound();
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('stocktake_entries')
     .select(
       'id, product_id, quantity, photo_path, products (name, unit), stocktakes!inner (form_kind)',
@@ -36,6 +36,7 @@ export default async function PhotoTestPage() {
     .order('id')
     .limit(600)
     .returns<Row[]>();
+  if (error) throw new Error(`Photo test lines did not load: ${error.message}`);
   const lines = pickLines(
     (data ?? []).filter(
       (r) => r.photo_path.startsWith(`${company.id}/`) && countableUnit(r.products?.unit),
