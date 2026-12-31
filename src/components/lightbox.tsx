@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export type LightboxItem = {
   url: string;
@@ -11,7 +12,9 @@ export type LightboxItem = {
 
 /**
  * Photos and videos full screen, one at a time: ← → (or the side buttons)
- * move between them, Esc (or ✕, or a click outside) closes.
+ * move between them, Esc (or ✕, or a click outside) closes. Drawn in the page's
+ * body: inside a table's row, which is moved by a transform, "full screen"
+ * would be the row itself.
  */
 export default function Lightbox({
   items,
@@ -45,7 +48,7 @@ export default function Lightbox({
   const nav =
     'absolute top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-2xl text-white hover:bg-white/30';
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -126,6 +129,7 @@ export default function Lightbox({
         </div>
         <p className="pt-2 text-center text-xs text-white/60">← → გადასვლა · Esc გამოსვლა</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
