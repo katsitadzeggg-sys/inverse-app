@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // The invoice's PDF: it reads files of its own, so it is not bundled.
+  serverExternalPackages: ['pdfkit'],
   // Book files and photos go through server actions; Vercel accepts up to 4.5 MB.
   experimental: {
     serverActions: { bodySizeLimit: '4mb' },

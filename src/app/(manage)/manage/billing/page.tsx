@@ -3,6 +3,9 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { Card, EmptyState, Stat } from '@/components/ui';
 import { STATUS, monthName, money, type Invoice } from '@/lib/billing';
+import { bogReady } from '@/lib/bog';
+import { readQuota } from '@/lib/ai-quota';
+import PayButton from '@/app/invoice/[id]/pay-button';
 import DetailsForm from './details-form';
 
 export const metadata = { title: 'გამოწერა' };
@@ -31,7 +34,7 @@ const day = (d: string) => new Date(d).toLocaleDateString('ka-GE');
 export default async function BillingPage() {
   await requireSession();
   const supabase = await createClient();
-  const [{ data: b }, { data: inv }] = await Promise.all([
+  const [{ data: b }, { data: inv }, quota] = await Promise.all([
     supabase.rpc('my_billing').maybeSingle<MyBilling>(),
     supabase
       .from('invoices')
@@ -41,7 +44,9 @@ export default async function BillingPage() {
       .returns<
         Pick<Invoice, 'id' | 'number' | 'period' | 'total' | 'status' | 'due_date' | 'issued_at'>[]
       >(),
+    readQuota(supabase),
   ]);
+  const card = bogReady();
   const plan = b ?? {
     active: false,
     base_price: 99,
@@ -86,7 +91,36 @@ export default async function BillingPage() {
         წევრის წაშლის შემდეგ ის მომდევნო თვის ინვოისში აღარ ჩაითვლება.
       </p>
 
+      {quota && quota.monthly_limit !== null && (
+        <Card title="ფოტოთი ამოცნობა ამ თვეში">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-2xl font-semibold tabular-nums text-ink">
+              {quota.used} <span className="text-base text-ink-soft">/ {quota.monthly_limit}</span>
+            </p>
+            <p className="text-sm text-ink-soft">
+              დარჩა {Math.max(0, quota.monthly_limit - quota.used)}
+            </p>
+          </div>
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-rule">
+            <div
+              className={`h-full rounded-full ${quota.used >= quota.monthly_limit ? 'bg-mismatch' : 'bg-[#23804f]'}`}
+              style={{
+                width: `${Math.min(100, (quota.used / Math.max(1, quota.monthly_limit)) * 100)}%`,
+              }}
+            />
+          </div>
+          <p className="mt-2 text-xs text-ink-faint">
+            ერთი თაროს ან ერთი პროდუქტის შემოწმება ფოტოთი ერთ ამოცნობად ითვლება. განახლდება თვის
+            1-ში. დათვლა ლიმიტის გარეშეა.
+          </p>
+        </Card>
+      )}
+
       <Card title="ინვოისის მონაცემები (მყიდველი)">
+        <p className="mb-3 text-sm text-ink-soft">
+          სახელისა და საიდენტიფიკაციო კოდის გარეშე ინვოისი ავტომატურად ვერ გამოიწერება. ინვოისი ამ
+          მეილზე იგზავნება.
+        </p>
         <DetailsForm
           name={plan.buyer_name}
           taxId={plan.buyer_tax_id}
@@ -99,35 +133,43 @@ export default async function BillingPage() {
         {invoices.length === 0 ? (
           <EmptyState title="ინვოისი ჯერ არ არის" description="პირველი ინვოისი აქ გამოჩნდება." />
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-ink-faint">
-              <tr>
-                <th className="py-2 pr-2 font-medium">ნომერი</th>
-                <th className="py-2 pr-2 font-medium">თვე</th>
-                <th className="py-2 pr-2 text-right font-medium">თანხა</th>
-                <th className="py-2 pr-2 font-medium">სტატუსი</th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoices.map((i) => (
-                <tr key={i.id} className="border-t border-rule/60">
-                  <td className="py-2 pr-2">
-                    <Link href={`/invoice/${i.id}`} className="font-semibold text-ink underline">
-                      {i.number}
-                    </Link>
-                  </td>
-                  <td className="py-2 pr-2">{monthName(i.period)}</td>
-                  <td className="py-2 pr-2 text-right tabular-nums">{money(i.total)}</td>
-                  <td className="py-2 pr-2">
-                    {STATUS[i.status]}
-                    {i.status === 'issued' && (
-                      <span className="text-ink-faint"> · ვადა {day(i.due_date)}</span>
-                    )}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-ink-faint">
+                <tr>
+                  <th className="py-2 pr-2 font-medium">ნომერი</th>
+                  <th className="py-2 pr-2 font-medium">თვე</th>
+                  <th className="py-2 pr-2 text-right font-medium">თანხა</th>
+                  <th className="py-2 pr-2 font-medium">სტატუსი</th>
+                  {card && <th />}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {invoices.map((i) => (
+                  <tr key={i.id} className="border-t border-rule/60">
+                    <td className="py-2 pr-2">
+                      <Link href={`/invoice/${i.id}`} className="font-semibold text-ink underline">
+                        {i.number}
+                      </Link>
+                    </td>
+                    <td className="py-2 pr-2">{monthName(i.period)}</td>
+                    <td className="py-2 pr-2 text-right tabular-nums">{money(i.total)}</td>
+                    <td className="py-2 pr-2">
+                      {STATUS[i.status]}
+                      {i.status === 'issued' && (
+                        <span className="text-ink-faint"> · ვადა {day(i.due_date)}</span>
+                      )}
+                    </td>
+                    {card && (
+                      <td className="py-2 text-right">
+                        {i.status === 'issued' && <PayButton invoice={i.id} label="გადახდა" />}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>

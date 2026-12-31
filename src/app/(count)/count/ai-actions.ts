@@ -12,6 +12,7 @@ import type { Box, ShelfAnalysis } from '@/lib/verification/schema';
 import { grade } from '@/lib/verification/grade';
 import { identifyProduct, IDENTIFY_MODEL, type Candidate } from '@/lib/verification/identify';
 import { aiUnavailable } from '@/lib/ai-error';
+import { overQuota } from '@/lib/ai-quota';
 import { logAiUsage } from '@/lib/ai-usage';
 import { readAssetPhoto } from '@/lib/verification/read-asset';
 import { countUnits } from '@/lib/verification/count-photo';
@@ -81,6 +82,8 @@ export async function aiCheckShelf(
   const manager = isManager(session.profile.role);
   if (!process.env.ANTHROPIC_API_KEY) return { error: aiUnavailable('check', NO_KEY, manager) };
   const supabase = await createClient();
+  const over = await overQuota(supabase, manager);
+  if (over) return { error: over };
   // A counter checks only a shelf they counted (by hand, or on its own when
   // the company has the switch on). They never see the balance: the book is
   // not readable for them, so only what they counted is compared.
@@ -341,6 +344,8 @@ export async function identifyByPhoto(
   const b64 = photo.replace(/^data:image\/jpeg;base64,/, '');
   if (b64.length < 100) return { hits: [], guess: '', error: 'ფოტო ვერ წავიკითხე.' };
   const supabase = await createClient();
+  const over = await overQuota(supabase, manager);
+  if (over) return { hits: [], guess: '', error: over };
 
   // This shelf's booked products first, then the rest of the stocktake's.
   const { data: book } = await supabase
@@ -420,6 +425,8 @@ export async function countByPhoto(
     .filter((b) => b.length > 100);
   if (!images.length) return { error: 'ფოტო ვერ წავიკითხე.' };
   const supabase = await createClient();
+  const over = await overQuota(supabase, true);
+  if (over) return { error: over };
   // Both are read as the user: another company's form or product is not found.
   const [{ data: form }, { data: p }] = await Promise.all([
     supabase
@@ -473,6 +480,8 @@ export async function readAssetByPhoto(photo: string): Promise<AssetGuess> {
   const b64 = photo.replace(/^data:image\/jpeg;base64,/, '');
   if (b64.length < 100) return { ...empty, error: 'ფოტო ვერ წავიკითხე.' };
   const supabase = await createClient();
+  const over = await overQuota(supabase, manager);
+  if (over) return { ...empty, error: over };
   try {
     const r = await readAssetPhoto({ image: Buffer.from(b64, 'base64'), mediaType: 'image/jpeg' });
     await logAiUsage(supabase, 'identify', IDENTIFY_MODEL, r.usage);
@@ -539,6 +548,8 @@ export async function checkAssetPhotos(
   if (!process.env.ANTHROPIC_API_KEY)
     return { ...none, error: aiUnavailable('check', NO_KEY, manager) };
   const supabase = await createClient();
+  const over = await overQuota(supabase, manager);
+  if (over) return { ...none, error: over };
   const { data: chk } = await supabase
     .from('asset_checks')
     .select('id, name, brand, model, register_id')

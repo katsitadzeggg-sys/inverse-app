@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireSession } from '@/lib/session';
 import { findProducts, matchShelf, type ProductHit } from '@/app/(count)/count/actions';
 import { tidyShelf } from '@/lib/shelf-code';
+import { overQuota } from '@/lib/ai-quota';
 import { logAiUsage } from '@/lib/ai-usage';
 import { IDENTIFY_MODEL } from '@/lib/verification/identify';
 import { estimateShelfFill } from '@/lib/verification/shelf-fill';
@@ -437,6 +438,7 @@ export async function estimatePutawayFill(putawayId: string): Promise<{ fill?: n
     if (fillErr || had?.length) return {}; // before 0095, or already read by hand
     const { data: blob } = await supabase.storage.from('stocktake-media').download(p.photo_path);
     if (!blob) return {};
+    if (await overQuota(supabase, false)) return {};
     const r = await estimateShelfFill(Buffer.from(await blob.arrayBuffer()));
     await logAiUsage(supabase, 'identify', IDENTIFY_MODEL, r.usage);
     if (!r.sure) return {};

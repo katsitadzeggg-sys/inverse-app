@@ -2,7 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import type { Invoice } from '@/lib/billing';
+import { mailInvoice } from '@/lib/invoice-mail';
+import { mailReady } from '@/lib/mail';
 import { requireSession } from '@/lib/session';
+import { keyHash, serverKey } from '@/lib/server-key';
 
 export type ActState = { error?: string; notice?: string };
 
@@ -31,8 +35,62 @@ export async function setBilling(_p: ActState, form: FormData): Promise<ActState
     p_included: included,
   });
   if (error) return { error: 'ვერ შეინახა.' };
+  // Empty: no limit. The field is not drawn before migration 0118.
+  const limit = form.get('ai_limit');
+  if (limit !== null) {
+    const v = String(limit).trim();
+    if (v && !/^\d{1,6}$/.test(v)) return { error: 'ლიმიტი მთელი რიცხვია.' };
+    const { error: e } = await supabase.rpc('platform_set_ai_limit', {
+      p_company: String(form.get('company')),
+      p_limit: v ? Number(v) : null,
+    });
+    if (e) return { error: 'ფასი შეინახა, ლიმიტი ვერა.' };
+  }
   revalidatePath('/manage/platform/billing');
   return { notice: 'შენახულია.' };
+}
+
+/** The two switches of the nightly job; saving also teaches the database the server's key. */
+export async function setJob(_p: ActState, form: FormData): Promise<ActState> {
+  const supabase = await admin();
+  if (!supabase) return { error: 'მხოლოდ Inverse-ს.' };
+  const issue = form.get('issue') === 'on';
+  const mail = form.get('mail') === 'on';
+  const key = serverKey();
+  if ((issue || mail) && !key) return { error: 'Vercel-ში CRON_SECRET ჯერ არ არის ჩაწერილი.' };
+  if (mail && !mailReady()) return { error: 'მეილის პაროლი Vercel-ში არ არის.' };
+  const { error } = await supabase.rpc('platform_set_billing_job', {
+    p_issue: issue,
+    p_mail: mail,
+    p_key_hash: key ? keyHash(key) : null,
+  });
+  if (error) return { error: 'ვერ შეინახა.' };
+  revalidatePath('/manage/platform/billing');
+  return { notice: 'შენახულია.' };
+}
+
+/** One invoice to its client's address now (Inverse only). */
+export async function mailNow(_p: ActState, form: FormData): Promise<ActState> {
+  const supabase = await admin();
+  if (!supabase) return { error: 'მხოლოდ Inverse-ს.' };
+  const id = String(form.get('invoice') ?? '');
+  const { data: inv } = await supabase
+    .from('invoices')
+    .select('*')
+    .eq('id', id)
+    .neq('status', 'cancelled')
+    .maybeSingle<Invoice>();
+  if (!inv) return { error: 'ინვოისი ვერ მოიძებნა.' };
+  const { data: b } = await supabase
+    .from('company_billing')
+    .select('buyer_email')
+    .eq('company_id', inv.company_id)
+    .maybeSingle<{ buyer_email: string | null }>();
+  if (!b?.buyer_email) return { error: 'კლიენტს მეილი არ აქვს ჩაწერილი.' };
+  if (!(await mailInvoice(inv, b.buyer_email))) return { error: 'ვერ გაიგზავნა.' };
+  await supabase.rpc('platform_invoice_mailed', { p_invoice: inv.id, p_to: b.buyer_email });
+  revalidatePath('/manage/platform/billing');
+  return { notice: 'გაიგზავნა.' };
 }
 
 /** Issue this month's invoice for every client with billing on (Inverse only). */

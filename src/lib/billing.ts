@@ -95,4 +95,39 @@ export type Invoice = {
   issued_at: string;
   due_date: string;
   paid_at: string | null;
+  /** When it was mailed (0118); missing before that migration. */
+  mailed_at?: string | null;
+  mailed_to?: string | null;
 };
+
+/** The lines of an invoice: the plan, and the counters above it. */
+export function invoiceRows(
+  inv: Pick<Invoice, 'period' | 'included_users' | 'base_price' | 'extra_users' | 'per_user_price'>,
+): { label: string; qty: number; price: number }[] {
+  const month = monthName(inv.period);
+  return [
+    {
+      label: `Inverse აპის გამოწერა — ${month} (${inv.included_users} მომხმარებელი)`,
+      qty: 1,
+      price: Number(inv.base_price),
+    },
+    ...(inv.extra_users > 0
+      ? [
+          {
+            label: `დამატებითი მთვლელი — ${month}`,
+            qty: inv.extra_users,
+            price: Number(inv.per_user_price),
+          },
+        ]
+      : []),
+  ];
+}
+
+/** "2027-01-10" or a timestamp → "10.01.2027" (Tbilisi). */
+export function invoiceDay(d: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d.split('-').reverse().join('.');
+  const [y, m, day] = new Date(d)
+    .toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' })
+    .split('-');
+  return `${day}.${m}.${y}`;
+}
