@@ -362,8 +362,7 @@ export default async function ZonePage({ params, searchParams }: PageProps<'/cou
 
       {before.length > 0 && (
         <p className="rounded-control border border-review/60 bg-review/10 px-3 py-2 text-sm">
-          ℹ ეს თარო ამ ციკლში უკვე დათვალა: {before.join(', ')}. შენი დათვლა შედარდება — თუ
-          განსხვავდება, პროდუქტი გადასამოწმებელში გადავა.
+          ℹ თარო უკვე დათვალა: {before.join(', ')}. შენი დათვლა შედარდება.
         </p>
       )}
 
