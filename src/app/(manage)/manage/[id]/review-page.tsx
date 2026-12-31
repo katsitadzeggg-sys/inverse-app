@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import TopbarSlot from '@/components/topbar-slot';
 import type { Stocktake } from '@/types/database';
 import { loadReview } from '@/lib/review-doc';
-import { stageState } from '@/lib/stage';
+import { closeFirst, stageState, stocktakeFamily } from '@/lib/stage';
 import { FEATURES } from '@/lib/features';
 import CloseButtons from './close-buttons';
 import ButtonGroup from './button-group';
@@ -38,6 +38,8 @@ export default async function ReviewPage({
   const btn =
     'inline-flex items-center justify-center gap-1.5 rounded-full border border-rule-strong bg-paper px-4 py-2 text-sm font-medium text-ink';
   const open = st.status === 'open';
+  const first =
+    open && st.cycle_id ? closeFirst(await stocktakeFamily(supabase, st.id), st.id) : null;
   // Finished: a new list of what still differs, to make the next document from.
   const { data: sibs } =
     !open && !stage.final && !st.archived_at && st.cycle_id
@@ -117,6 +119,7 @@ export default async function ReviewPage({
               open={open}
               archived={!!st.archived_at}
               stage={stage}
+              first={first}
               boxed
               square
             />

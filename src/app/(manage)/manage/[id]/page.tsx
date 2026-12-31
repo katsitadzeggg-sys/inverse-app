@@ -25,7 +25,7 @@ import BookWindow from './book-window';
 import { tile, TileFace } from './tile';
 import { FEATURES } from '@/lib/features';
 import { reviewNumber } from '@/lib/review-number';
-import { stageState, stocktakeFamily } from '@/lib/stage';
+import { closeFirst, stageState, stocktakeFamily } from '@/lib/stage';
 
 type ZoneRow = StocktakeZone & {
   locations: { code: string } | null;
@@ -285,6 +285,11 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
     );
 
   const stage = await stageState(supabase, id);
+  // A form is closed after the count it belongs to.
+  const first =
+    st.form_kind && st.cycle_id && st.status === 'open'
+      ? closeFirst(await stocktakeFamily(supabase, id), id)
+      : null;
   // Stock: in one row with the view and the photos (Giorgi, 30.12).
   const oneRow = !!balance && !framed && list.length > 0;
   // What the ZIP holds, on its button.
@@ -356,6 +361,7 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
         open={st.status === 'open'}
         archived={!!st.archived_at}
         stage={stage}
+        first={first}
         boxed={st.kind === 'stock' && !framed}
         tile={st.kind === 'stock' && !framed}
       />

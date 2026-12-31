@@ -4,7 +4,7 @@ import { todayTbilisi } from '@/lib/property';
 import { shelfName } from '@/lib/shelf-name';
 import { revalidatePath } from 'next/cache';
 import { redirect, RedirectType } from 'next/navigation';
-import { LOCKED_NOTE, stageState } from '@/lib/stage';
+import { closeFirst, LOCKED_NOTE, stageState, stocktakeFamily } from '@/lib/stage';
 import { createClient } from '@/lib/supabase/server';
 import { isTemporary, isUuid } from '@/lib/outbox-rules';
 import { requireSession } from '@/lib/session';
@@ -1898,6 +1898,21 @@ export async function setStocktakeStatus(
         count_cycles: { closed_at: string | null } | null;
       }>();
     if (st?.count_cycles?.closed_at) return;
+  } else {
+    // A page opened earlier may still show the button: the order holds here too.
+    const { data: st } = await supabase
+      .from('stocktakes')
+      .select('form_kind, cycle_id')
+      .eq('id', stocktakeId)
+      .maybeSingle<{ form_kind: string | null; cycle_id: string | null }>();
+    if (
+      st?.form_kind &&
+      st.cycle_id &&
+      closeFirst(await stocktakeFamily(supabase, stocktakeId), stocktakeId)
+    ) {
+      revalidatePath(`/manage/${stocktakeId}`);
+      return;
+    }
   }
   await supabase
     .from('stocktakes')

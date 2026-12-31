@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { setStocktakeArchived, setStocktakeStatus } from '@/app/(count)/count/actions';
-import type { StageState } from '@/lib/stage';
+import Link from 'next/link';
+import { stageName, type FamilyRow, type StageState } from '@/lib/stage';
 import { tile as tileKey, TileFace } from './tile';
 
 const btn =
@@ -14,6 +15,7 @@ export default function CloseButtons({
   open,
   archived,
   stage,
+  first = null,
   boxed = false,
   square = false,
   tile = false,
@@ -22,6 +24,8 @@ export default function CloseButtons({
   open: boolean;
   archived: boolean;
   stage: StageState;
+  /** An earlier stage still open: that one is closed first (Giorgi, 31.12). */
+  first?: FamilyRow | null;
   /** Among other buttons in a narrow box: the question opens over the page. */
   boxed?: boolean;
   /** A tall square beside two rows of buttons: the sign above, the word below. */
@@ -100,7 +104,23 @@ export default function CloseButtons({
           ✓ აღწერა საბოლოოდ დახურულია
         </span>
       )}
-      {open && stage.ends_count ? (
+      {open && first ? (
+        <Link
+          href={`/manage/${first.id}`}
+          className={boxed ? key : btn}
+          title={`${first.number} ჯერ ღიაა`}
+        >
+          {tile ? (
+            <TileFace sign="🔒">
+              ჯერ დახურეთ:
+              <br />
+              {stageName(first)}
+            </TileFace>
+          ) : (
+            face('🔒', square ? `ჯერ: ${stageName(first)}` : `ჯერ დახურეთ: ${stageName(first)} →`)
+          )}
+        </Link>
+      ) : open && stage.ends_count ? (
         <button type="button" onClick={() => setAsk(true)} className={key}>
           {tile ? turn : face('🔒', 'დახურვა')}
         </button>

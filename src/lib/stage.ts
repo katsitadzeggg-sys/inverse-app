@@ -43,3 +43,23 @@ export async function stocktakeFamily(supabase: SupabaseClient, id: string): Pro
   if (error) throw new Error(error.message);
   return (data ?? []) as FamilyRow[];
 }
+
+/**
+ * The stage to close before this one: first the count itself, then its missed
+ * form, then the re-checks in turn (Giorgi, 31.12). Null: this one may be closed.
+ */
+export function closeFirst(family: FamilyRow[], id: string): FamilyRow | null {
+  const me = family.find((f) => f.id === id);
+  if (!me?.form_kind) return null;
+  const rank = (f: FamilyRow) => (f.form_kind === null ? 0 : f.form_kind === 'missed' ? 1 : 2);
+  const before = (a: FamilyRow, b: FamilyRow) =>
+    rank(a) - rank(b) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+  return family.filter((f) => f.status === 'open' && before(f, me) < 0).sort(before)[0] ?? null;
+}
+
+export const stageName = (f: { form_kind: string | null }): string =>
+  f.form_kind === null
+    ? 'ძირითადი აღწერა'
+    : f.form_kind === 'missed'
+      ? 'გამორჩენილი'
+      : 'წინა გადასამოწმებელი';
