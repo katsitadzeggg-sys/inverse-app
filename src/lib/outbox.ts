@@ -19,6 +19,7 @@ import { saveAssetCheck } from '@/app/(count)/count/assets-actions';
 import { addEntry, type EntryInput, type ProductHit } from '@/app/(count)/count/actions';
 import type { AssetHit } from '@/app/(count)/count/assets-actions';
 import { isTemporary, oneAtATime } from '@/lib/outbox-rules';
+import { report } from '@/lib/report';
 
 type AssetInput = Parameters<typeof saveAssetCheck>[2];
 
@@ -283,6 +284,7 @@ export async function removeJob(key: string): Promise<void> {
 async function refuse(job: Job, reason: string): Promise<void> {
   if (isTemporary(reason)) throw new Error(reason);
   console.warn('outbox: refused', job.type, reason);
+  report(`Not saved (${job.type})`, reason);
   await tx(JOBS, 'readwrite', (s) => s.put({ ...job, refused: reason }));
   changed();
 }
@@ -382,6 +384,7 @@ export const flushOutbox = oneAtATime(async () => {
     }
   } catch (e) {
     console.warn('outbox: stopped', e);
+    if (!isOffline(e)) report('Sending stopped', e);
   } finally {
     syncing = false;
     changed();

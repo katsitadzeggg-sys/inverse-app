@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { foundFeedback, primeAudio, scanFeedback } from '@/lib/haptic';
+import { report } from '@/lib/report';
 
 /**
  * The camera is what empties the phone (Giorgi, 31.12: "ძალიან მალე სვავს ბატარეას"):
@@ -159,6 +160,8 @@ export default function Scanner({
         });
       } catch (e) {
         const name = (e as { name?: string })?.name;
+        // A permission the counter refused is not a fault.
+        if (name !== 'NotAllowedError') report('Camera did not open', e);
         setError(
           name === 'NotAllowedError'
             ? 'კამერაზე წვდომა არ არის დაშვებული. Safari: aA → ვებგვერდის პარამეტრები → კამერა → დაშვება.'
@@ -191,7 +194,8 @@ export default function Scanner({
       let detector: Detector;
       try {
         detector = await getDetector();
-      } catch {
+      } catch (e) {
+        report('Barcode reader did not load', e);
         setError('ბარკოდის წამკითხველი ვერ ჩაიტვირთა. შეამოწმე ინტერნეტი ან ჩაწერე კოდი ხელით.');
         setOn(false);
         return;
