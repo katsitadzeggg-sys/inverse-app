@@ -1,5 +1,6 @@
 'use client';
 
+import PhotoTabs from '@/components/photo-tabs';
 import { useState } from 'react';
 import { score, type PhotoTestLine, type PhotoTestResult } from '@/lib/photo-test';
 import { testPhoto } from './actions';
@@ -40,6 +41,7 @@ export default function PhotoTest({ lines }: { lines: PhotoTestLine[] }) {
 
   return (
     <div className="mx-auto grid w-full max-w-2xl gap-4">
+      <PhotoTabs at="photo-test" />
       <section className="grid gap-3 rounded-2xl bg-paper-sunk p-4">
         <h1 className="text-xl font-semibold">🔢 ფოტოთი დათვლის ტესტი</h1>
         <p className="text-sm text-ink-soft">

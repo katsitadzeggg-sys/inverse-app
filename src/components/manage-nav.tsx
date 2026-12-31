@@ -45,7 +45,7 @@ export function Icon({ name }: { name: keyof typeof I }) {
 
 /** The sidebar's groups, a line and a name between them (Giorgi, 24.12). */
 const GROUPS = [
-  { title: '', hrefs: ['/manage', '/manage/assistant'] },
+  { title: '', hrefs: ['/manage', '/manage/assistant', '/manage/training'] },
   {
     title: 'აღწერა',
     hrefs: ['/manage/stocktakes', '/count', '/manage/cycles', '/manage/archive'],
@@ -55,7 +55,6 @@ const GROUPS = [
     hrefs: ['/manage/sites', '/manage/property', '/putaway', '/manage/expiry', '/manage/labels'],
   },
   { title: 'პროდუქტები', hrefs: ['/manage/names', '/manage/barcodes'] },
-  { title: 'ფოტოები', hrefs: ['/manage/training', '/manage/photo-test'] },
 ];
 
 type Item = {
@@ -173,13 +172,8 @@ export default function ManageNav({
             href: '/manage/training',
             label: 'ფოტოები გაწვრთნისთვის',
             icon: 'grid' as const,
-            active: pathname.startsWith('/manage/training'),
-          },
-          {
-            href: '/manage/photo-test',
-            label: 'ფოტოთი დათვლის ტესტი',
-            icon: 'list' as const,
-            active: pathname.startsWith('/manage/photo-test'),
+            active:
+              pathname.startsWith('/manage/training') || pathname.startsWith('/manage/photo-test'),
           },
         ]
       : []),

@@ -1,5 +1,6 @@
 'use client';
 
+import PhotoTabs from '@/components/photo-tabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { zip } from 'fflate';
 import { chosenFrom, TRAINING_SIZE, type ShelfPhoto } from '@/lib/training-pick';
@@ -174,6 +175,7 @@ export default function TrainingPhotos({ photos }: { photos: ShelfPhoto[] }) {
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4">
+      <PhotoTabs at="training" />
       <section className="grid gap-3 rounded-2xl bg-paper-sunk p-4">
         <h1 className="text-xl font-semibold">🧠 ფოტოები გაწვრთნისთვის</h1>
         <p className="text-sm text-ink-soft">
