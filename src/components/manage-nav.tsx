@@ -54,7 +54,7 @@ const GROUPS = [
     title: 'საწყობი',
     hrefs: ['/manage/sites', '/manage/property', '/putaway', '/manage/expiry', '/manage/labels'],
   },
-  { title: 'პროდუქტები', hrefs: ['/manage/names', '/manage/barcodes'] },
+  { title: 'პროდუქტები', hrefs: ['/manage/products', '/manage/names', '/manage/barcodes'] },
 ];
 
 type Item = {
@@ -153,6 +153,13 @@ export default function ManageNav({
       label: 'ეტიკეტები',
       icon: 'tag',
       active: pathname.startsWith('/manage/labels'),
+    },
+    {
+      // Everything about one product: movement, counts, putaway, expiry, photos.
+      href: '/manage/products',
+      label: 'პროდუქტის ძებნა',
+      icon: 'box',
+      active: pathname.startsWith('/manage/products'),
     },
     {
       href: '/manage/names',

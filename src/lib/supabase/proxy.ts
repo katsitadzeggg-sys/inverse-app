@@ -4,7 +4,15 @@ import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from '@/lib/env';
 
 // Only the sign-in screens and the health check are open; the rest needs a session.
 // /me/{token}: the „ჩემთანაა“ link — the token itself is the access (0086).
-const PUBLIC_PATHS = ['/login', '/auth', '/api/keepalive', '/me'];
+// The nightly billing job and the bank's callback prove themselves (0118).
+const PUBLIC_PATHS = [
+  '/login',
+  '/auth',
+  '/api/keepalive',
+  '/api/billing-job',
+  '/api/bog/callback',
+  '/me',
+];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

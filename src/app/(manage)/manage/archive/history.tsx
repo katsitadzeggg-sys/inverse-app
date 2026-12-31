@@ -88,7 +88,8 @@ export default async function ProductHistory({ code, pid }: { code: string; pid:
   );
 }
 
-async function Found({
+/** The table of one product's counts; without a name on the product's own page. */
+export async function Found({
   companyId,
   id,
   name,
@@ -96,8 +97,8 @@ async function Found({
 }: {
   companyId: string;
   id: string;
-  name: string;
-  codes: string;
+  name?: string;
+  codes?: string;
 }) {
   const supabase = await createClient();
   const lines = (table: 'stocktake_entries' | 'stocktake_second_entries') =>
@@ -165,8 +166,19 @@ async function Found({
   return (
     <div className="grid gap-3">
       <p>
-        <b className="text-lg">{name}</b>{' '}
-        <span className="tabular-nums text-ink-soft">{codes}</span>
+        {name && (
+          <>
+            <b className="text-lg">{name}</b>{' '}
+            <span className="tabular-nums text-ink-soft">{codes}</span>{' '}
+            <Link
+              href={`/manage/products?${new URLSearchParams({ sku: codes?.split(' · ')[0] ?? '', pid: id })}`}
+              prefetch={false}
+              className="text-sm underline"
+            >
+              ყველაფერი ამ პროდუქტზე →
+            </Link>
+          </>
+        )}
         <span className="block text-sm text-ink-soft">დათვლილია {rows.length}-ჯერ</span>
       </p>
       {rows.length > 0 && (

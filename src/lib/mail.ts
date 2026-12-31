@@ -13,6 +13,7 @@ export async function sendMail(
   subject: string,
   text: string,
   html: string,
+  attachments: { filename: string; content: Buffer; contentType: string }[] = [],
 ): Promise<boolean> {
   if (!mailReady()) return false;
   try {
@@ -32,6 +33,7 @@ export async function sendMail(
       subject,
       text,
       html,
+      attachments,
     });
     return true;
   } catch (e) {
