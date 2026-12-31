@@ -383,7 +383,7 @@ function Photos({ data }: { data: ProductData }) {
     return (
       <EmptyState
         title="ფოტო ჯერ არ არის"
-        description="დათვლისას მთვლელს ღილაკი „📷 გადაუღე ფოტო“ გამოუჩნდება."
+        description="დათვლისას მთვლელს ღილაკი „📷 ფოტო“ გამოუჩნდება."
       />
     );
   return (

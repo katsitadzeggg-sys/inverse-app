@@ -6,7 +6,11 @@ import { shrink } from '@/lib/shrink-photo';
 import { createClient } from '@/lib/supabase/client';
 import { flagProductName, productPhoto } from '../../actions';
 
-/** "🖼 ფოტოს ჩვენება": the product's own photo, to compare with what is on the shelf. */
+/** One line of small buttons: the screen is for the quantity (Giorgi, 31.12). */
+const small =
+  'min-w-0 flex-auto rounded-control border px-2 py-1.5 text-sm font-medium whitespace-nowrap';
+
+/** "🖼 ნახვა": the product's own photo, to compare with what is on the shelf. */
 export default function ProductPhoto({
   productId,
   stocktakeId,
@@ -71,13 +75,15 @@ export default function ProductPhoto({
 
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2">
         <button
           type="button"
           onClick={show}
-          className="w-fit rounded-control border border-rule-strong px-3 py-1.5 text-sm font-medium"
+          aria-expanded={open}
+          aria-label={open ? 'ფოტოს დამალვა' : 'ფოტოს ჩვენება'}
+          className={`${small} border-rule-strong`}
         >
-          🖼 {open ? 'ფოტოს დამალვა' : 'ფოტოს ჩვენება'}
+          🖼 {open ? 'დამალვა' : 'ნახვა'}
         </button>
         <button
           type="button"
@@ -88,22 +94,24 @@ export default function ProductPhoto({
               setFlag(r.error ?? 'sent');
             })
           }
-          className={`w-fit rounded-control border px-3 py-1.5 text-sm font-medium ${flag === 'sent' ? 'border-match text-match' : 'border-review/70 text-review'}`}
+          aria-label="სახელი არ ემთხვევა"
+          className={`${small} ${flag === 'sent' ? 'border-match text-match' : 'border-review/70 text-review'}`}
         >
-          {flag === 'sent' ? '✓ მენეჯერს ეცნობა' : flagging ? '…' : '⚠ სახელი არ ემთხვევა'}
+          {flag === 'sent' ? '✓ გაიგზავნა' : flagging ? '…' : '⚠ სახელი'}
         </button>
         {have !== null && (have < PHOTOS_WANTED || shot !== 'idle') && (
           <button
             type="button"
             disabled={shot === 'sending' || have >= PHOTOS_WANTED}
             onClick={() => input.current?.click()}
-            className={`w-fit rounded-control border px-3 py-1.5 text-sm font-medium ${have >= PHOTOS_WANTED ? 'border-match text-match' : 'border-rule-strong'}`}
+            aria-label="პროდუქტის ფოტოს გადაღება"
+            className={`${small} ${have >= PHOTOS_WANTED ? 'border-match text-match' : 'border-rule-strong'}`}
           >
             {shot === 'sending'
-              ? '📷 იგზავნება…'
+              ? '📷 …'
               : have >= PHOTOS_WANTED
-                ? '✓ ფოტო საკმარისია'
-                : `📷 გადაუღე ფოტო (${have}/${PHOTOS_WANTED})`}
+                ? `✓ ${have}/${PHOTOS_WANTED}`
+                : `📷 ფოტო ${have}/${PHOTOS_WANTED}`}
           </button>
         )}
         <input
