@@ -35,7 +35,7 @@ export default function BookSwitch({ id, on: page }: { id: string; on: boolean }
     setSaving(false);
   };
   return (
-    <span className="ml-auto grid justify-items-end gap-1">
+    <span className="ml-auto grid justify-items-end gap-1 max-sm:w-full max-sm:justify-items-stretch">
       <button
         type="button"
         role="switch"
@@ -48,11 +48,11 @@ export default function BookSwitch({ id, on: page }: { id: string; on: boolean }
             ? 'დააჭირე — ბრმა დათვლა: პირველ დათვლაში, გამორჩენილსა და გადასამოწმებელში ნაშთი დაიმალება'
             : 'დააჭირე — ნაშთი გამოჩნდება პირველ დათვლაში, გამორჩენილსა და გადასამოწმებელში. თანამშრომელს „👁 ნაშთის ხედვაც“ უნდა ჰქონდეს ჩართული (გუნდი და როლები)'
         }
-        className="flex items-center gap-2 rounded-full border border-rule px-3 py-1.5 text-sm text-ink-soft hover:bg-paper"
+        className="flex items-center gap-2 whitespace-nowrap rounded-full border border-rule px-3 py-1.5 text-sm text-ink-soft hover:bg-paper"
       >
-        👁 ნაშთი აღმწერს
+        <span className="max-sm:mr-auto">👁 ნაშთი აღმწერს</span>
         <span
-          className={`relative inline-block h-5 w-9 rounded-full transition ${on ? 'bg-[#16a34a]' : 'bg-[#cbd5d0]'}`}
+          className={`relative inline-block h-5 w-9 shrink-0 rounded-full transition ${on ? 'bg-[#16a34a]' : 'bg-[#cbd5d0]'}`}
         >
           <span
             className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? 'left-[18px]' : 'left-0.5'}`}

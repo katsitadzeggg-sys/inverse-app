@@ -166,7 +166,7 @@ export default function ShelvesView({
   };
 
   const row =
-    'grid w-full grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] items-center gap-2 px-3 py-px text-left text-xs leading-5 max-md:py-1.5 max-md:grid-cols-[1rem_8rem_1fr_4rem]';
+    'grid w-full grid-cols-[1rem_10rem_1fr_7rem_4rem_5rem_5rem_4.5rem_4rem] items-center gap-2 px-3 py-px text-left text-xs leading-5 max-md:py-1.5 max-md:grid-cols-[1rem_1.4fr_1fr_4rem]';
   const docs = finding ? [] : forms.filter((f) => f.products > 0);
   const formLines = (fid: string) => lines.filter((l) => l.missed?.[fid] != null);
 
@@ -270,7 +270,7 @@ export default function ShelvesView({
   const switcher = pages ? (
     pills
   ) : (
-    <span className="inline-flex h-[4.5rem] overflow-hidden rounded-xl border-[1.5px] border-[#1f7a4d] shadow-sm">
+    <span className="inline-flex h-[4.5rem] overflow-hidden rounded-xl max-lg:col-span-2 max-lg:grid max-lg:grid-cols-2 border-[1.5px] border-[#1f7a4d] shadow-sm">
       {half('shelves', '🗂 თაროები', shelves.length)}
       {half('all', '📋 სრული სია', lines.length)}
     </span>
@@ -392,7 +392,7 @@ export default function ShelvesView({
                   className={`${row} ${last === s.locationId ? 'bg-[#1f7a4d]/20' : 'hover:bg-ink/5'}`}
                 >
                   <span className="text-ink-faint">▸</span>
-                  <span className="truncate font-semibold">{s.code}</span>
+                  <span className="truncate font-semibold max-md:whitespace-normal">{s.code}</span>
                   <span className="truncate" title={[s.email, s.note].filter(Boolean).join(' · ')}>
                     {s.counter || '—'}
                     {s.note && <span className="text-xs text-ink-soft"> · {s.note}</span>}

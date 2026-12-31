@@ -96,7 +96,9 @@ export default function CloseButtons({
         </div>
       )}
       {stage.final && (
-        <span className="text-sm font-semibold text-match">✓ აღწერა საბოლოოდ დახურულია</span>
+        <span className="text-sm font-semibold text-match max-lg:col-span-2">
+          ✓ აღწერა საბოლოოდ დახურულია
+        </span>
       )}
       {open && stage.ends_count ? (
         <button type="button" onClick={() => setAsk(true)} className={key}>

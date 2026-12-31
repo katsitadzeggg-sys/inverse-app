@@ -32,7 +32,11 @@ export default async function ManageLayout({ children }: LayoutProps<'/'>) {
 
         <div className="grid min-w-0 content-start gap-4 lg:gap-5">
           <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper-sunk px-4 py-3">
-            <div id="topbar-slot" className="flex min-w-0 flex-1 flex-wrap items-center gap-3" />
+            {/* On a phone the page's own part takes the whole width, under the bell. */}
+            <div
+              id="topbar-slot"
+              className="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-sm:order-last max-sm:basis-full max-sm:empty:hidden"
+            />
             <div className="ml-auto flex items-center gap-2">
               <Bell notes={notes} />
               <ProfileMenu {...person} theme={theme} />

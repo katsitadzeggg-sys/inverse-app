@@ -376,8 +376,8 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
           >
             ←
           </Link>
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold leading-tight">
+          <div className="min-w-0 flex-1 max-sm:basis-0">
+            <h1 className="text-2xl font-semibold leading-tight max-sm:text-xl">
               {st.branch ?? st.client_name ?? st.name}
               {st.branch && st.client_name && (
                 <span className="text-base font-normal text-ink-faint"> · {st.client_name}</span>
@@ -390,7 +390,8 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
               <CountDate id={id} date={String(st.count_date).slice(0, 10)} />
               {cy && (
                 <Link href="/manage/cycles" className="hover:underline">
-                  · {cycleCode(cy.code)} {cycleName(cy, company.cycle_period)}
+                  <span className="max-sm:hidden">· </span>
+                  {cycleCode(cy.code)} {cycleName(cy, company.cycle_period)}
                 </Link>
               )}
               {(st.address || st.lat != null) &&
@@ -401,10 +402,12 @@ export default async function ManageStocktake({ params, searchParams }: PageProp
                     rel="noreferrer"
                     className="hover:underline"
                   >
-                    · 📍 {st.address || 'რუკაზე'}
+                    <span className="max-sm:hidden">· </span>📍 {st.address || 'რუკაზე'}
                   </a>
                 ) : (
-                  <span>· 📍 {st.address}</span>
+                  <span>
+                    <span className="max-sm:hidden">· </span>📍 {st.address}
+                  </span>
                 ))}
             </p>
           </div>

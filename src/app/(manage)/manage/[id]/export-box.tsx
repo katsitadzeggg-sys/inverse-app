@@ -116,7 +116,8 @@ export default function ExportBox({
   );
   if (mediaOnly)
     return (
-      <div className="flex flex-wrap items-stretch gap-2">
+      // A phone: two equal columns; a computer: one row.
+      <div className="flex flex-wrap items-stretch gap-2 max-lg:grid max-lg:grid-cols-2">
         {view}
         <button
           type="button"
@@ -145,8 +146,16 @@ export default function ExportBox({
             გაწვრთნისთვის
           </TileFace>
         </button>
-        {middle && <div className="flex flex-wrap items-stretch gap-2 lg:mx-auto">{middle}</div>}
-        {actions && <div className="flex flex-wrap items-stretch gap-2 lg:ml-auto">{actions}</div>}
+        {middle && (
+          <div className="contents lg:mx-auto lg:flex lg:flex-wrap lg:items-stretch lg:gap-2">
+            {middle}
+          </div>
+        )}
+        {actions && (
+          <div className="contents lg:ml-auto lg:flex lg:flex-wrap lg:items-stretch lg:gap-2">
+            {actions}
+          </div>
+        )}
       </div>
     );
   const first = (

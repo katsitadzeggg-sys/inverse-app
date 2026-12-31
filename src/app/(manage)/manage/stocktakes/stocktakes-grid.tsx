@@ -182,7 +182,8 @@ export default function StocktakesGrid({
         headerName: assetsOnly ? 'ობიექტი / ინვენტარიზაცია' : 'საწყობი / ინვენტარიზაცია',
         field: 'number',
         flex: 1.8,
-        minWidth: 225,
+        // "საბურთალო — ვადაგასული" whole, not running into the next column.
+        minWidth: 270,
         filterValueGetter: (p) =>
           `${p.data?.number ?? ''} ${p.data?.warehouse ?? ''} ${(p.data?.forms ?? []).map((f) => f.number).join(' ')}`,
         getQuickFilterText: (p) =>
@@ -217,7 +218,7 @@ export default function StocktakesGrid({
               </span>
               {/* Instead of the forms' list, which is on the count's own page. */}
               {d.stage && (
-                <span className="mt-1.5 flex max-w-80 whitespace-normal leading-tight">
+                <span className="mt-1.5 flex w-52 max-w-full whitespace-normal leading-tight">
                   <StageLine stage={d.stage} pct={d.pct} />
                 </span>
               )}

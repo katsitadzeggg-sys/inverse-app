@@ -10,7 +10,7 @@ export default function CountDate({ id, date }: { id: string; date: string }) {
         title="თვლის თარიღი — აქტში ეს ჩაიწერება. დააჭირე შესაცვლელად"
         className="cursor-pointer"
       >
-        ·{' '}
+        <span className="max-sm:hidden">· </span>
         <input
           type="date"
           name="count_date"
