@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bookMoves, byExpiry, type Batch } from './product-moves.ts';
+import { bookMoves, byExpiry, mayShow, type Batch } from './product-moves.ts';
 
 const s = (stocktake: string, at: string, qty: number) => ({
   stocktake,
@@ -59,4 +59,14 @@ test('batches: soonest first, the same batch added up', () => {
       [10, 3, '2026-12-05'],
     ],
   );
+});
+
+test('a shelf photo taken before the product was reached is set aside', () => {
+  const began = '2026-12-23T07:29:34Z';
+  const product = ['2026-12-23T07:42:32.206957+00:00', '2026-12-23T07:49:12Z'];
+  // Other goods had been counted, this one not yet: another part of the shelf.
+  assert.equal(mayShow('2026-12-23T07:39:04Z', product, began), false);
+  assert.equal(mayShow('2026-12-23T07:43:00.5+00:00', product, began), true);
+  // Photographed whole before the counting began.
+  assert.equal(mayShow('2026-12-23T07:20:00Z', product, began), true);
 });

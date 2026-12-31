@@ -143,7 +143,7 @@ function size(d: ProductData, v: Exclude<View, 'all' | 'counts'>): number {
     moves: d.moves.length + d.flows.length,
     putaway: d.puts.length,
     expiry: d.expiry.length,
-    photos: d.photos.length + d.shelfPhotos.length,
+    photos: d.photos.length + d.shelfPhotos.reduce((n, g) => n + g.photos.length, 0),
   }[v];
 }
 
@@ -397,11 +397,25 @@ function Photos({ data }: { data: ProductData }) {
         </div>
       )}
       {data.shelfPhotos.length > 0 && (
-        <div className="grid gap-2">
-          <h3 className="font-semibold">
-            თაროები, სადაც დაითვალა (ბოლო {data.shelfPhotos.length})
-          </h3>
-          <MediaGallery items={items(data.shelfPhotos)} />
+        <div className="grid gap-4">
+          <h3 className="font-semibold">თაროს საერთო ფოტოები</h3>
+          {data.shelfPhotos.map((g) => (
+            <section key={g.place} className="grid gap-2 border-t border-rule pt-3">
+              <h4 className="text-sm font-semibold text-ink-soft">{g.place}</h4>
+              {g.photos.length > 0 && <MediaGallery items={items(g.photos)} />}
+              {g.other.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer py-1 text-sm text-ink-soft">
+                    ამ თაროს სხვა ფოტოები ({g.other.length}). გადაღებულია ამ პროდუქტის დათვლამდე და,
+                    სავარაუდოდ, ის არ ჩანს
+                  </summary>
+                  <div className="mt-2">
+                    <MediaGallery items={items(g.other)} />
+                  </div>
+                </details>
+              )}
+            </section>
+          ))}
         </div>
       )}
     </div>

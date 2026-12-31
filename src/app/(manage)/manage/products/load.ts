@@ -1,7 +1,7 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { readAll } from '@/lib/read-all';
-import { bookMoves, byExpiry, type Batch, type BookState } from '@/lib/product-moves';
+import { bookMoves, byExpiry, mayShow, type Batch, type BookState } from '@/lib/product-moves';
 
 type Entry = {
   id: string;
@@ -44,6 +44,8 @@ type Flow = {
   moved_on: string | null;
 };
 export type Photo = { id: string; url: string; caption: string; at: string };
+/** Photos of one shelf of one branch; `other`: likely of another part of it. */
+export type ShelfPhotos = { place: string; photos: Photo[]; other: Photo[] };
 
 const SHELF_PHOTOS = 24;
 
@@ -270,14 +272,40 @@ export async function loadProduct(companyId: string, id: string) {
           }[]
         >()
     : { data: [] };
-  const shelves = (media ?? [])
+  const shot = (media ?? [])
     .filter((m) => spots.has(`${m.stocktake_id}|${m.location_id}`))
-    .slice(0, SHELF_PHOTOS)
-    .map((m) => ({
+    .slice(0, SHELF_PHOTOS);
+  // When the counting of each photographed shelf began, whatever the product.
+  const lines = shot.length
+    ? await readAll<{ stocktake_id: string; location_id: string; created_at: string }>((a, b) =>
+        supabase
+          .from('stocktake_entries')
+          .select('stocktake_id, location_id, created_at')
+          .eq('company_id', companyId)
+          .in('stocktake_id', [...new Set(shot.map((m) => m.stocktake_id))])
+          .in('location_id', [...new Set(shot.map((m) => m.location_id))])
+          .order('id')
+          .range(a, b),
+      )
+    : [];
+  const began = new Map<string, string>();
+  for (const l of lines) {
+    const key = `${l.stocktake_id}|${l.location_id}`;
+    const had = began.get(key);
+    if (!had || l.created_at < had) began.set(key, l.created_at);
+  }
+  const shelves = shot.map((m) => {
+    const key = `${m.stocktake_id}|${m.location_id}`;
+    const counted = first
+      .filter((e) => `${e.stocktake_id}|${e.location_id}` === key)
+      .map((e) => e.created_at);
+    return {
       path: m.path,
       caption: [place(m.stocktake_id), m.locations?.code].filter(Boolean).join(' · '),
       at: m.created_at,
-    }));
+      shows: mayShow(m.created_at, counted, began.get(key) ?? m.created_at),
+    };
+  });
 
   const mine = (path: string) => path.startsWith(`${companyId}/`);
   const cover = p.image_url && !/^https?:/.test(p.image_url) ? p.image_url : null;
@@ -301,6 +329,17 @@ export async function loadProduct(companyId: string, id: string) {
     });
   };
   const photos = shown(own);
+  const shelfPhotos: ShelfPhotos[] = [...new Set(shelves.map((x) => x.caption))]
+    .map((name) => {
+      const here = shelves.filter((x) => x.caption === name);
+      return {
+        place: name,
+        photos: shown(here.filter((x) => x.shows)),
+        other: shown(here.filter((x) => !x.shows)),
+      };
+    })
+    .filter((g) => g.photos.length + g.other.length > 0)
+    .sort((a, b) => a.place.localeCompare(b.place, 'ka'));
   return {
     product: p,
     barcodes: barcodes.filter((c) => c !== p.sku || c === p.barcode),
@@ -332,7 +371,7 @@ export async function loadProduct(companyId: string, id: string) {
     puts: puts.sort((a, b) => b.created_at.localeCompare(a.created_at)),
     expiry: byExpiry(batches, today),
     photos,
-    shelfPhotos: shown(shelves),
+    shelfPhotos,
   };
 }
 export type ProductData = NonNullable<Awaited<ReturnType<typeof loadProduct>>>;

@@ -63,3 +63,14 @@ export function byExpiry(batches: Batch[], today: string): ExpiryRow[] {
     .map((b) => ({ ...b, days: day(b.expiry) - day(today) }))
     .sort((a, b) => a.days - b.days || a.where.localeCompare(b.where, 'ka'));
 }
+
+/**
+ * Whether a photo of a shelf can show a product counted on it. Counters
+ * photograph as they go, so a photo taken after others were counted but before
+ * this product was reached shows another part of the shelf. A photo taken
+ * before any count shows the shelf whole.
+ */
+export function mayShow(photoAt: string, countedAt: string[], shelfFrom: string): boolean {
+  const at = Date.parse(photoAt);
+  return at < Date.parse(shelfFrom) || countedAt.some((t) => Date.parse(t) <= at);
+}
