@@ -16,10 +16,12 @@ function Tile({
   photo,
   out,
   onToggle,
+  onBad,
 }: {
   photo: ShelfPhoto;
   out: boolean;
   onToggle: (id: string) => void;
+  onBad: (id: string) => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [img, setImg] = useState<{ url: string; blurred: boolean } | null>(null);
@@ -34,6 +36,8 @@ function Tile({
         void (async () => {
           try {
             const res = await fetch(src(photo.id, 'small'));
+            // Black or wholly blurred: out by itself, the next one steps in.
+            if (res.status === 422 && !gone) return onBad(photo.id);
             if (!res.ok) throw new Error('no photo');
             const blob = await res.blob();
             if (gone) return;
@@ -52,7 +56,7 @@ function Tile({
       seen.disconnect();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [photo.id]);
+  }, [photo.id, onBad]);
   return (
     <button
       ref={ref}
@@ -111,6 +115,17 @@ export default function TrainingPhotos({ photos }: { photos: ShelfPhoto[] }) {
     });
   }, []);
 
+  const drop = useCallback((id: string) => {
+    setOut((o) => {
+      if (o.has(id)) return o;
+      const next = new Set(o).add(id);
+      try {
+        localStorage.setItem(KEY, JSON.stringify([...next]));
+      } catch {}
+      return next;
+    });
+  }, []);
+
   const chosen = useMemo(() => chosenFrom(photos, out), [photos, out]);
   // Shown: the chosen ones and, in their places, those tapped out.
   const last = chosen.length ? photos.indexOf(chosen[chosen.length - 1]!) : -1;
@@ -133,11 +148,14 @@ export default function TrainingPhotos({ photos }: { photos: ShelfPhoto[] }) {
       p,
       name: `shelf_${String(i + 1).padStart(3, '0')}.jpg`,
     }));
+    const spare = photos.filter((p) => !out.has(p.id) && !chosen.includes(p));
     await Promise.all(
       Array.from({ length: 4 }, async () => {
         for (let j = queue.shift(); j; j = queue.shift()) {
           try {
-            const res = await fetch(src(j.p.id, 'large'), { cache: 'no-store' });
+            let res = await fetch(src(j.p.id, 'large'), { cache: 'no-store' });
+            while (res.status === 422 && spare.length)
+              res = await fetch(src(spare.shift()!.id, 'large'), { cache: 'no-store' });
             if (!res.ok) throw new Error('no photo');
             parts[j.name] = new Uint8Array(await res.arrayBuffer());
           } catch {
@@ -195,13 +213,13 @@ export default function TrainingPhotos({ photos }: { photos: ShelfPhoto[] }) {
           {busy ?? `⬇ ${chosen.length} ფოტოს ჩამოტვირთვა (ZIP)`}
         </button>
         <p className="text-xs text-ink-soft">
-          ფაილში ადგილი, დრო, თარო და კომპანიის სახელი არ იწერება. ფოტოები არსად იგზავნება.
+          ფოტოს ქვედა წარწერა (თარიღი, სახელი, თარო, GPS) იჭრება. ფოტოები არსად იგზავნება.
           ჩამოტვირთვა კომპიუტერიდან ჯობია.
         </p>
       </section>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
         {shown.slice(here * PAGE, (here + 1) * PAGE).map((p) => (
-          <Tile key={p.id} photo={p} out={out.has(p.id)} onToggle={toggle} />
+          <Tile key={p.id} photo={p} out={out.has(p.id)} onToggle={toggle} onBad={drop} />
         ))}
       </div>
       <nav className="flex items-center justify-between gap-3">
