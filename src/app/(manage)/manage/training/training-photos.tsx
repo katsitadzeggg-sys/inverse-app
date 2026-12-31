@@ -174,7 +174,7 @@ export default function TrainingPhotos({ photos }: { photos: ShelfPhoto[] }) {
     'rounded-control border border-rule-strong bg-paper-sunk px-4 py-3 text-sm font-semibold disabled:opacity-40';
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-4">
+    <div className="mx-auto grid w-full max-w-5xl content-start gap-4">
       <PhotoTabs at="training" />
       <section className="grid gap-3 rounded-2xl bg-paper-sunk p-4">
         <h1 className="text-xl font-semibold">🧠 ფოტოები გაწვრთნისთვის</h1>

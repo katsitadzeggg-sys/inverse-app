@@ -40,7 +40,7 @@ export default function PhotoTest({ lines }: { lines: PhotoTestLine[] }) {
   const usd = done.reduce((t, r) => t + r.usd, 0);
 
   return (
-    <div className="mx-auto grid w-full max-w-2xl gap-4">
+    <div className="mx-auto grid w-full max-w-2xl content-start gap-4">
       <PhotoTabs at="photo-test" />
       <section className="grid gap-3 rounded-2xl bg-paper-sunk p-4">
         <h1 className="text-xl font-semibold">🔢 ფოტოთი დათვლის ტესტი</h1>
