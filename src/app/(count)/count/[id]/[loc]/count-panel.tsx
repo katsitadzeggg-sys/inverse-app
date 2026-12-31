@@ -876,6 +876,25 @@ export default function CountPanel({
     </div>
   ) : null;
 
+  // Counted on this shelf so far: products and pieces, on one small line.
+  const vals = Object.values(counted).filter((q) => q > 0);
+  const sku = vals.length + extraLines.length;
+  const pcs =
+    Math.round(
+      (vals.reduce((a, q) => a + q, 0) + extraLines.reduce((a, x) => a + x.qty, 0)) * 1000,
+    ) / 1000;
+  const tally = (
+    <>
+      დათვლილია: <b className="text-match">{sku}</b> პროდუქტი, <b className="text-match">{pcs}</b>{' '}
+      ცალი
+    </>
+  );
+  // While a quantity is written only the product, the number and Next are on the
+  // screen; an open camera stays as it is (Giorgi, 31.12).
+  const writing = !!product && !cameraOn;
+  // Search by photo: only after a code or a name did not lead straight to a product.
+  const lost = newOpen || !!newBarcode || identifying || (!product && hits !== null);
+
   return (
     <>
       {misplaced && (
@@ -964,18 +983,6 @@ export default function CountPanel({
         </button>
       )}
       <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-control border border-rule/70 p-4">
-        {(() => {
-          // Counted on this shelf so far: products (SKU) and pieces.
-          const vals = Object.values(counted).filter((q) => q > 0);
-          const sku = vals.length + extraLines.length;
-          const pcs = vals.reduce((a, q) => a + q, 0) + extraLines.reduce((a, x) => a + x.qty, 0);
-          return sku > 0 ? (
-            <p className="-mt-1 text-right text-sm font-semibold text-ink">
-              ამ თაროზე დათვლილია: <span className="text-match">{sku} SKU</span> ·{' '}
-              <span className="text-match">{pcs} ც.</span>
-            </p>
-          ) : null;
-        })()}
         {last && (
           // The last product saved on this shelf; a tap opens it to correct the quantity.
           <button
@@ -1044,12 +1051,11 @@ export default function CountPanel({
             </ul>
           </section>
         )}
-        {fixList.length === 0 && (Object.keys(counted).length > 0 || extraLines.length > 0) && (
-          // Everything counted on this shelf, each line can be corrected.
-          <details className="min-w-0 rounded-control border border-accent/50 bg-accent/5 px-3 py-2">
-            <summary className="cursor-pointer text-sm font-semibold text-accent">
-              📋 დათვლილი ამ თაროზე — ჩასწორება
-            </summary>
+        {fixList.length > 0 && sku > 0 && <p className="text-sm text-ink-soft">{tally}</p>}
+        {fixList.length === 0 && sku > 0 && (
+          // One small line; a tap opens everything counted here, each line can be corrected.
+          <details className="min-w-0">
+            <summary className="cursor-pointer text-sm text-ink-soft">{tally}</summary>
             <ul className="mt-2 grid gap-1">
               {Object.entries(counted)
                 .filter(([, q]) => q > 0)
@@ -1090,19 +1096,21 @@ export default function CountPanel({
             </ul>
           </details>
         )}
-        <Scanner
-          label="პროდუქტის სკანირება"
-          onCode={(c) => {
-            scanned.current = true;
-            search(c);
-          }}
-          overlay={overlay}
-          onOpenChange={setCameraOn}
-          fullscreen={!expiry}
-          shape="wide"
-          closeKey={closeCamera}
-          compact={!!chosen}
-        />
+        <div className={writing ? 'hidden' : 'contents'}>
+          <Scanner
+            label="პროდუქტის სკანირება"
+            onCode={(c) => {
+              scanned.current = true;
+              search(c);
+            }}
+            overlay={overlay}
+            onOpenChange={setCameraOn}
+            fullscreen={!expiry}
+            shape="wide"
+            closeKey={closeCamera}
+            compact={!!chosen}
+          />
+        </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1112,7 +1120,7 @@ export default function CountPanel({
             if (query.trim()) search(query);
             else openNew('');
           }}
-          className="flex gap-2"
+          className={writing ? 'hidden' : 'flex gap-2'}
         >
           <input
             value={query}
@@ -1123,16 +1131,18 @@ export default function CountPanel({
           <button type="submit" className="rounded-control border border-rule-strong px-4">
             🔍
           </button>
-          <button
-            type="button"
-            onClick={() => photoRef.current?.click()}
-            disabled={identifying}
-            title="შტრიხი არ იკითხება? გადაუღე ფოტო"
-            aria-label="ფოტოთი ძებნა"
-            className="rounded-control border border-rule-strong px-4 disabled:opacity-60"
-          >
-            {identifying ? '…' : '📷'}
-          </button>
+          {lost && (
+            <button
+              type="button"
+              onClick={() => photoRef.current?.click()}
+              disabled={identifying}
+              title="შტრიხი არ იკითხება? გადაუღე ფოტო"
+              aria-label="ფოტოთი ძებნა"
+              className="rounded-control border border-rule-strong px-4 disabled:opacity-60"
+            >
+              {identifying ? '…' : '📷'}
+            </button>
+          )}
           <input
             ref={photoRef}
             type="file"
