@@ -117,13 +117,13 @@ export function useMissed(stocktakeId: string, withPhotos = false, kind: ListKin
   }, [stocktakeId, kind, key, withPhotos, reload, put]);
 
   // Several people look through one list: what the others wrote comes in by
-  // itself, every half minute and when the app is opened again.
+  // itself, every minute and when the app is opened again.
   useEffect(() => {
     if (!withPhotos) return;
     const ask = () => {
       if (document.visibilityState === 'visible') void reload().then((ok) => ok && setState('ok'));
     };
-    const t = setInterval(ask, 30_000);
+    const t = setInterval(ask, 60_000);
     document.addEventListener('visibilitychange', ask);
     return () => {
       clearInterval(t);

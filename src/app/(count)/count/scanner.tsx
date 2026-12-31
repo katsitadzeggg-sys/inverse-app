@@ -3,6 +3,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { foundFeedback, primeAudio, scanFeedback } from '@/lib/haptic';
 
+/**
+ * The camera is what empties the phone (Giorgi, 31.12: "ძალიან მალე სვავს ბატარეას"):
+ * it stayed open for a whole shift. With no code read for this long it closes by
+ * itself; one tap opens it again.
+ */
+const IDLE_MS = 60_000;
+/** Looks at the picture: every so often, and rarer while a product is open below it. */
+const LOOK_MS = 300;
+const LOOK_BUSY_MS = 700;
+
 type Detector = { detect: (s: ImageBitmapSource) => Promise<{ rawValue: string }[]> };
 
 /**
@@ -90,6 +100,8 @@ export default function Scanner({
     confirmRef.current = confirm;
   }, [confirm]);
   const [on, setOn] = useState(false);
+  /** It closed by itself: said on the page, so nobody thinks it broke. */
+  const [slept, setSlept] = useState(false);
   const onOpenRef = useRef(onOpenChange);
   useEffect(() => {
     onOpenRef.current = onOpenChange;
@@ -140,6 +152,8 @@ export default function Scanner({
             facingMode: { ideal: 'environment' },
             width: { ideal: 1920 },
             height: { ideal: 1080 },
+            // Enough to aim; 30 a second only warms the phone.
+            frameRate: { ideal: 15, max: 30 },
           },
           audio: false,
         });
@@ -184,8 +198,14 @@ export default function Scanner({
       }
       setStatus('მიიტანე ბარკოდი ჩარჩოში, 10–20 სმ-ზე');
 
+      let active = Date.now();
       const tick = async () => {
         if (stopped) return;
+        if (Date.now() - active > IDLE_MS) {
+          setSlept(true);
+          setOn(false);
+          return;
+        }
         try {
           const w = video.videoWidth;
           const h = video.videoHeight;
@@ -220,7 +240,10 @@ export default function Scanner({
             // A code that stays in view is read once, even when two codes in the
             // picture take turns; it counts again only after 1.5 s out of view.
             const prev = code ? seen.current.get(code) : undefined;
-            if (code) seen.current.set(code, now);
+            if (code) {
+              seen.current.set(code, now);
+              active = now;
+            }
             if (confirmRef.current) {
               // Only offered: the counter taps OK to take it.
               if (code) {
@@ -246,7 +269,7 @@ export default function Scanner({
         } catch {
           // A frame that cannot be read is skipped.
         }
-        timer = window.setTimeout(tick, 200);
+        timer = window.setTimeout(tick, geomRef.current.compact ? LOOK_BUSY_MS : LOOK_MS);
       };
       tick();
     })();
@@ -260,6 +283,19 @@ export default function Scanner({
       setCandidate(null);
       setTorch(false);
     };
+  }, [on]);
+
+  // Another app or a locked screen: the camera is not left working behind it.
+  useEffect(() => {
+    if (!on) return;
+    const away = () => {
+      if (document.visibilityState === 'hidden') {
+        setSlept(true);
+        setOn(false);
+      }
+    };
+    document.addEventListener('visibilitychange', away);
+    return () => document.removeEventListener('visibilitychange', away);
   }, [on]);
 
   const okButton = confirm && candidate && (
@@ -294,6 +330,7 @@ export default function Scanner({
           onClick={() => {
             setError(null);
             setStatus(null);
+            setSlept(false);
             primeAudio();
             setOn((v) => !v);
           }}
@@ -417,6 +454,11 @@ export default function Scanner({
           )}
           {okButton}
         </div>
+      )}
+      {slept && !on && !error && (
+        <p role="status" className="text-center text-sm text-ink-soft">
+          კამერა დაიხურა ბატარეის დასაზოგად. დააჭირე და ისევ გაიხსნება.
+        </p>
       )}
       {error && <p className="text-sm text-mismatch">{error}</p>}
     </div>
