@@ -1211,6 +1211,7 @@ export default function CountPanel({
               <ProductPhoto
                 key={product.id}
                 productId={product.id}
+                companyId={companyId}
                 stocktakeId={stocktakeId}
                 locationId={locationId}
               />

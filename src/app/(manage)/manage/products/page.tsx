@@ -1,13 +1,13 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { findProducts } from '@/app/(count)/count/actions';
-import MediaGallery from '@/components/media-gallery';
 import { Card, EmptyState } from '@/components/ui';
 import { ddmmyyyy } from '@/lib/putaway';
 import { requireSession } from '@/lib/session';
 import { when } from '@/lib/when';
 import { Found } from '../archive/history';
 import { loadProduct, type ProductData } from './load';
+import PhotoMarks from './photo-marks';
 
 export const metadata = { title: 'პროდუქტი' };
 
@@ -143,7 +143,7 @@ function size(d: ProductData, v: Exclude<View, 'all' | 'counts'>): number {
     moves: d.moves.length + d.flows.length,
     putaway: d.puts.length,
     expiry: d.expiry.length,
-    photos: d.photos.length + d.shelfPhotos.length,
+    photos: d.photos.filter((x) => !x.bad).length,
   }[v];
 }
 
@@ -379,31 +379,17 @@ function Expiry({ data }: { data: ProductData }) {
 }
 
 function Photos({ data }: { data: ProductData }) {
-  if (!data.photos.length && !data.shelfPhotos.length)
-    return <EmptyState title="ფოტო ჯერ არ არის" description="" />;
-  const items = (l: ProductData['photos']) =>
-    l.map((x) => ({
-      id: x.id,
-      kind: 'photo' as const,
-      url: x.url,
-      caption: `${x.caption} · ${time(x.at)}`,
-    }));
+  if (!data.photos.length)
+    return (
+      <EmptyState
+        title="ფოტო ჯერ არ არის"
+        description="დათვლისას მთვლელს ღილაკი „📷 გადაუღე ფოტო“ გამოუჩნდება."
+      />
+    );
   return (
-    <div className="grid gap-5">
-      {data.photos.length > 0 && (
-        <div className="grid gap-2">
-          <h3 className="font-semibold">პროდუქტის ფოტოები ({data.photos.length})</h3>
-          <MediaGallery items={items(data.photos)} />
-        </div>
-      )}
-      {data.shelfPhotos.length > 0 && (
-        <div className="grid gap-2">
-          <h3 className="font-semibold">
-            თაროები, სადაც დაითვალა (ბოლო {data.shelfPhotos.length})
-          </h3>
-          <MediaGallery items={items(data.shelfPhotos)} />
-        </div>
-      )}
-    </div>
+    <PhotoMarks
+      productId={data.product.id}
+      items={data.photos.map((x) => ({ ...x, caption: `${x.caption} · ${time(x.at)}` }))}
+    />
   );
 }

@@ -871,6 +871,17 @@ export async function productPhoto(productId: string): Promise<string | null> {
       .maybeSingle<{ photo_path: string }>();
     path = e?.photo_path ?? null;
   }
+  if (!path) {
+    const { data: own } = await supabase
+      .from('product_photos')
+      .select('path')
+      .eq('product_id', productId)
+      .eq('bad', false)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle<{ path: string }>();
+    path = own?.path ?? null;
+  }
   if (!path) return null;
   if (/^https?:\/\//.test(path)) return path;
   const { data } = await supabase.storage.from('stocktake-media').createSignedUrl(path, 60 * 30);
