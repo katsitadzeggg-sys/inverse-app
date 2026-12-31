@@ -32,6 +32,7 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "read-excel-file": "^5.8.8",
+    "sharp": "0.35.5",
     "tesseract.js": "^5.1.1",
     "three": "^0.170.0",
     "tus-js-client": "^4.3.1",
