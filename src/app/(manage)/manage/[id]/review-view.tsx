@@ -267,7 +267,8 @@ export default function ReviewView({
         rowClass={(p) =>
           p.node.rowPinned ? `font-semibold ${SUM_TONE[p.data?.id ?? ''] ?? ''}` : undefined
         }
-        height={Math.min(720, 60 + (Math.max(4, shown.length) + 3) * 24)}
+        // No taller than the screen leaves free, so the cards above stay in sight.
+        height={`min(${60 + (Math.max(4, shown.length) + 3) * 24}px, max(22rem, calc(100dvh - 21rem)))`}
       />
     </div>
   );
