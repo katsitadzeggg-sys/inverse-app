@@ -55,6 +55,7 @@ const GROUPS = [
     hrefs: ['/manage/sites', '/manage/property', '/putaway', '/manage/expiry', '/manage/labels'],
   },
   { title: 'პროდუქტები', hrefs: ['/manage/names', '/manage/barcodes'] },
+  { title: 'ფოტოები', hrefs: ['/manage/training', '/manage/photo-test'] },
 ];
 
 type Item = {
@@ -73,10 +74,13 @@ export default function ManageNav({
   platform,
   open,
   property = false,
+  photos = false,
 }: {
   platform: boolean;
   open: number;
   property?: boolean;
+  /** Teaching the shelf model: only the company that agreed to it. */
+  photos?: boolean;
 }) {
   const pathname = usePathname();
   const menu: Item[] = [
@@ -163,6 +167,22 @@ export default function ManageNav({
       icon: 'tag',
       active: pathname.startsWith('/manage/barcodes'),
     },
+    ...(photos
+      ? [
+          {
+            href: '/manage/training',
+            label: 'ფოტოები გაწვრთნისთვის',
+            icon: 'grid' as const,
+            active: pathname.startsWith('/manage/training'),
+          },
+          {
+            href: '/manage/photo-test',
+            label: 'ფოტოთი დათვლის ტესტი',
+            icon: 'list' as const,
+            active: pathname.startsWith('/manage/photo-test'),
+          },
+        ]
+      : []),
     {
       href: '/manage/assistant',
       label: 'Inverse ასისტენტი',

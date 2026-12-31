@@ -7,12 +7,15 @@ export default function SideMenu({
   platform,
   open,
   property = false,
+  photos = false,
   className = '',
 }: {
   platform: boolean;
   open: number;
   /** „ქონება“ is switched on for this company. */
   property?: boolean;
+  /** The pages for teaching the shelf model. */
+  photos?: boolean;
   className?: string;
 }) {
   return (
@@ -25,7 +28,7 @@ export default function SideMenu({
         <span className="text-xl font-semibold tracking-tight">Inverse</span>
       </Link>
       <Suspense>
-        <ManageNav platform={platform} open={open} property={property} />
+        <ManageNav platform={platform} open={open} property={property} photos={photos} />
       </Suspense>
     </aside>
   );

@@ -51,6 +51,7 @@ export default async function CountLayout({ children }: LayoutProps<'/'>) {
             platform={chrome.platform}
             open={chrome.open}
             property={chrome.property}
+            photos={chrome.photos}
             className="hidden print:!hidden"
           />
         )}

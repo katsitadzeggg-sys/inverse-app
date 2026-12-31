@@ -1,3 +1,4 @@
+import { hasPhotoTest } from '@/lib/features';
 import { createClient } from '@/lib/supabase/server';
 import type { Session } from '@/lib/session';
 import type { Note } from '@/components/manage-topbar';
@@ -34,6 +35,7 @@ export async function loadManagerChrome({ userId, profile, company }: Session) {
   return {
     platform: !!platformAdmin,
     property: !!company.property_on,
+    photos: hasPhotoTest(company.id),
     open: open ?? 0,
     notes: list,
     person: {
