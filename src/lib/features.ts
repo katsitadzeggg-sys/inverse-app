@@ -32,3 +32,10 @@ export const FEATURES = {
  */
 const SALE_PRICES = new Set(['3611b3a8-042f-4d9c-8b8a-a2b9b890b5f5']);
 export const hasSalePrices = (companyId: string) => SALE_PRICES.has(companyId);
+
+/**
+ * The test of counting by photo on photos already taken (Giorgi, 31.12): only the
+ * company that agreed to it.
+ */
+const PHOTO_TEST = new Set(['3611b3a8-042f-4d9c-8b8a-a2b9b890b5f5']);
+export const hasPhotoTest = (companyId: string) => PHOTO_TEST.has(companyId);
