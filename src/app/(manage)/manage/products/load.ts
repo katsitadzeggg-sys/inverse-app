@@ -43,9 +43,7 @@ type Flow = {
   expiry: string | null;
   moved_on: string | null;
 };
-export type Photo = { id: string; url: string; caption: string; at: string };
-
-const SHELF_PHOTOS = 24;
+export type Photo = { id: string; url: string; caption: string; at: string; bad: boolean };
 
 /**
  * Everything the app knows about one product. Read with the caller's rights:
@@ -84,7 +82,7 @@ export async function loadProduct(companyId: string, id: string) {
         .range(a, b)
         .returns<Entry[]>(),
     );
-  const [first, second, stocktakes, book, log, versions, puts, codes] = await Promise.all([
+  const [first, second, stocktakes, book, log, versions, puts, codes, kept] = await Promise.all([
     entries('stocktake_entries'),
     entries('stocktake_second_entries'),
     readAll<Stocktake>((a, b) =>
@@ -145,6 +143,15 @@ export async function loadProduct(companyId: string, id: string) {
       .eq('company_id', companyId)
       .eq('product_id', id)
       .then(({ data }) => (data ?? []).map((r) => r.barcode as string)),
+    readAll<{ path: string; bad: boolean; created_at: string }>((a, b) =>
+      supabase
+        .from('product_photos')
+        .select('path, bad, created_at')
+        .eq('company_id', companyId)
+        .eq('product_id', id)
+        .order('id')
+        .range(a, b),
+    ),
   ]);
   const barcodes = [...new Set([p.barcode, p.sku, ...codes].filter((c): c is string => !!c))];
   const { data: flowRows, error: flowError } = await supabase
@@ -229,7 +236,7 @@ export async function loadProduct(companyId: string, id: string) {
   ];
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 
-  // Photos of the product itself, then of the shelves it was counted on.
+  // Photos of the product itself; a shelf's own photos stay with its count (Giorgi, 31.12).
   const own: { path: string; caption: string; at: string }[] = [];
   for (const e of [...first, ...second])
     for (const path of [e.photo_path, ...(e.more_photos ?? [])])
@@ -246,44 +253,13 @@ export async function loadProduct(companyId: string, id: string) {
         caption: `${x.site_name} · ${x.shelf} · დადება`,
         at: x.created_at,
       });
+  for (const x of kept)
+    own.push({ path: x.path, caption: 'დათვლისას გადაღებული', at: x.created_at });
   own.sort((a, b) => b.at.localeCompare(a.at));
-
-  const spots = new Set(first.map((e) => `${e.stocktake_id}|${e.location_id}`));
-  const shelfIds = [...new Set(first.map((e) => e.location_id).filter((l): l is string => !!l))];
-  const { data: media } = shelfIds.length
-    ? await supabase
-        .from('stocktake_media')
-        .select('path, stocktake_id, location_id, created_at, locations (code)')
-        .eq('company_id', companyId)
-        .eq('kind', 'photo')
-        .in('stocktake_id', [...new Set(first.map((e) => e.stocktake_id))].slice(0, 60))
-        .in('location_id', shelfIds.slice(0, 60))
-        .order('created_at', { ascending: false })
-        .limit(300)
-        .returns<
-          {
-            path: string;
-            stocktake_id: string;
-            location_id: string;
-            created_at: string;
-            locations: { code: string } | null;
-          }[]
-        >()
-    : { data: [] };
-  const shelves = (media ?? [])
-    .filter((m) => spots.has(`${m.stocktake_id}|${m.location_id}`))
-    .slice(0, SHELF_PHOTOS)
-    .map((m) => ({
-      path: m.path,
-      caption: [place(m.stocktake_id), m.locations?.code].filter(Boolean).join(' · '),
-      at: m.created_at,
-    }));
 
   const mine = (path: string) => path.startsWith(`${companyId}/`);
   const cover = p.image_url && !/^https?:/.test(p.image_url) ? p.image_url : null;
-  const paths = [
-    ...new Set([...own, ...shelves].map((x) => x.path).concat(cover ? [cover] : [])),
-  ].filter(mine);
+  const paths = [...new Set(own.map((x) => x.path).concat(cover ? [cover] : []))].filter(mine);
   const urls = new Map<string, string>();
   if (paths.length) {
     const { data } = await supabase.storage
@@ -291,13 +267,14 @@ export async function loadProduct(companyId: string, id: string) {
       .createSignedUrls(paths.slice(0, 200), 60 * 60);
     for (const u of data ?? []) if (u.path && u.signedUrl) urls.set(u.path, u.signedUrl);
   }
+  const bad = new Set(kept.filter((x) => x.bad).map((x) => x.path));
   const shown = (list: typeof own): Photo[] => {
     const seen = new Set<string>();
     return list.flatMap((x) => {
       const url = urls.get(x.path);
       if (!url || seen.has(x.path)) return [];
       seen.add(x.path);
-      return [{ id: x.path, url, caption: x.caption, at: x.at }];
+      return [{ id: x.path, url, caption: x.caption, at: x.at, bad: bad.has(x.path) }];
     });
   };
   const photos = shown(own);
@@ -305,8 +282,10 @@ export async function loadProduct(companyId: string, id: string) {
     product: p,
     barcodes: barcodes.filter((c) => c !== p.sku || c === p.barcode),
     image:
-      (p.image_url && /^https?:/.test(p.image_url) ? p.image_url : cover && urls.get(cover)) ||
-      photos[0]?.url ||
+      (p.image_url && /^https?:/.test(p.image_url)
+        ? p.image_url
+        : cover && !bad.has(cover) && urls.get(cover)) ||
+      photos.find((x) => !x.bad)?.url ||
       null,
     counts: [
       ...first.map((e) => ({ ...e, second: false })),
@@ -332,7 +311,6 @@ export async function loadProduct(companyId: string, id: string) {
     puts: puts.sort((a, b) => b.created_at.localeCompare(a.created_at)),
     expiry: byExpiry(batches, today),
     photos,
-    shelfPhotos: shown(shelves),
   };
 }
 export type ProductData = NonNullable<Awaited<ReturnType<typeof loadProduct>>>;

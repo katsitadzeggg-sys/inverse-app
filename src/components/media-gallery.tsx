@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 export type GalleryItem = {
   id: string;
@@ -14,7 +14,14 @@ export type GalleryItem = {
  * Photos and videos as a row of thumbnails; a tap opens one large over the
  * page, with ← → to move and Esc (or a tap outside) to close.
  */
-export default function MediaGallery({ items }: { items: GalleryItem[] }) {
+export default function MediaGallery({
+  items,
+  under,
+}: {
+  items: GalleryItem[];
+  /** What stands under each thumbnail (a button). */
+  under?: (item: GalleryItem) => ReactNode;
+}) {
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
     if (open == null) return;
@@ -56,6 +63,7 @@ export default function MediaGallery({ items }: { items: GalleryItem[] }) {
                 {i + 1}
               </span>
             </button>
+            {under && <div className="mt-1.5">{under(m)}</div>}
           </li>
         ))}
       </ul>
